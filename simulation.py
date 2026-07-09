@@ -12,6 +12,7 @@ from pathlib import Path
 from src.biosim_client import start_simulation, advance_tick, read_simulation_state
 from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
+from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 
 CONFIG_PATH = Path(__file__).resolve().parent / "configuration" / "prime_simulation.biosim"
 
@@ -25,6 +26,8 @@ def parse_arguments():
                          help="Ticks of use between automatic maintenance on the filter-compressor's compressor (default: 30).")
     parser.add_argument("--filter-clean-every", type=int, default=30,
                          help="Ticks of use between automatic cleanings on the filter-compressor's filter (default: 30).")
+    parser.add_argument("--batch-ticks", type=int, default=72,
+                         help="Ticks per Cupriavidus fermenter batch before harvest (default: 72, ~3 days).")
     # Injecting faults on a specific tick (see src/modulos/malfunctions.py).
     # More get added here as more modules/faults need to be triggered by hand.
     parser.add_argument("--dust-storm", action="store_true",
@@ -41,7 +44,8 @@ args = parse_arguments()
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
                                auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every)
-ACTIVE_MODULES = [capturer, compressor]
+fermenter = CupriavidusFermenter(ticks_per_batch=args.batch_ticks)
+ACTIVE_MODULES = [capturer, compressor, fermenter]
 
 sim_id = start_simulation(str(CONFIG_PATH))
 print(f"Simulation started: sim_id={sim_id}")

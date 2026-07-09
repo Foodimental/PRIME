@@ -61,6 +61,36 @@
 				<airProducer outputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 				<CO2Producer outputs="CO2_Comprimido_Store" desiredFlowRates="50000" maxFlowRates="50000"/>
 			</VCCR>
+			<!-- "Grifo" de H2 para el fermentador de Cupriavidus necator (ver
+			     <framework> mas abajo, Fermentador_Cupriavidus). Un Injector no
+			     puede tener H2Consumer (verificado: ClassCastException real
+			     contra el servidor - Injector/ResourceMover no implementa esa
+			     interfaz en Java, solo OGS y CRS). CRS es, como el VCCR, un
+			     modulo nativo controlado solo por potencia: internamente calcula
+			     CO2Needed=power/36 y H2Needed=CO2Needed*4 (reaccion de Sabatier
+			     fija, CO2 + 4H2 -> CH4 + 2H2O) y respeta el techo de
+			     desiredFlowRates/maxFlowRates de cada conector, asi que
+			     CO2Consumer/H2Consumer/potableWaterProducer/methaneProducer se
+			     dejan permanentemente abiertos al maximo (igual que
+			     airConsumer/airProducer del captador) y el unico conector que
+			     controla src/modulos/cupriavidus_fermenter.py es consumers/Power.
+			     Consecuencia importante: al forzar H2 a traves de esta reaccion,
+			     CRS tambien gasta CO2_Store en su propia proporcion fija 1:4
+			     (CO2:H2), DISTINTA de la proporcion biologica 1:6 que modela el
+			     fermentador (ver H2_PER_CO2 en el modulo) - es un consumo de CO2
+			     aparte y adicional, contabilizado por separado
+			     (total_co2_consumed_by_h2_tap), no una aproximacion exacta del
+			     Knallgas real. El metano producido no se usa en este proyecto,
+			     se descarta en MethaneStore (capacity=0); el agua producida
+			     (subproducto real y valioso de Sabatier) se recupera en
+			     Potable_Water_Store. -->
+			<CRS moduleName="Fermentador_Cupriavidus_H2">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<CO2Consumer inputs="CO2_Store" desiredFlowRates="100" maxFlowRates="100"/>
+				<H2Consumer inputs="H2_Store" desiredFlowRates="200" maxFlowRates="200"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="50" maxFlowRates="50"/>
+				<methaneProducer outputs="MethaneStore" desiredFlowRates="50" maxFlowRates="50"/>
+			</CRS>
 		</air>
 		<water>
 			<PotableWaterStore capacity="50000" moduleName="Potable_Water_Store" level="40000"/>
@@ -154,9 +184,34 @@
 				<dryWasteProducer outputs="Dry_Waste_Store" desiredFlowRates="20" maxFlowRates="20"/>
 				<waterProducer outputs="Potable_Water_Store" desiredFlowRates="10" maxFlowRates="10"/>
 			</FoodProcessor>
+			<!-- Fermentador_Cupriavidus (ver framework mas abajo) produce Biomasa
+			     y PHB. ResourceMover empareja producer<->consumer del MISMO tipo
+			     (verificado contra el servidor real): un biomassProducer/foodProducer
+			     sin su correspondiente biomassConsumer/foodConsumer siempre empuja 0,
+			     pase lo que pase con su propio desiredFlowRates. Por eso hacen falta
+			     estos stores "dummy" casi infinitos como entrada (mismo truco que
+			     Insect_Input_Store/Fermented_Input_Store del proyecto anterior): el
+			     modulo de Python fija el mismo valor en consumers/X y producers/X, y
+			     lo que de verdad limita el trasvase es el consumo desde el dummy
+			     (siempre disponible) hacia el store real de salida. -->
+			<BiomassStore capacity="10000000" level="1000000" moduleName="Biomasa_Cupriavidus_Input_Store"/>
+			<!-- Biomasa producida por Fermentador_Cupriavidus - pendiente del
+			     segundo fermentador (aun sin modelar). -->
+			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Cupriavidus_Store"/>
+			<FoodStore capacity="10000000" level="1000000" moduleName="PHB_Input_Store"/>
+			<!-- PHB (polihidroxibutirato) producido por Fermentador_Cupriavidus -
+			     pendiente del modulo de biotinta (aun sin modelar). Tipo "Food"
+			     reutilizado como contenedor generico de masa, mismo patron que el
+			     proyecto anterior reutilizaba "PotableWater" para el fertilizante. -->
+			<FoodStore capacity="50000" level="0" moduleName="PHB_Store"/>
 		</food>
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
+			<DryWasteStore capacity="10000000" level="1000000" moduleName="Acetato_Input_Store"/>
+			<!-- Acetato (subproducto) de Fermentador_Cupriavidus - pendiente del
+			     segundo fermentador. Tipo "DryWaste" reutilizado como contenedor
+			     generico de masa. -->
+			<DryWasteStore capacity="50000" level="0" moduleName="Acetato_Store"/>
 		</waste>
 		<crew>
 			<CrewGroup moduleName="Crew_Quarters_Group">
@@ -327,6 +382,47 @@
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="2000"/>
 				<CO2Consumer inputs="CO2_Comprimido_Store" desiredFlowRates="0" maxFlowRates="10000"/>
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="10000"/>
+			</Injector>
+			<!-- Climatizacion del biorreactor de Cupriavidus necator (optimo ~30C) -
+			     mismo patron que Entomoculture_Climate/Fermentation_Climate_*: un
+			     Injector separado solo para temperatura, controlado por
+			     src/modulos/cupriavidus_fermenter.py. -->
+			<Injector moduleName="Fermentador_Cupriavidus_Climate">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
+			</Injector>
+			<!-- Fermentador de Cupriavidus necator (bacteria "Knallgas"): fija CO2
+			     via el ciclo de Calvin usando H2 como donante de electrones y O2
+			     como aceptor final (hidrogenasa aerobia). Bajo limitacion de
+			     nutrientes acumula PHB (polihidroxibutirato, bioplastico de
+			     reserva) y excreta algo de acetato. Consume agua de proceso de
+			     Grey_Water_Store (no potable, no critica, ver charla previa).
+			     NO tiene H2Consumer aqui: verificado contra el servidor real que
+			     Injector/ResourceMover no implementa la interfaz H2Consumer de
+			     Java (ClassCastException al arrancar) - solo OGS (H2Producer) y
+			     CRS lo soportan. El H2 se consume aparte, vía el CRS
+			     Fermentador_Cupriavidus_H2 (ver <air> mas arriba). Igual que
+			     CompresorFiltro_Injector, es un Injector generico para el resto
+			     de conectores: el modulo de Python
+			     (src/modulos/cupriavidus_fermenter.py) calcula la fisica y mueve
+			     cada conector el mismo, cada tick. Produccion por batches (ver
+			     TICKS_PER_BATCH en el modulo): el biorreactor consume gases
+			     continuamente pero solo "cosecha" Biomasa/PHB/Acetato acumulados
+			     cada X ticks, como un fermentador real fed-batch. Ver
+			     Biomasa_Cupriavidus_Input_Store/PHB_Input_Store/Acetato_Input_Store
+			     (arriba, en <food>/<waste>) para el motivo del store "dummy" en
+			     cada producer. -->
+			<Injector moduleName="Fermentador_Cupriavidus">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<O2Consumer inputs="O2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<CO2Consumer inputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<biomassConsumer inputs="Biomasa_Cupriavidus_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Biomasa_Cupriavidus_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodConsumer inputs="PHB_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodProducer outputs="PHB_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<dryWasteConsumer inputs="Acetato_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<dryWasteProducer outputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 		</framework>
 	</SimBioModules>
