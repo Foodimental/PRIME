@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="../../style/table.xsl"?>
+<biosim xmlns="http://www.traclabs.com/biosim"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.traclabs.com/biosim ../../schema/BiosimInitSchema.xsd">
+	<Globals driverStutterLength="500" crewsToWatch="Crew_Quarters_Group" runTillCrewDeath="true" tickLength="1" startPaused="true"/>
+	<SimBioModules>
+		<environment>
+			<SimEnvironment moduleName="Crew_Quarters_Environment" initialVolume="40500000" maxLumens="50000" leakRate="0.0" dayLength="24.0" hourOfDayStart="0.0" airlockVolume="0.0" dangerousOxygenThreshold="0.5"/>
+			<!-- Atmosfera exterior marciana (referencia/fuente para intercambios futuros con el habitat) -->
+			<SimEnvironment moduleName="Mars_Atmosphere" initialVolume="999999999999">
+				<percentageInitialization
+					co2Percentage="0.953"
+					o2Percentage="0.0013"
+					nitrogenPercentage="0.027"
+					otherPercentage="0.016"
+					waterPercentage="0.0"
+					totalPressure="600"/>
+			</SimEnvironment>
+		</environment>
+		<air>
+			<MethaneStore capacity="0" moduleName="MethaneStore" level="0"/>
+			<NitrogenStore capacity="0" moduleName="NitrogenStore" level="0"/>
+			<CO2Store capacity="300000" moduleName="CO2_Store" level="0"/>
+			<!-- Buffer intermedio: CO2 crudo capturado por captador_CO2_marciano,
+			     pendiente de pasar por CompresorFiltro_Injector (filtrado +
+			     compresion) antes de llegar a CO2_Store. -->
+			<CO2Store capacity="100000" moduleName="CO2_Comprimido_Store" level="0"/>
+			<H2Store capacity="10000" moduleName="H2_Store" level="0"/>
+			<O2Store capacity="50000" moduleName="O2_Store" level="30000"/>
+			<VCCR moduleName="VCCR">
+				<powerConsumer desiredFlowRates="15000" maxFlowRates="15000" inputs="General_Power_Store"/>
+				<airConsumer desiredFlowRates="15000.0" inputs="Crew_Quarters_Environment" maxFlowRates="15000.0"/>
+				<airProducer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="Crew_Quarters_Environment"/>
+				<CO2Producer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="CO2_Store"/>
+			</VCCR>
+			<OGS moduleName="OGS">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="5000" maxFlowRates="5000"/>
+				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<O2Producer desiredFlowRates="1000" outputs="O2_Store" maxFlowRates="2000"/>
+				<H2Producer desiredFlowRates="5000" outputs="H2_Store" maxFlowRates="5000"/>
+			</OGS>
+			<!-- Captador de CO2 atmosferico marciano: toma aire de Mars_Atmosphere,
+			     extrae CO2 hacia CO2_Comprimido_Store (buffer crudo, ver mas abajo
+			     CompresorFiltro_Injector) y devuelve el resto del aire a
+			     Mars_Atmosphere. La API REST de BioSim no permite reconfigurar
+			     airConsumer/airProducer en caliente (son EnvironmentFlowRateControllable,
+			     no Store: updateDefinition en el servidor solo construye el
+			     array de conexiones para conectores basados en Store, asi que
+			     cualquier set_flow sobre ellos lanza 500/NullPointerException
+			     y el valor nunca cambia) - se dejan permanentemente abiertos al
+			     maximo. El control real lo ejerce el modulo de Python
+			     (src/modulos/co2_capturer.py) via set_flow sobre
+			     consumers/Power (si es un Store, funciona): la propia fisica
+			     interna del VCCR calcula el aire procesado a partir de la
+			     potencia consumida, asi que regular la potencia regula todo
+			     lo demas (aire captado y CO2 producido). -->
+			<VCCR moduleName="captador_CO2_marciano">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="5000"/>
+				<airConsumer inputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
+				<airProducer outputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
+				<CO2Producer outputs="CO2_Comprimido_Store" desiredFlowRates="50000" maxFlowRates="50000"/>
+			</VCCR>
+		</air>
+		<water>
+			<PotableWaterStore capacity="50000" moduleName="Potable_Water_Store" level="40000"/>
+			<GreyWaterStore capacity="100000" moduleName="Grey_Water_Store" level="50000"/>
+			<DirtyWaterStore capacity="100000" moduleName="Dirty_Water_Store" level="0"/>
+			<!-- WaterRS es un modulo nativo de BioSim: su flujo real esta fijo
+			     internamente (~2.77 L/tick) y no responde ni al XML ni a
+			     ajustar_flujo. Se replica x8 (cada instancia produce su
+			     propio ~2.77 L/tick de forma independiente y aditiva) para
+			     cubrir el consumo real de agua potable (~15-20 L/tick).
+			     Cada instancia tambien consume un poco de Dirty_Water_Store
+			     (sustituye parte del agua gris por agua sucia, mismo total
+			     producido) para que no se acumule sin freno. -->
+			<WaterRS moduleName="WaterRS">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_2">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_3">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_4">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_5">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_6">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_7">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+			<WaterRS moduleName="WaterRS_8">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
+				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
+			</WaterRS>
+		</water>
+		<power>
+			<PowerStore capacity="100000" moduleName="General_Power_Store" level="100000"/>
+			<PowerPS moduleName="Nuclear_Source" generationType="NUCLEAR">
+				<powerProducer desiredFlowRates="100000" outputs="General_Power_Store" maxFlowRates="100000"/>
+			</PowerPS>
+		</power>
+		<food>
+			<FoodStore capacity="500000" level="10000" moduleName="Food_Store"/>
+			<BiomassStore capacity="100000" level="100000" moduleName="Biomass_Store"/>
+			<BiomassPS moduleName="BiomassPS" autoHarvestAndReplant="true">
+				<shelf cropType="WHEAT"        cropArea="10" startTick="0"/>
+				<shelf cropType="WHITE_POTATO" cropArea="10" startTick="0"/>
+				<shelf cropType="SOYBEAN"      cropArea="10" startTick="0"/>
+				<shelf cropType="TOMATO"       cropArea="10" startTick="0"/>
+				<shelf cropType="DRY_BEAN"     cropArea="10" startTick="0"/>
+				<shelf cropType="LETTUCE"      cropArea="10" startTick="0"/>
+				<powerConsumer maxFlowRates="46000" desiredFlowRates="46000" inputs="General_Power_Store"/>
+				<potableWaterConsumer maxFlowRates="300" desiredFlowRates="10" inputs="Potable_Water_Store"/>
+				<greyWaterConsumer maxFlowRates="100" desiredFlowRates="50" inputs="Grey_Water_Store"/>
+				<airConsumer maxFlowRates="1500" desiredFlowRates="1000" inputs="Crew_Quarters_Environment"/>
+				<dirtyWaterProducer maxFlowRates="300" desiredFlowRates="300" outputs="Dirty_Water_Store"/>
+				<biomassProducer maxFlowRates="8000" desiredFlowRates="4000" outputs="Biomass_Store"/>
+				<airProducer maxFlowRates="1500" desiredFlowRates="1000" outputs="Crew_Quarters_Environment"/>
+			</BiomassPS>
+			<FoodProcessor moduleName="FoodProcessor">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="100" maxFlowRates="100"/>
+				<biomassConsumer inputs="Biomass_Store" desiredFlowRates="3.2" maxFlowRates="13"/>
+				<foodProducer outputs="Food_Store" desiredFlowRates="15" maxFlowRates="50"/>
+				<dryWasteProducer outputs="Dry_Waste_Store" desiredFlowRates="20" maxFlowRates="20"/>
+				<waterProducer outputs="Potable_Water_Store" desiredFlowRates="10" maxFlowRates="10"/>
+			</FoodProcessor>
+		</food>
+		<waste>
+			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
+		</waste>
+		<crew>
+			<CrewGroup moduleName="Crew_Quarters_Group">
+				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="45" maxFlowRates="60"/>
+				<airConsumer inputs="Crew_Quarters_Environment" desiredFlowRates="0" maxFlowRates="0"/>
+				<foodConsumer inputs="Food_Store" desiredFlowRates="75" maxFlowRates="95"/>
+				<dirtyWaterProducer desiredFlowRates="100" outputs="Dirty_Water_Store" maxFlowRates="100"/>
+				<greyWaterProducer desiredFlowRates="150" outputs="Grey_Water_Store" maxFlowRates="150"/>
+				<airProducer desiredFlowRates="0" outputs="Crew_Quarters_Environment" maxFlowRates="0"/>
+				<dryWasteProducer desiredFlowRates="150" outputs="Dry_Waste_Store" maxFlowRates="150"/>
+				<!-- Comandante -->
+				<crewPerson name="Elena Vasquez" age="45" weight="64" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="7" intensity="0"/>
+						<activity name="mission"  length="12" intensity="3"/>
+						<activity name="exercise" length="2" intensity="5"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Piloto -->
+				<crewPerson name="Noah Kimura" age="36" weight="79" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="10" intensity="3"/>
+						<activity name="exercise" length="2" intensity="5"/>
+						<activity name="leisure"  length="4" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Ingeniera de sistemas -->
+				<crewPerson name="Amara Okonkwo" age="33" weight="60" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="13" intensity="3"/>
+						<activity name="exercise" length="1" intensity="4"/>
+						<activity name="leisure"  length="2" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Médico -->
+				<crewPerson name="Diego Fernandez" age="46" weight="81" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="11" intensity="2"/>
+						<activity name="exercise" length="2" intensity="4"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Geóloga -->
+				<crewPerson name="Mei Lin" age="29" weight="57" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="7" intensity="0"/>
+						<activity name="mission"  length="13" intensity="4"/>
+						<activity name="exercise" length="2" intensity="5"/>
+						<activity name="leisure"  length="2" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Biólogo agrícola -->
+				<crewPerson name="Lucas Andersson" age="41" weight="83" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="11" intensity="3"/>
+						<activity name="exercise" length="2" intensity="4"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Química -->
+				<crewPerson name="Zara Haddad" age="31" weight="59" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="11" intensity="3"/>
+						<activity name="exercise" length="2" intensity="4"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Ingeniero de soporte vital -->
+				<crewPerson name="Ivan Petrenko" age="49" weight="76" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="10" intensity="3"/>
+						<activity name="exercise" length="2" intensity="3"/>
+						<activity name="leisure"  length="4" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Psicóloga -->
+				<crewPerson name="Aisha Bello" age="38" weight="58" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="10" intensity="2"/>
+						<activity name="exercise" length="2" intensity="4"/>
+						<activity name="leisure"  length="4" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Físico -->
+				<crewPerson name="Ravi Chandran" age="27" weight="72" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="7" intensity="0"/>
+						<activity name="mission"  length="13" intensity="3"/>
+						<activity name="exercise" length="2" intensity="5"/>
+						<activity name="leisure"  length="2" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Especialista en robótica -->
+				<crewPerson name="Ingrid Solberg" age="35" weight="63" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="11" intensity="3"/>
+						<activity name="exercise" length="2" intensity="4"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Astrónomo -->
+				<crewPerson name="Kofi Mensah" age="43" weight="78" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="11" intensity="2"/>
+						<activity name="exercise" length="2" intensity="3"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Microbióloga -->
+				<crewPerson name="Valentina Rossi" age="36" weight="61" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="12" intensity="3"/>
+						<activity name="exercise" length="1" intensity="4"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Ingeniero eléctrico -->
+				<crewPerson name="Omar Siddiqui" age="30" weight="84" sex="MALE">
+					<schedule>
+						<activity name="sleep"    length="7" intensity="0"/>
+						<activity name="mission"  length="12" intensity="3"/>
+						<activity name="exercise" length="2" intensity="5"/>
+						<activity name="leisure"  length="3" intensity="1"/>
+					</schedule>
+				</crewPerson>
+				<!-- Especialista en nutrición -->
+				<crewPerson name="Greta Nowak" age="47" weight="63" sex="FEMALE">
+					<schedule>
+						<activity name="sleep"    length="8" intensity="0"/>
+						<activity name="mission"  length="10" intensity="2"/>
+						<activity name="exercise" length="2" intensity="3"/>
+						<activity name="leisure"  length="4" intensity="1"/>
+					</schedule>
+				</crewPerson>
+			</CrewGroup>
+		</crew>
+		<framework>
+			<!-- Injector: oxígeno cabina -->
+			<Injector moduleName="Oxygen_Injector">
+				<O2Consumer inputs="O2_Store" desiredFlowRates="20" maxFlowRates="25"/>
+				<O2Producer outputs="Crew_Quarters_Environment" desiredFlowRates="20" maxFlowRates="25"/>
+			</Injector>
+			<!-- Filtro-compresor: limpia el CO2 crudo de CO2_Comprimido_Store
+			     (filtra polvo/impurezas, retira N2/Ar) y lo comprime hacia
+			     CO2_Store. Es un Injector generico (ResourceMover), NO un VCCR:
+			     BioSim no liga power<->CO2 automaticamente aqui (a diferencia
+			     del captador), asi que el modulo de Python
+			     (src/modulos/filter_compressor.py) controla el mismo, cada
+			     tick, los tres conectores (Power, CO2Consumer, CO2Producer)
+			     para modelar el paso de gas y sus perdidas. Un Injector,
+			     ademas, reacciona a un malfunction poniendo TODOS sus flujos a
+			     0 de golpe (no hay reduccion gradual por intensidad como en un
+			     VCCR) hasta que se limpia (clearAllMalfunctions restaura los
+			     valores iniciales del XML, ver repair_module) - por eso la
+			     tormenta de polvo se ha movido a este modulo. -->
+			<Injector moduleName="CompresorFiltro_Injector">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="2000"/>
+				<CO2Consumer inputs="CO2_Comprimido_Store" desiredFlowRates="0" maxFlowRates="10000"/>
+				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="10000"/>
+			</Injector>
+		</framework>
+	</SimBioModules>
+	<Sensors>
+		<environment>
+			<GasConcentrationSensor input="Crew_Quarters_Environment" moduleName="Co2GasConcentrationSensor" gasType="CO2">
+				<alarms>
+					<distress_high min="0.002" max="0.003"/>
+					<critical_high min="0.003" max="0.004"/>
+					<severe_high min="0.004" max="1"/>
+				</alarms>
+			</GasConcentrationSensor>
+			<GasConcentrationSensor input="Crew_Quarters_Environment" moduleName="O22GasConcentrationSensor" gasType="O2">
+				<alarms>
+					<watch_low min="0.17" max="0.19"/>
+					<warning_low min="0.15" max="0.17"/>
+					<severe_low min="0" max="0.15"/>
+				</alarms>
+			</GasConcentrationSensor>
+		</environment>
+		<!-- Metrica de exito nativa de BioSim: acumula tiempo de tripulacion
+		     en tareas de mision, ponderado por bienestar (sueno, ejercicio,
+		     agua, comida, oxigeno). Usada en el resumen final como proxy de
+		     productividad cientifica de la mision. -->
+		<crew>
+			<CrewGroupProductivitySensor input="Crew_Quarters_Group" moduleName="CrewProductivitySensor"/>
+		</crew>
+	</Sensors>
+</biosim>
