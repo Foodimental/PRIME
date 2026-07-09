@@ -1,5 +1,6 @@
 # src/modulos/cupriavidus_fermenter.py
 from ..biosim_client import set_flow, read_actual_flow
+from ..reporting import format_repr
 
 MODULE = "Fermentador_Cupriavidus"
 CLIMATE_MODULE = "Fermentador_Cupriavidus_Climate"
@@ -77,6 +78,8 @@ class CupriavidusFermenter:
     reinoculate when viability drops critically low, and batch production of
     Biomass/PHB/Acetate harvested periodically instead of dribbled out
     continuously."""
+
+    NAME = "cupriavidus_fermenter"
 
     def __init__(self, culture_capacity=CULTURE_CAPACITY, ticks_per_batch=TICKS_PER_BATCH,
                  h2_per_co2=H2_PER_CO2, o2_per_co2=O2_PER_CO2):
@@ -259,10 +262,18 @@ class CupriavidusFermenter:
 
         return biomass_out, phb_out, acetate_out
 
+    def columns(self):
+        """Named metrics for tabular reporting (see src/reporting.py)."""
+        return {
+            "culture_biomass": self.culture_biomass,
+            "viability": self.viability,
+            "viability_backup": self.viability_backup,
+            "temperature": self.temperature,
+            "batches_harvested": self.batches_harvested,
+            "total_biomass_produced": self.total_biomass_produced,
+            "total_phb_produced": self.total_phb_produced,
+            "total_acetate_produced": self.total_acetate_produced,
+        }
+
     def __repr__(self):
-        return (f"CupriavidusFermenter(culture_biomass={self.culture_biomass:.2f}, "
-                f"viability={self.viability:.2f}, viability_backup={self.viability_backup:.2f}, "
-                f"temperature={self.temperature:.1f}, batches_harvested={self.batches_harvested}, "
-                f"total_biomass_produced={self.total_biomass_produced:.2f}, "
-                f"total_phb_produced={self.total_phb_produced:.2f}, "
-                f"total_acetate_produced={self.total_acetate_produced:.2f})")
+        return format_repr(self, self.columns())

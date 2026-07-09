@@ -1,5 +1,6 @@
 # src/modulos/co2_capturer.py
 from ..biosim_client import set_flow, read_actual_flow
+from ..reporting import format_repr
 
 MODULE = "captador_CO2_marciano"
 
@@ -28,6 +29,8 @@ class CO2Capturer:
     catches up), filter degradation from Martian dust (with manual or
     rule-based cleaning), emergency mode, and accumulated production
     metrics."""
+
+    NAME = "co2_capturer"
 
     def __init__(self, max_power=1000.0, min_threshold=5000.0,
                  max_threshold=80000.0, critical_threshold=1000.0,
@@ -115,7 +118,13 @@ class CO2Capturer:
             self.active_ticks += 1
         return co2_produced
 
+    def columns(self):
+        """Named metrics for tabular reporting (see src/reporting.py)."""
+        return {
+            "total_co2_captured": self.total_co2_captured,
+            "filter_efficiency": self.filter_efficiency,
+            "emergency_mode": self.emergency_mode,
+        }
+
     def __repr__(self):
-        return (f"CO2Capturer(total_co2_captured={self.total_co2_captured:.1f}, "
-                f"filter_efficiency={self.filter_efficiency:.2f}, "
-                f"emergency_mode={self.emergency_mode})")
+        return format_repr(self, self.columns())

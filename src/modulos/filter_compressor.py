@@ -2,6 +2,7 @@
 import random
 
 from ..biosim_client import set_flow, read_actual_flow
+from ..reporting import format_repr
 from .malfunctions import trigger_filter_compressor_dust_storm, end_filter_compressor_dust_storm
 
 MODULE = "CompresorFiltro_Injector"
@@ -54,6 +55,8 @@ class FilterCompressor:
     ALL of its flows until cleared, there's no graded severity like on the
     VCCR-based CO2Capturer), emergency mode, and accumulated production
     metrics."""
+
+    NAME = "filter_compressor"
 
     def __init__(self, max_power=2000.0, min_threshold=2000.0,
                  max_threshold=60000.0, critical_threshold=90000.0,
@@ -256,13 +259,19 @@ class FilterCompressor:
         self.total_co2_lost += lost_this_tick
         return actual_output
 
+    def columns(self):
+        """Named metrics for tabular reporting (see src/reporting.py)."""
+        return {
+            "total_co2_compressed": self.total_co2_compressed,
+            "total_co2_lost": self.total_co2_lost,
+            "total_impurities_filtered": self.total_impurities_filtered,
+            "filter_efficiency": self.filter_efficiency,
+            "compressor_efficiency": self.compressor_efficiency,
+            "temperature": self.temperature,
+            "output_pressure": self.output_pressure,
+            "storm_active": self.storm_active,
+            "emergency_mode": self.emergency_mode,
+        }
+
     def __repr__(self):
-        return (f"FilterCompressor(total_co2_compressed={self.total_co2_compressed:.1f}, "
-                f"total_co2_lost={self.total_co2_lost:.1f}, "
-                f"total_impurities_filtered={self.total_impurities_filtered:.1f}, "
-                f"filter_efficiency={self.filter_efficiency:.2f}, "
-                f"compressor_efficiency={self.compressor_efficiency:.2f}, "
-                f"temperature={self.temperature:.1f}, "
-                f"output_pressure={self.output_pressure:.1f}, "
-                f"storm_active={self.storm_active}, "
-                f"emergency_mode={self.emergency_mode})")
+        return format_repr(self, self.columns())

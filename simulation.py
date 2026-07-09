@@ -2,8 +2,14 @@
 # General driver for the Mars-to-Table simulation: starts the simulation and
 # applies, tick by tick, the active control modules (src/modulos/). To add a
 # new module, instantiate it and add it to ACTIVE_MODULES - it must expose
-# apply(sim_id, state), record_result(state) and __repr__, same as
-# CO2Capturer/FilterCompressor.
+# apply(sim_id, state), record_result(state) and columns(), same as
+# CO2Capturer/FilterCompressor/CupriavidusFermenter.
+#
+# Reporting has two views (see src/reporting.py):
+#   python3 simulation.py                              -> mission overview
+#   python3 simulation.py --modules co2_capturer        -> just that module
+#   python3 simulation.py --modules co2_capturer,filter_compressor  -> combined
+#
 # Run: python3 simulation.py
 # Requires the BioSim server to be up (docker compose up in /srv/bioinformatica/nasa/biosim).
 import argparse
@@ -13,13 +19,17 @@ from src.biosim_client import start_simulation, advance_tick, read_simulation_st
 from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
+from src.reporting import MISSION_COLUMNS, mission_row, print_mission_summary, build_module_row, print_header, print_row
 
 CONFIG_PATH = Path(__file__).resolve().parent / "configuration" / "prime_simulation.biosim"
 
 
-def parse_arguments():
+def parse_arguments(module_names):
     parser = argparse.ArgumentParser(description="General driver for the Mars-to-Table simulation.")
     parser.add_argument("--ticks", type=int, default=80, help="Number of ticks to simulate (default: 80).")
+    parser.add_argument("--modules", type=str, default=None,
+                         help="Comma-separated module names to report instead of the mission overview "
+                              f"(combines them into one table). Available: {', '.join(module_names)}.")
     parser.add_argument("--clean-every", type=int, default=30,
                          help="Ticks of use between automatic filter cleanings on the CO2 capturer (default: 30).")
     parser.add_argument("--service-every", type=int, default=30,
@@ -36,21 +46,37 @@ def parse_arguments():
                          help="Tick at which the storm starts if --dust-storm is passed (default: 30).")
     parser.add_argument("--storm-duration", type=int, default=10,
                          help="Storm duration in ticks if --dust-storm is passed (default: 10).")
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if args.modules:
+        requested = args.modules.split(",")
+        unknown = [name for name in requested if name not in module_names]
+        if unknown:
+            parser.error(f"unknown module(s): {', '.join(unknown)}. Available: {', '.join(module_names)}.")
+        args.modules = requested
+    return args
 
 
-args = parse_arguments()
+MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NAME]
+args = parse_arguments(MODULE_NAMES)
 
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
                                auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every)
 fermenter = CupriavidusFermenter(ticks_per_batch=args.batch_ticks)
 ACTIVE_MODULES = [capturer, compressor, fermenter]
+MODULES_BY_NAME = {module.NAME: module for module in ACTIVE_MODULES}
 
 sim_id = start_simulation(str(CONFIG_PATH))
 print(f"Simulation started: sim_id={sim_id}")
 
+selected = [(name, MODULES_BY_NAME[name]) for name in args.modules] if args.modules else None
+columns = (["tick"] + [f"{name}.{key}" for name, module in selected for key in module.columns()]
+           if selected else None)
+
 state = read_simulation_state(sim_id)
+rows = []
+widths = None
 
 for t in range(1, args.ticks + 1):
     if args.dust_storm and t == args.storm_tick:
@@ -75,9 +101,13 @@ for t in range(1, args.ticks + 1):
     for module in ACTIVE_MODULES:
         module.record_result(state)
 
-    # generic per-tick line: each module decides what to show about itself
-    # (via __repr__), this driver doesn't know its fields.
-    modules_state = " | ".join(repr(module) for module in ACTIVE_MODULES)
-    print(f"tick {t:>4}  {modules_state}")
+    row = build_module_row(t, selected) if selected else mission_row(t, state)
+    if widths is None:
+        widths = print_header(columns if selected else MISSION_COLUMNS)
+    print_row(row, widths)
+    rows.append(row)
+
+if not selected:
+    print_mission_summary(rows)
 
 print(f"Simulation finished: {args.ticks} ticks.")
