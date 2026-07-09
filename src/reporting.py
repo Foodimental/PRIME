@@ -1,17 +1,19 @@
 # src/reporting.py
 """Tabular console reporting for simulation.py: a mission-wide overview
 (the stores the mission survival depends on, plus crew status) and a
-per-module view that can combine any subset of the active modules' own
-columns() into a single aligned table.
+per-module view that combines any subset of the active modules' own
+columns() into one table, grouped by module with '||' separators (mirrors
+mars-to-table's tests/test_integration.py column style) instead of long
+module-name-prefixed headers.
 
-Every control module exposes columns() -> an ordered dict of {name: value}
-describing what it wants shown in a table; this file only knows how to
-align and print whatever columns it's handed, it doesn't know about any
+Every control module exposes columns() -> an ordered dict of {short_key:
+value} describing what it wants shown in a table; this file only knows how
+to align and print whatever columns it's handed, it doesn't know about any
 specific module.
 """
 from .biosim_client import read_metrics
 
-MISSION_COLUMNS = ["tick", "food", "potable_water", "power", "o2_cabin_pct", "co2_cabin_pct", "crew_alive"]
+MISSION_COLUMNS = ["tick", "food", "water", "power", "o2_pct", "co2_pct", "crew"]
 
 
 def format_repr(obj, columns):
@@ -57,11 +59,11 @@ def mission_row(tick, state):
     return {
         "tick": tick,
         "food": metrics["food"],
-        "potable_water": metrics["potable"],
+        "water": metrics["potable"],
         "power": metrics["power"],
-        "o2_cabin_pct": metrics["o2_cab_pct"],
-        "co2_cabin_pct": metrics["co2_cab_pct"],
-        "crew_alive": f"{alive}/{len(crew)}",
+        "o2_pct": metrics["o2_cab_pct"],
+        "co2_pct": metrics["co2_cab_pct"],
+        "crew": f"{alive}/{len(crew)}",
     }
 
 
@@ -70,7 +72,7 @@ def print_mission_summary(rows):
     water, power, cabin air don't just accumulate like a module's totals, so
     the last row alone doesn't show whether they dipped dangerously low at
     some point) plus crew survival."""
-    numeric_keys = ["food", "potable_water", "power", "o2_cabin_pct", "co2_cabin_pct"]
+    numeric_keys = ["food", "water", "power", "o2_pct", "co2_pct"]
     widths = {"metric": 16, "min": 12, "max": 12, "final": 12}
 
     print()
@@ -81,15 +83,32 @@ def print_mission_summary(rows):
         print(f"  {key:<{widths['metric']}}{min(values):>{widths['min']}.1f}"
               f"{max(values):>{widths['max']}.1f}{values[-1]:>{widths['final']}.1f}")
     print(f"  {'ticks simulated':<{widths['metric']}}{len(rows):>{widths['min']}}")
-    print(f"  {'crew alive at end':<{widths['metric']}}{rows[-1]['crew_alive']:>{widths['min']}}")
+    print(f"  {'crew alive at end':<{widths['metric']}}{rows[-1]['crew']:>{widths['min']}}")
 
 
-def build_module_row(tick, named_modules):
-    """Combines columns() from one or more (name, module) pairs into a
-    single row, prefixing each column with its module's name so two modules
-    that happen to both report e.g. "temperature" don't collide."""
-    row = {"tick": tick}
+def print_module_header(named_modules, tick_label="tick"):
+    """Prints a header for one or more modules' columns() combined into one
+    table, grouped module-by-module with '||' separators (instead of long
+    "module_name.column" labels) - e.g.:
+        tick ||  co2_cap  filt_eff  emerg ||  co2_comp  co2_lost  ...
+    Returns {module_name: {column_key: width}} for print_module_row."""
+    widths = {}
+    sections = []
     for name, module in named_modules:
-        for key, value in module.columns().items():
-            row[f"{name}.{key}"] = value
-    return row
+        section_widths = column_widths(module.columns().keys())
+        widths[name] = section_widths
+        sections.append("  ".join(f"{key:>{w}}" for key, w in section_widths.items()))
+    print(f"{tick_label:>6} || " + " || ".join(sections))
+    return widths
+
+
+def print_module_row(tick, named_modules, widths):
+    """Prints one row for print_module_header's table, reading each
+    module's columns() fresh (call after record_result() has updated it)."""
+    sections = []
+    for name, module in named_modules:
+        section_widths = widths[name]
+        sections.append(
+            "  ".join(f"{_format_value(v):>{section_widths[k]}}" for k, v in module.columns().items())
+        )
+    print(f"{tick:>6} || " + " || ".join(sections))

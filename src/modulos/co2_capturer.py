@@ -119,11 +119,13 @@ class CO2Capturer:
         return co2_produced
 
     def columns(self):
-        """Named metrics for tabular reporting (see src/reporting.py)."""
+        """Named metrics for tabular reporting (see src/reporting.py). Short
+        keys on purpose: printed as column headers, kept readable when
+        several modules' columns are combined side by side."""
         return {
-            "total_co2_captured": self.total_co2_captured,
-            "filter_efficiency": self.filter_efficiency,
-            "emergency_mode": self.emergency_mode,
+            "co2_cap": self.total_co2_captured,
+            "filt_eff": self.filter_efficiency,
+            "emerg": self.emergency_mode,
         }
 
     def __repr__(self):

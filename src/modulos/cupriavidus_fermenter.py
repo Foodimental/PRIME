@@ -263,16 +263,18 @@ class CupriavidusFermenter:
         return biomass_out, phb_out, acetate_out
 
     def columns(self):
-        """Named metrics for tabular reporting (see src/reporting.py)."""
+        """Named metrics for tabular reporting (see src/reporting.py). Short
+        keys on purpose: printed as column headers, kept readable when
+        several modules' columns are combined side by side."""
         return {
-            "culture_biomass": self.culture_biomass,
-            "viability": self.viability,
-            "viability_backup": self.viability_backup,
-            "temperature": self.temperature,
-            "batches_harvested": self.batches_harvested,
-            "total_biomass_produced": self.total_biomass_produced,
-            "total_phb_produced": self.total_phb_produced,
-            "total_acetate_produced": self.total_acetate_produced,
+            "culture": self.culture_biomass,
+            "viab": self.viability,
+            "viab_bk": self.viability_backup,
+            "temp": self.temperature,
+            "batches": self.batches_harvested,
+            "biomass": self.total_biomass_produced,
+            "phb": self.total_phb_produced,
+            "acetate": self.total_acetate_produced,
         }
 
     def __repr__(self):

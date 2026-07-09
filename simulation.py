@@ -19,7 +19,10 @@ from src.biosim_client import start_simulation, advance_tick, read_simulation_st
 from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.reporting import MISSION_COLUMNS, mission_row, print_mission_summary, build_module_row, print_header, print_row
+from src.reporting import (
+    MISSION_COLUMNS, mission_row, print_mission_summary,
+    print_header, print_row, print_module_header, print_module_row,
+)
 
 CONFIG_PATH = Path(__file__).resolve().parent / "configuration" / "prime_simulation.biosim"
 
@@ -71,8 +74,6 @@ sim_id = start_simulation(str(CONFIG_PATH))
 print(f"Simulation started: sim_id={sim_id}")
 
 selected = [(name, MODULES_BY_NAME[name]) for name in args.modules] if args.modules else None
-columns = (["tick"] + [f"{name}.{key}" for name, module in selected for key in module.columns()]
-           if selected else None)
 
 state = read_simulation_state(sim_id)
 rows = []
@@ -101,11 +102,16 @@ for t in range(1, args.ticks + 1):
     for module in ACTIVE_MODULES:
         module.record_result(state)
 
-    row = build_module_row(t, selected) if selected else mission_row(t, state)
-    if widths is None:
-        widths = print_header(columns if selected else MISSION_COLUMNS)
-    print_row(row, widths)
-    rows.append(row)
+    if selected:
+        if widths is None:
+            widths = print_module_header(selected)
+        print_module_row(t, selected, widths)
+    else:
+        row = mission_row(t, state)
+        if widths is None:
+            widths = print_header(MISSION_COLUMNS)
+        print_row(row, widths)
+        rows.append(row)
 
 if not selected:
     print_mission_summary(rows)

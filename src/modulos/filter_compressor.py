@@ -260,17 +260,19 @@ class FilterCompressor:
         return actual_output
 
     def columns(self):
-        """Named metrics for tabular reporting (see src/reporting.py)."""
+        """Named metrics for tabular reporting (see src/reporting.py). Short
+        keys on purpose: printed as column headers, kept readable when
+        several modules' columns are combined side by side."""
         return {
-            "total_co2_compressed": self.total_co2_compressed,
-            "total_co2_lost": self.total_co2_lost,
-            "total_impurities_filtered": self.total_impurities_filtered,
-            "filter_efficiency": self.filter_efficiency,
-            "compressor_efficiency": self.compressor_efficiency,
-            "temperature": self.temperature,
-            "output_pressure": self.output_pressure,
-            "storm_active": self.storm_active,
-            "emergency_mode": self.emergency_mode,
+            "co2_comp": self.total_co2_compressed,
+            "co2_lost": self.total_co2_lost,
+            "impur": self.total_impurities_filtered,
+            "filt_eff": self.filter_efficiency,
+            "cmp_eff": self.compressor_efficiency,
+            "temp": self.temperature,
+            "press": self.output_pressure,
+            "storm": self.storm_active,
+            "emerg": self.emergency_mode,
         }
 
     def __repr__(self):

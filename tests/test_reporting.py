@@ -1,6 +1,6 @@
 from src.reporting import (
     format_repr, column_widths, print_header, print_row,
-    mission_row, print_mission_summary, build_module_row,
+    mission_row, print_mission_summary, print_module_header, print_module_row,
 )
 
 
@@ -57,7 +57,7 @@ def test_format_repr_leaves_non_floats_as_is():
     assert format_repr(object(), {"active": True, "count": 3}) == "object(active=True, count=3)"
 
 
-# --- table printing helpers ---
+# --- flat table printing helpers (used for the mission view) ---
 
 def test_column_widths_at_least_as_wide_as_the_name():
     widths = column_widths(["tick", "a_very_long_column_name"])
@@ -92,16 +92,16 @@ def test_print_row_blank_for_false(capsys):
 def test_mission_row_reports_crew_alive_fraction():
     row = mission_row(1, _crew_state(alive=13, total=15))
     assert row["tick"] == 1
-    assert row["crew_alive"] == "13/15"
+    assert row["crew"] == "13/15"
 
 
 def test_mission_row_pulls_the_expected_metrics():
     row = mission_row(5, _crew_state())
     assert row["food"] == 10000.0
-    assert row["potable_water"] == 40000.0
+    assert row["water"] == 40000.0
     assert row["power"] == 94000.0
-    assert row["o2_cabin_pct"] == 21.0
-    assert row["co2_cabin_pct"] == 0.04
+    assert row["o2_pct"] == 21.0
+    assert row["co2_pct"] == 0.04
 
 
 def test_mission_summary_reports_min_max_final(capsys):
@@ -115,16 +115,29 @@ def test_mission_summary_reports_min_max_final(capsys):
     assert "15/15" in out  # crew alive at end
 
 
-# --- build_module_row ---
+# --- grouped module table (print_module_header / print_module_row) ---
 
-def test_build_module_row_prefixes_columns_by_module_name():
-    row = build_module_row(7, [("fake", _FakeModule(2.5))])
-    assert row == {"tick": 7, "fake.value": 2.5, "fake.active": True}
+def test_module_header_groups_columns_with_double_pipe(capsys):
+    print_module_header([("fake", _FakeModule(1.0))])
+    out = capsys.readouterr().out
+    assert "||" in out
+    assert "value" in out and "active" in out
+    assert "fake.value" not in out  # short keys, no module-name prefix in the header
 
 
-def test_build_module_row_combines_multiple_modules_without_collision():
-    row = build_module_row(1, [("a", _FakeModule(1.0)), ("b", _FakeModule(-1.0))])
-    assert row["a.value"] == 1.0
-    assert row["b.value"] == -1.0
-    assert row["a.active"] is True
-    assert row["b.active"] is False
+def test_module_row_reads_columns_fresh(capsys):
+    module = _FakeModule(1.0)
+    widths = print_module_header([("fake", module)])
+    module.value = 9.0  # changes after the header was printed
+    print_module_row(1, [("fake", module)], widths)
+    out = capsys.readouterr().out
+    assert "9.00" in out
+
+
+def test_module_row_combines_multiple_modules_without_collision(capsys):
+    a, b = _FakeModule(1.0), _FakeModule(-1.0)
+    widths = print_module_header([("a", a), ("b", b)])
+    print_module_row(1, [("a", a), ("b", b)], widths)
+    out = capsys.readouterr().out
+    assert out.count("||") >= 2  # tick || a's columns || b's columns
+    assert "1.00" in out and "-1.00" in out
