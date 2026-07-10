@@ -19,6 +19,11 @@ from src.biosim_client import start_simulation, advance_tick, read_simulation_st
 from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
+from src.modulos.fusarium_fermenter import FusariumFermenter
+from src.modulos.procesado_biotinta import ProcesadoBiotinta
+from src.modulos.mezcla_biotinta import MezclaBiotinta
+from src.modulos.impresora_3d import Impresora3D
+from src.modulos.higiene_grey_water import HigieneGreyWater
 from src.reporting import (
     MISSION_COLUMNS, mission_row, print_mission_summary,
     print_header, print_row, print_module_header, print_module_row,
@@ -41,6 +46,12 @@ def parse_arguments(module_names):
                          help="Ticks of use between automatic cleanings on the filter-compressor's filter (default: 30).")
     parser.add_argument("--batch-ticks", type=int, default=72,
                          help="Ticks per Cupriavidus fermenter batch before harvest (default: 72, ~3 days).")
+    parser.add_argument("--boquilla-service-every", type=int, default=20,
+                         help="Active ticks between automatic nozzle maintenance on the 3D printer "
+                              "(default: 20 - degradation is ~0.02/active tick, so this stays well "
+                              "clear of CONTINGENCY_EFFICIENCY_THRESHOLD). Without this, the nozzle "
+                              "only ever degrades and the printer gets stuck in contingencia mode "
+                              "permanently.")
     # Injecting faults on a specific tick (see src/modulos/malfunctions.py).
     # More get added here as more modules/faults need to be triggered by hand.
     parser.add_argument("--dust-storm", action="store_true",
@@ -60,14 +71,22 @@ def parse_arguments(module_names):
     return args
 
 
-MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NAME]
+MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NAME,
+                FusariumFermenter.NAME, ProcesadoBiotinta.NAME, MezclaBiotinta.NAME, Impresora3D.NAME,
+                HigieneGreyWater.NAME]
 args = parse_arguments(MODULE_NAMES)
 
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
                                auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every)
 fermenter = CupriavidusFermenter(ticks_per_batch=args.batch_ticks)
-ACTIVE_MODULES = [capturer, compressor, fermenter]
+fusarium = FusariumFermenter()
+biotinta = ProcesadoBiotinta()
+mezcla = MezclaBiotinta(biotinta)
+impresora = Impresora3D(biotinta, auto_mantenimiento=True,
+                         max_ticks_without_mantenimiento=args.boquilla_service_every)
+higiene = HigieneGreyWater()
+ACTIVE_MODULES = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impresora, higiene]
 MODULES_BY_NAME = {module.NAME: module for module in ACTIVE_MODULES}
 
 sim_id = start_simulation(str(CONFIG_PATH))
@@ -87,6 +106,7 @@ for t in range(1, args.ticks + 1):
     cleaning_before = capturer.ticks_since_cleaning
     maintenance_before = compressor.ticks_since_maintenance
     filter_cleaning_before = compressor.ticks_since_filter_cleaning
+    boquilla_before = impresora.ticks_desde_mantenimiento
     for module in ACTIVE_MODULES:
         module.apply(sim_id, state)
     if cleaning_before >= args.clean_every:
@@ -95,6 +115,8 @@ for t in range(1, args.ticks + 1):
         print(f"      >>> filter-compressor's compressor serviced automatically after {maintenance_before} ticks of use")
     if filter_cleaning_before >= args.filter_clean_every:
         print(f"      >>> filter-compressor's filter cleaned automatically after {filter_cleaning_before} ticks of use")
+    if boquilla_before >= args.boquilla_service_every:
+        print(f"      >>> 3D printer nozzle serviced automatically after {boquilla_before} active ticks of use")
 
     advance_tick(sim_id)
     state = read_simulation_state(sim_id)

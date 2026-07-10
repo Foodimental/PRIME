@@ -11,9 +11,14 @@ value} describing what it wants shown in a table; this file only knows how
 to align and print whatever columns it's handed, it doesn't know about any
 specific module.
 """
-from .biosim_client import read_metrics
+from .biosim_client import read_metrics, read_actual_flow
 
-MISSION_COLUMNS = ["tick", "food", "water", "power", "o2_pct", "co2_pct", "crew"]
+MISSION_COLUMNS = ["tick", "food", "food_trad", "food_impr", "water", "power", "o2_pct", "co2_pct", "crew"]
+
+# Metricas de food_trad/food_impr son flujo real ESTE tick (no nivel de
+# store), asi que print_mission_summary las suma en vez de hacerles
+# min/max/final - son la contribucion total de cada via a Food_Store.
+CUMULATIVE_COLUMNS = ["food_trad", "food_impr"]
 
 
 def format_repr(obj, columns):
@@ -52,13 +57,19 @@ def mission_row(tick, state):
     """One row of mission-critical numbers: the stores crew survival
     directly depends on (food, water, power, cabin air) plus how many crew
     are still alive. Reuses biosim_client.read_metrics rather than
-    re-deriving the same values a second way."""
+    re-deriving the same values a second way. food_trad/food_impr break
+    down Food_Store's actual inflow THIS tick by source - the traditional
+    BiomassPS/FoodProcessor path vs. the new biotinta/Impresora3D_Injector
+    path - so the two can be compared directly instead of only seeing their
+    combined effect on the food store level."""
     metrics = read_metrics(state)
     crew = state["modules"]["Crew_Quarters_Group"]["properties"]["crewPeople"]
     alive = sum(1 for p in crew if p["currentActivity"]["name"] != "dead")
     return {
         "tick": tick,
         "food": metrics["food"],
+        "food_trad": read_actual_flow(state, "FoodProcessor", "producers", "Food"),
+        "food_impr": read_actual_flow(state, "Impresora3D_Injector", "producers", "Food"),
         "water": metrics["potable"],
         "power": metrics["power"],
         "o2_pct": metrics["o2_cab_pct"],
@@ -84,6 +95,14 @@ def print_mission_summary(rows):
               f"{max(values):>{widths['max']}.1f}{values[-1]:>{widths['final']}.1f}")
     print(f"  {'ticks simulated':<{widths['metric']}}{len(rows):>{widths['min']}}")
     print(f"  {'crew alive at end':<{widths['metric']}}{rows[-1]['crew']:>{widths['min']}}")
+
+    print()
+    print(f"  {'food source':<{widths['metric']}}{'total':>{widths['min']}}")
+    totals = {key: sum(r[key] for r in rows) for key in CUMULATIVE_COLUMNS}
+    combined = sum(totals.values())
+    for key in CUMULATIVE_COLUMNS:
+        pct = totals[key] / combined * 100 if combined else 0.0
+        print(f"  {key:<{widths['metric']}}{totals[key]:>{widths['min']}.1f}   ({pct:.1f}%)")
 
 
 def print_module_header(named_modules, tick_label="tick"):

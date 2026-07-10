@@ -91,11 +91,30 @@
 				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="50" maxFlowRates="50"/>
 				<methaneProducer outputs="MethaneStore" desiredFlowRates="50" maxFlowRates="50"/>
 			</CRS>
+			<!-- Dummy CO2Store near-infinita para Fermentador_Fusarium (ver
+			     <framework> mas abajo, src/modulos/fusarium_fermenter.py): mismo
+			     truco que Biomasa_Cupriavidus_Input_Store en <food> - ese
+			     fermentador solo PRODUCE CO2 (respiracion aerobia del sustrato),
+			     no lo consume como fuente de carbono, asi que no tiene un
+			     CO2Consumer real que empareje con su CO2Producer. ResourceMover
+			     exige un consumer del MISMO tipo en el mismo modulo para que el
+			     producer empuje algo (verificado, ver comentario en
+			     Fermentador_Cupriavidus mas abajo), de ahi este store dummy. -->
+			<CO2Store capacity="10000000" level="1000000" moduleName="CO2_Fusarium_Input_Store"/>
 		</air>
 		<water>
 			<PotableWaterStore capacity="50000" moduleName="Potable_Water_Store" level="40000"/>
 			<GreyWaterStore capacity="100000" moduleName="Grey_Water_Store" level="50000"/>
 			<DirtyWaterStore capacity="100000" moduleName="Dirty_Water_Store" level="0"/>
+			<!-- Dummy GreyWaterStore near-infinita para Higiene_GreyWater_Injector
+			     (ver <framework> mas abajo, src/modulos/higiene_grey_water.py):
+			     mismo truco de emparejamiento que CO2_Fusarium_Input_Store en
+			     <air> - ese modulo solo PRODUCE agua gris (higiene: ducha,
+			     lavado de manos, colada - ver el comentario del framework para
+			     el porque), no la consume, asi que necesita un greyWaterConsumer
+			     dummy para que ResourceMover deje empujar su greyWaterProducer
+			     real hacia Grey_Water_Store. -->
+			<GreyWaterStore capacity="10000000" level="1000000" moduleName="GreyWater_Higiene_Input_Store"/>
 			<!-- WaterRS es un modulo nativo de BioSim: su flujo real esta fijo
 			     internamente (~2.77 L/tick) y no responde ni al XML ni a
 			     ajustar_flujo. Se replica x8 (cada instancia produce su
@@ -195,15 +214,55 @@
 			     lo que de verdad limita el trasvase es el consumo desde el dummy
 			     (siempre disponible) hacia el store real de salida. -->
 			<BiomassStore capacity="10000000" level="1000000" moduleName="Biomasa_Cupriavidus_Input_Store"/>
-			<!-- Biomasa producida por Fermentador_Cupriavidus - pendiente del
-			     segundo fermentador (aun sin modelar). -->
+			<!-- Biomasa producida por Fermentador_Cupriavidus: sustrato organico
+			     principal de Fermentador_Fusarium (ver <framework> mas abajo),
+			     que la consume via su biomassConsumer real - cierra el primer
+			     eslabon de la cadena F1 -> F2. -->
 			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Cupriavidus_Store"/>
 			<FoodStore capacity="10000000" level="1000000" moduleName="PHB_Input_Store"/>
-			<!-- PHB (polihidroxibutirato) producido por Fermentador_Cupriavidus -
-			     pendiente del modulo de biotinta (aun sin modelar). Tipo "Food"
-			     reutilizado como contenedor generico de masa, mismo patron que el
-			     proyecto anterior reutilizaba "PotableWater" para el fertilizante. -->
+			<!-- PHB (polihidroxibutirato) producido por Fermentador_Cupriavidus:
+			     fraccion "binder" (aporta viscosidad) de la biotinta in-situ que
+			     consume ProcesadoBiotinta_Centrifugado (ver <framework> mas
+			     abajo). Tipo "Food" reutilizado como contenedor generico de
+			     masa, mismo patron que el proyecto anterior reutilizaba
+			     "PotableWater" para el fertilizante. -->
 			<FoodStore capacity="50000" level="0" moduleName="PHB_Store"/>
+			<!-- Miceloproteina (micoproteina fibrosa) producida por
+			     Fermentador_Fusarium (F2): fraccion proteica in-situ de la
+			     biotinta, consumida junto con PHB_Store por
+			     ProcesadoBiotinta_Centrifugado. -->
+			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Fusarium_Store"/>
+			<!-- ProcesadoBiotinta (ver <framework> mas abajo, src/modulos/
+			     procesado_biotinta.py): pipeline de dos etapas, igual que
+			     captador_CO2_marciano -> CO2_Comprimido_Store -> CompresorFiltro
+			     mas arriba en <air> - cada BiosimInitSchema Injector solo puede
+			     tener UN biomassConsumer y UN biomassProducer
+			     (maxOccurs="1" en Framework.xsd), y este intermedio necesita ser
+			     a la vez salida de la primera etapa (centrifugado+tratamiento
+			     termico) y entrada de la segunda (mezclado+homogeneizado), asi
+			     que no cabe en un unico modulo. -->
+			<!-- Biotinta in-situ concentrada (micoproteina + PHB, ya tratada
+			     termicamente) pendiente de mezclar con la fraccion terrestre -
+			     buffer real entre las dos etapas del pipeline, no solo estado
+			     Python, para dar visibilidad/backpressure igual que
+			     CO2_Comprimido_Store. -->
+			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Insitu_Store"/>
+			<!-- Fraccion terrestre de la biotinta (suplemento nutricional +
+			     MINESA importado de la Tierra), ya food-grade. Nivel inicial al
+			     40% de capacidad (refleja el ratio objetivo de la mezcla,
+			     RATIO_TIERRA_TARGET en el modulo) y resupplyFrequency/
+			     resupplyAmount nativos de BioSim (Store.java: cada
+			     resupplyFrequency ticks anade resupplyAmount automaticamente,
+			     sin intervencion de Python) simulan la llegada periodica de
+			     carga logistica desde la Tierra. -->
+			<FoodStore capacity="5000" level="2000" moduleName="Biotinta_Tierra_Store"
+				resupplyFrequency="200" resupplyAmount="500"/>
+			<!-- Biotinta final homogeneizada y desgasificada, lista para
+			     imprimir - consumida por Impresora3D_Injector (ver <framework>
+			     mas abajo, src/modulos/impresora_3d.py), que la convierte en
+			     platos reales sobre Food_Store, la despensa real de la
+			     tripulacion. -->
+			<FoodStore capacity="5000" level="0" moduleName="Biotinta_Final_Store"/>
 		</food>
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
@@ -423,6 +482,110 @@
 				<foodProducer outputs="PHB_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<dryWasteConsumer inputs="Acetato_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<dryWasteProducer outputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+			</Injector>
+			<!-- Climatizacion del biorreactor de Fusarium venenatum (optimo
+			     25-30C) - mismo patron que Fermentador_Cupriavidus_Climate,
+			     controlado por src/modulos/fusarium_fermenter.py. -->
+			<Injector moduleName="Fermentador_Fusarium_Climate">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
+			</Injector>
+			<!-- Fermentador de Fusarium venenatum (segundo fermentador, F2):
+			     hongo filamentoso que respira aerobicamente la Biomasa producida
+			     por Fermentador_Cupriavidus (F1, ver Biomasa_Cupriavidus_Store en
+			     <food> mas arriba) como sustrato organico principal, con O2 y
+			     agua gris de proceso, y crece formando una estructura fibrosa de
+			     hifas (micoproteina, ~45% proteina en peso seco) que se exporta
+			     continuamente a Biomasa_Fusarium_Store - a diferencia de
+			     Fermentador_Cupriavidus, no hay cosecha por batches: aqui se
+			     modela como un cultivo continuo (mas fiel al proceso real tipo
+			     Quorn), asi que el conector se mueve cada tick. El CO2 de la
+			     respiracion se devuelve a CO2_Store, cerrando el ciclo con el
+			     CO2Consumer real de Fermentador_Cupriavidus (arriba) - el
+			     CO2Consumer de este modulo es puramente dummy, ver
+			     CO2_Fusarium_Input_Store en <air>, ya que este fermentador no
+			     consume CO2 como fuente de carbono. Igual que los fermentadores
+			     anteriores, es un Injector generico: src/modulos/
+			     fusarium_fermenter.py calcula la fisica y mueve cada conector el
+			     mismo, cada tick. -->
+			<Injector moduleName="Fermentador_Fusarium">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<O2Consumer inputs="O2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<biomassConsumer inputs="Biomasa_Cupriavidus_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+			</Injector>
+			<!-- ProcesadoBiotinta, etapa 1/2: centrifugado + tratamiento termico
+			     (ver src/modulos/procesado_biotinta.py). Concentra Biomasa_F2
+			     (micoproteina) y PHB_Store (F1) en la fraccion in-situ,
+			     consumiendo agua gris de proceso y RECUPERANDO agua gris propia
+			     durante el centrifugado (mismo store en ambos lados: consumer +
+			     producer reales del mismo tipo en este modulo, no hace falta
+			     dummy de emparejamiento - ver comentario de ResourceMover en
+			     Fermentador_Cupriavidus mas arriba). El biomassProducer hacia
+			     Biotinta_Insitu_Store tampoco necesita dummy: el biomassConsumer
+			     real de Biomasa_Fusarium_Store ya empareja el mismo tipo. -->
+			<Injector moduleName="ProcesadoBiotinta_Centrifugado">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<biomassConsumer inputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<biomassProducer outputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+			</Injector>
+			<!-- ProcesadoBiotinta, etapa 2/2: mezclado con la fraccion terrestre
+			     + homogeneizado/desgasificado. Consume Biotinta_Insitu_Store
+			     (salida real de la etapa 1) y Biotinta_Tierra_Store (importada
+			     de la Tierra, ver <food> mas arriba), produce Biotinta_Final_Store
+			     - el foodProducer empareja con el foodConsumer real de
+			     Biotinta_Tierra_Store, tampoco hace falta dummy aqui. -->
+			<Injector moduleName="ProcesadoBiotinta_Mezclado">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<biomassConsumer inputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodConsumer inputs="Biotinta_Tierra_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+			</Injector>
+			<!-- Impresora 3D de comida (ver src/modulos/impresora_3d.py): un
+			     unico Injector, ultima etapa de la cadena F1 -> F2 -> biotinta
+			     -> plato. Consume Biotinta_Final_Store e imprime hacia Food_Store
+			     (la despensa real de la tripulacion, tambien alimentada por
+			     BiomassPS/FoodProcessor mas arriba). El foodProducer empareja con
+			     el foodConsumer real de Biotinta_Final_Store, no hace falta
+			     dummy. Sin Injector de climatizacion aparte (a diferencia de los
+			     fermentadores): la temperatura del modulo de impresion es estado
+			     Python puro, no consume un conector dedicado. -->
+			<Injector moduleName="Impresora3D_Injector">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<foodConsumer inputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodProducer outputs="Food_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+			</Injector>
+			<!-- Compensa una limitacion real del motor de BioSim (verificada en
+			     CrewPerson.java, servidor real): calculateGreyWaterProduced()
+			     deriva el agua gris de cada tripulante SOLO de
+			     calculateCleanWaterNeeded() (fijo, 0.1667 L/tick/persona,
+			     independiente de la actividad - ni dormir ni hacer ejercicio lo
+			     cambia), *0.5375 -> ~0.09 L/tick/persona, ~1.34 L/tick para 15
+			     tripulantes. Esto ignora por completo el agua de higiene real
+			     (ducha, lavado de manos, colada), que en un habitat real es la
+			     mayor fuente de agua gris - y deja un deficit estructural de
+			     ~-27 L/tick frente a lo que consumen WaterRS x8 + BiomassPS +
+			     los fermentadores, ya presente ANTES de anadir ningun modulo de
+			     comida de esta sesion (confirmado comparando con una simulacion
+			     de referencia solo con captador_CO2_marciano + CompresorFiltro +
+			     Fermentador_Cupriavidus). Mismo patron de compensacion que
+			     WaterRS x8 (ver <water> mas arriba): un Injector controlado por
+			     Python que aporta el agua gris de higiene que CrewPerson no
+			     modela, consumiendo agua potable real (la higiene parte de agua
+			     limpia) y con un greyWaterConsumer dummy (ver
+			     GreyWater_Higiene_Input_Store en <water>) solo para satisfacer
+			     el emparejamiento de ResourceMover. -->
+			<Injector moduleName="Higiene_GreyWater_Injector">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="200"/>
+				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<greyWaterConsumer inputs="GreyWater_Higiene_Input_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
 		</framework>
 	</SimBioModules>

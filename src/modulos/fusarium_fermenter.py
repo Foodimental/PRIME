@@ -1,0 +1,228 @@
+# src/modulos/fusarium_fermenter.py
+from ..biosim_client import set_flow, read_actual_flow
+from ..reporting import format_repr
+
+MODULE = "Fermentador_Fusarium"
+CLIMATE_MODULE = "Fermentador_Fusarium_Climate"
+
+# Fusarium venenatum is the filamentous fungus behind Quorn-style mycoprotein:
+# it respires an organic substrate aerobically (no CO2 fixation, unlike
+# Cupriavidus) and grows as fibrous hyphae whose texture mimics meat. This is
+# the SECOND fermenter (F2) in the chain: its main substrate is the Biomass
+# harvested by CupriavidusFermenter (F1, see Biomasa_Cupriavidus_Store in the
+# XML), and its own respiration CO2 is returned to CO2_Store, closing the
+# loop back into F1's own CO2Consumer. Follows the same viability/backup
+# pattern as cupriavidus_fermenter.py, but unlike it there is no batch
+# harvest here: real mycoprotein fermentation runs as a continuous culture
+# (closer to a chemostat than a fed-batch reactor), so product is exported
+# every tick instead of accumulated and harvested periodically.
+#
+# CO2Consumer here is a pure pairing dummy (see CO2_Fusarium_Input_Store in
+# the XML): this fermenter only PRODUCES CO2 (respiration byproduct), it
+# never consumes it as a carbon source - but BioSim's ResourceMover requires
+# a same-type consumer present on the module for its producer to push
+# anything (verified with Fermentador_Cupriavidus's Biomass/Food/DryWaste
+# producers, see the XML comment there). The biomassConsumer/biomassProducer
+# pair, by contrast, is real on both sides (Biomasa_Cupriavidus_Store in,
+# Biomasa_Fusarium_Store out) - no dummy needed there, the pairing
+# requirement is already satisfied by the genuine cross-fermenter link.
+
+TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX = 15.0, 25.0, 30.0, 37.0
+TEMP_SETPOINT = 27.5
+CLIMATE_POWER = 400.0
+CLIMATE_GREY_WATER = 0.3
+
+CULTURE_CAPACITY = 100.0   # kg, bioreactor carrying capacity
+CULTURE_INOCULUM = 5.0     # kg, standing hyphal population at startup
+GROWTH_RATE = 0.05         # logistic growth rate/tick
+
+# Per-kg-of-culture demand rates (mirrors cupriavidus_fermenter.py's r_seco/r_agua/r_energia)
+SUBSTRATE_PER_KG = 0.08    # kg Biomasa_F1 consumed / kg culture / tick
+O2_PER_KG_SUBSTRATE = 1.0  # mol O2 / kg substrate consumed (aerobic respiration)
+WATER_PER_KG = 0.02        # L grey water (process water) / kg culture / tick
+POWER_PER_KG = 2.0         # W / kg culture / tick (mixing, sensors, pumps)
+
+# Mass balance of substrate consumed: partly retained as new fungal biomass
+# (the mycoprotein product), the rest respired away as CO2.
+YIELD_BIOMASS = 0.5             # kg fungal biomass produced / kg substrate consumed
+CO2_PER_KG_SUBSTRATE = 15.0     # mol CO2 respired / kg substrate consumed
+PROTEIN_CONTENT = 0.45          # fraction of dry-weight product that is protein (reporting only)
+
+STARVATION_THRESHOLD = 0.3
+STARVATION_MORTALITY = 0.01
+
+VIABILITY_GROWTH_PER_TICK = 0.001
+VIABILITY_DECAY_PER_TICK = 0.01
+REINOCULATION_THRESHOLD = 0.30
+REINOCULATION_COST = 0.10
+BACKUP_INITIAL_VIABILITY = 0.85
+
+
+class FusariumFermenter:
+    """Stateful controller for the Fermentador_Fusarium bioreactor (F2):
+    logistic culture growth gated by temperature efficiency and viability,
+    demand for Biomasa_F1/O2/water/power scaled to the current culture size
+    AND to how much substrate Biomasa_Cupriavidus_Store (F1's output) can
+    actually supply, a backup culture used to reinoculate when viability
+    drops critically low, and continuous (non-batched) export of fibrous
+    mycoprotein plus respiration CO2 fed back into CO2_Store."""
+
+    NAME = "fusarium_fermenter"
+
+    def __init__(self, culture_capacity=CULTURE_CAPACITY):
+        self.culture_capacity = culture_capacity
+
+        self.culture_biomass = CULTURE_INOCULUM
+
+        self.viability = 1.0
+        self.viability_backup = BACKUP_INITIAL_VIABILITY
+
+        self.temperature = TEMP_SETPOINT
+
+        self.total_substrate_consumed = 0.0
+        self.total_o2_consumed = 0.0
+        self.total_water_consumed = 0.0
+        self.total_biomass_produced = 0.0
+        self.total_co2_produced = 0.0
+
+    def _temperature_efficiency(self):
+        t = self.temperature
+        if t < TEMP_MIN:
+            return 0.0
+        elif t <= TEMP_OPT_MIN:
+            return (t - TEMP_MIN) / (TEMP_OPT_MIN - TEMP_MIN)
+        elif t <= TEMP_OPT_MAX:
+            return 1.0
+        elif t < TEMP_MAX:
+            return 1.0 - (t - TEMP_OPT_MAX) / (TEMP_MAX - TEMP_OPT_MAX)
+        else:
+            return 0.0
+
+    def _update_climate(self, sim_id, state):
+        cabin_temp = state["modules"]["Crew_Quarters_Environment"]["properties"]["temperature"]
+        power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
+        grey_water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
+
+        if power_available >= CLIMATE_POWER:
+            self.temperature += (TEMP_SETPOINT - self.temperature) * 0.05
+            set_flow(sim_id, CLIMATE_MODULE, "consumers/Power", CLIMATE_POWER)
+        else:
+            self.temperature += (cabin_temp - self.temperature) * 0.1
+            set_flow(sim_id, CLIMATE_MODULE, "consumers/Power", 0.0)
+
+        if grey_water_available >= CLIMATE_GREY_WATER:
+            set_flow(sim_id, CLIMATE_MODULE, "consumers/GreyWater", CLIMATE_GREY_WATER)
+        else:
+            set_flow(sim_id, CLIMATE_MODULE, "consumers/GreyWater", 0.0)
+
+    def _grow_culture(self, scale):
+        growth_factor = self._temperature_efficiency() * self.viability * scale
+        b, k = self.culture_biomass, self.culture_capacity
+        self.culture_biomass += GROWTH_RATE * growth_factor * b * (1 - b / k)
+
+    def _update_viability(self, scale):
+        if scale > 0:
+            self.viability = min(1.0, self.viability + VIABILITY_GROWTH_PER_TICK * scale)
+        else:
+            self.viability = max(0.0, self.viability - VIABILITY_DECAY_PER_TICK)
+
+        if scale < STARVATION_THRESHOLD:
+            self.culture_biomass *= (1 - STARVATION_MORTALITY)
+
+        # Reinoculation from the preserved backup culture (same pattern as
+        # cupriavidus_fermenter.py): the backup only loses viability when
+        # used to rescue the main culture, it doesn't decay on its own.
+        if self.viability < REINOCULATION_THRESHOLD and self.viability_backup > 0:
+            recovered = self.viability_backup * 0.5
+            self.viability = min(1.0, self.viability + recovered)
+            self.viability_backup = max(0.0, self.viability_backup - REINOCULATION_COST)
+
+    def apply(self, sim_id, state):
+        """Decides this tick's substrate/gas/water/power draw from the
+        current culture size and state (including how much Biomasa_F1 is
+        actually available), sends everything to BioSim, grows the culture,
+        and exports this tick's mycoprotein/CO2 continuously. Call BEFORE
+        advance_tick. Returns the main injector's actual power request."""
+        self._update_climate(sim_id, state)
+        efficiency = self._temperature_efficiency()
+
+        substrate_available = state["modules"]["Biomasa_Cupriavidus_Store"]["properties"]["currentLevel"]
+        o2_available = state["modules"]["O2_Store"]["properties"]["currentLevel"]
+        water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
+        power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
+
+        substrate_target = self.culture_biomass * SUBSTRATE_PER_KG * efficiency * self.viability
+        o2_target = substrate_target * O2_PER_KG_SUBSTRATE
+        water_target = self.culture_biomass * WATER_PER_KG
+        power_target = self.culture_biomass * POWER_PER_KG
+
+        # Scaling down proportionally when Biomasa_F1 (or any other input)
+        # falls short of what's needed - same demand/available ratio pattern
+        # used by every other module in this project.
+        scale = 1.0
+        for available, target in (
+            (substrate_available, substrate_target), (o2_available, o2_target),
+            (water_available, water_target), (power_available, power_target),
+        ):
+            if target > 0:
+                scale = min(scale, available / target)
+        scale = max(0.0, min(1.0, scale))
+
+        substrate_actual = substrate_target * scale
+        o2_actual = o2_target * scale
+        water_actual = water_target * scale
+        power_actual = power_target * scale
+
+        biomass_produced = substrate_actual * YIELD_BIOMASS
+        co2_produced = substrate_actual * CO2_PER_KG_SUBSTRATE
+
+        self._grow_culture(scale)
+        self._update_viability(scale)
+
+        self.total_substrate_consumed += substrate_actual
+        self.total_o2_consumed += o2_actual
+        self.total_water_consumed += water_actual
+
+        set_flow(sim_id, MODULE, "consumers/Power", power_actual)
+        set_flow(sim_id, MODULE, "consumers/GreyWater", water_actual)
+        set_flow(sim_id, MODULE, "consumers/O2", o2_actual)
+
+        # Real cross-fermenter link: draws Biomasa_F1 as substrate, exports
+        # fibrous mycoprotein - continuous, no batch accumulator.
+        set_flow(sim_id, MODULE, "consumers/Biomass", substrate_actual)
+        set_flow(sim_id, MODULE, "producers/Biomass", biomass_produced)
+
+        # CO2Consumer is a pure pairing dummy (see module docstring); CO2Producer
+        # is the real link that feeds respiration CO2 back into CO2_Store.
+        set_flow(sim_id, MODULE, "consumers/CO2", co2_produced)
+        set_flow(sim_id, MODULE, "producers/CO2", co2_produced)
+
+        return power_actual
+
+    def record_result(self, state):
+        """Updates production metrics from the state read AFTER
+        advance_tick. Returns (biomass_produced, co2_produced)."""
+        biomass_out = read_actual_flow(state, MODULE, "producers", "Biomass")
+        co2_out = read_actual_flow(state, MODULE, "producers", "CO2")
+
+        self.total_biomass_produced += biomass_out
+        self.total_co2_produced += co2_out
+
+        return biomass_out, co2_out
+
+    def columns(self):
+        """Named metrics for tabular reporting (see src/reporting.py). Short
+        keys on purpose: printed as column headers, kept readable when
+        several modules' columns are combined side by side."""
+        return {
+            "culture": self.culture_biomass,
+            "viab": self.viability,
+            "viab_bk": self.viability_backup,
+            "temp": self.temperature,
+            "biomass": self.total_biomass_produced,
+            "protein": self.total_biomass_produced * PROTEIN_CONTENT,
+            "co2_ret": self.total_co2_produced,
+        }
+
+    def __repr__(self):
+        return format_repr(self, self.columns())
