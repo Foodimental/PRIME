@@ -110,11 +110,8 @@ def read_metrics(state):
     water_actual  = next(c["rates"]["actualFlowRates"][0] for c in crew["consumers"] if c["type"] == "PotableWater")
     water_desired = next(c["rates"]["desiredFlowRates"][0] for c in crew["consumers"] if c["type"] == "PotableWater")
 
-    biomassps_producers = m["BiomassPS"]["producers"]
-
     return {
         "food":             m["Food_Store"]["properties"]["currentLevel"],
-        "biomass":          m["Biomass_Store"]["properties"]["currentLevel"],
         "dirty_water":      m["Dirty_Water_Store"]["properties"]["currentLevel"],
         "grey_water":       m["Grey_Water_Store"]["properties"]["currentLevel"],
         "power":            m["General_Power_Store"]["properties"]["currentLevel"],
@@ -124,8 +121,6 @@ def read_metrics(state):
         "potable":          m["Potable_Water_Store"]["properties"]["currentLevel"],
         "o2_cab_pct":       m["O22GasConcentrationSensor"]["properties"]["value"] * 100,
         "co2_cab_pct":      m["Co2GasConcentrationSensor"]["properties"]["value"] * 100,
-        "biomass_flow":     next(p["rates"]["actualFlowRates"][0] for p in biomassps_producers if p["type"] == "Biomass"),
-        "canopy":           m["BiomassPS"]["properties"]["shelves"][0]["timeTillCanopyClosure"],
         "o2_ratio":         cabin["o2Moles"] / total_moles if total_moles else 0,
         "co2_ratio":        cabin["co2Moles"] / total_moles if total_moles else 0,
         "food_actual":      food_actual,
@@ -169,7 +164,6 @@ def print_death_report(tick, metrics):
         ("Dry_Waste",     "dry_waste"),
         ("O2_Store",      "o2_store"),
         ("CO2_Store",     "co2_store"),
-        ("Biomass_Store", "biomass"),
         ("Power_Store",   "power"),
     ]:
         print(f"  {name:<20} {metrics[key]:>10.2f}")

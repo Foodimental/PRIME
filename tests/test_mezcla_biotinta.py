@@ -2,7 +2,7 @@ import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
 from src.modulos.mezcla_biotinta import (
-    MezclaBiotinta, MODULE,
+    MezclaBiotinta, MODULE_INSITU, MODULE_TIERRA,
     RATIO_INSITU_TARGET, TIERRA_CRITICAL_THRESHOLD, EMERGENCY_RATIO_INSITU,
     DEGAS_LOSS_FRACTION,
 )
@@ -29,11 +29,14 @@ def _state(insitu=10000.0, tierra=10000.0, power=100000.0):
     }
 
 
-def _harvest_state(biotinta=0.0):
+def _harvest_state(insitu_biotinta=0.0, tierra_biotinta=0.0):
     return {
         "modules": {
-            MODULE: {
-                "producers": [{"type": "Food", "rates": {"actualFlowRates": [biotinta]}}],
+            MODULE_INSITU: {
+                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [insitu_biotinta]}}],
+            },
+            MODULE_TIERRA: {
+                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [tierra_biotinta]}}],
             },
         }
     }
@@ -94,9 +97,9 @@ def test_calidad_reads_viscosity_from_upstream_procesado(monkeypatch):
 
 def test_record_result_accumulates_from_actual_flows():
     m = MezclaBiotinta(_StubProcesado())
-    biotinta = m.record_result(_harvest_state(biotinta=7.5))
-    assert biotinta == 7.5
-    assert m.total_biotinta_producida == 7.5
+    biotinta = m.record_result(_harvest_state(insitu_biotinta=4.5, tierra_biotinta=3.0))
+    assert biotinta == pytest.approx(7.5)
+    assert m.total_biotinta_producida == pytest.approx(7.5)
 
 
 # --- real integration against the BioSim server ---

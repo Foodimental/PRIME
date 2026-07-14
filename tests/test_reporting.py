@@ -1,6 +1,9 @@
+import pytest
+
 from src.reporting import (
     format_repr, column_widths, print_header, print_row,
     mission_row, print_mission_summary, print_module_header, print_module_row,
+    split_reserve, autosuficiencia_stats, format_ritmo_reciente,
 )
 
 
@@ -28,7 +31,6 @@ def _crew_state(alive=15, total=15, ticks_gone=10):
                 ],
             },
             "Food_Store": {"properties": {"currentLevel": 10000.0}},
-            "Biomass_Store": {"properties": {"currentLevel": 100000.0}},
             "Dirty_Water_Store": {"properties": {"currentLevel": 0.0}},
             "Grey_Water_Store": {"properties": {"currentLevel": 50000.0}},
             "General_Power_Store": {"properties": {"currentLevel": 94000.0}},
@@ -38,8 +40,6 @@ def _crew_state(alive=15, total=15, ticks_gone=10):
             "Potable_Water_Store": {"properties": {"currentLevel": 40000.0}},
             "O22GasConcentrationSensor": {"properties": {"value": 0.21}},
             "Co2GasConcentrationSensor": {"properties": {"value": 0.0004}},
-            "BiomassPS": {"producers": [{"type": "Biomass", "rates": {"actualFlowRates": [4000.0]}}],
-                          "properties": {"shelves": [{"timeTillCanopyClosure": 100.0}]}},
             "CrewProductivitySensor": {"properties": {"value": 1.0}},
             "globals": {},
         },
@@ -87,6 +87,25 @@ def test_print_row_blank_for_false(capsys):
     assert "yes" not in out
 
 
+def test_print_header_groups_columns_with_double_pipe(capsys):
+    groups = [("a", ["x", "y"]), ("b", ["z"])]
+    widths = print_header(["tick", "x", "y", "z"], groups=groups)
+    out = capsys.readouterr().out
+    assert "||" in out
+    assert out.count("||") == 2  # tick || a's columns || b's columns
+    assert widths == column_widths(["tick", "x", "y", "z"])
+
+
+def test_print_row_groups_matches_header_layout(capsys):
+    groups = [("a", ["x", "y"]), ("b", ["z"])]
+    widths = print_header(["tick", "x", "y", "z"], groups=groups)
+    capsys.readouterr()  # discard the header line, only checking the row below
+    print_row({"tick": 5, "x": 1.0, "y": 2.0, "z": 3.0}, widths, groups=groups)
+    out = capsys.readouterr().out
+    assert out.count("||") == 2
+    assert "1.00" in out and "2.00" in out and "3.00" in out
+
+
 # --- mission_row / print_mission_summary ---
 
 def test_mission_row_reports_crew_alive_fraction():
@@ -107,12 +126,61 @@ def test_mission_row_pulls_the_expected_metrics():
 def test_mission_summary_reports_min_max_final(capsys):
     rows = [mission_row(t, _crew_state(ticks_gone=t)) for t in (1, 2, 3)]
     rows[1]["food"] = 5.0  # force a dip so min != final
+    # print_mission_summary espera food_tierra/food_prod ya calculados - en
+    # el driver real (simulation.py) los rellena split_reserve() cada tick
+    # antes de guardar la fila; aqui se simula a mano para el test.
+    for row in rows:
+        row["food_tierra"], row["food_prod"] = split_reserve(10000.0, 0.0, 0.0, row["food"])
     print_mission_summary(rows)
     out = capsys.readouterr().out
     assert "Mission summary" in out
     assert "ticks simulated" in out
     assert "3" in out  # ticks simulated
     assert "15/15" in out  # crew alive at end
+
+
+# --- split_reserve ---
+
+def test_split_reserve_keeps_tierra_intact_when_producido_covers_consumption():
+    # 10000 inicial + 0 liof, 500 producido, food_now bajo apenas 100 desde
+    # el maximo teorico (10500) - todo el consumo lo cubre lo producido.
+    tierra, producido = split_reserve(10000.0, 0.0, 500.0, 10400.0)
+    assert tierra == 10000.0
+    assert producido == pytest.approx(400.0)
+
+
+def test_split_reserve_touches_tierra_when_producido_falls_short():
+    # 10000 inicial + 0 liof, 500 producido, pero food_now cayo a 9800 -
+    # el consumo (10500-9800=700) supera lo producido (500), asi que se
+    # toca la reserva Tierra por la diferencia (200).
+    tierra, producido = split_reserve(10000.0, 0.0, 500.0, 9800.0)
+    assert tierra == pytest.approx(9800.0)
+    assert producido == 0.0
+
+
+def test_split_reserve_with_no_production_matches_food_now_exactly():
+    # Sin nada producido, toda la reserva restante es, por definicion,
+    # exactamente lo que hay en Food_Store ahora mismo.
+    tierra, producido = split_reserve(10000.0, 0.0, 0.0, 7000.0)
+    assert tierra == pytest.approx(7000.0)
+    assert producido == 0.0
+
+
+def test_split_reserve_includes_liofilizada_in_tierra():
+    tierra, producido = split_reserve(10000.0, 300.0, 0.0, 10300.0)
+    assert tierra == pytest.approx(10300.0)
+    assert producido == 0.0
+
+
+def test_split_reserve_invariant_sums_to_food_now():
+    for initial, liof, prod, food_now in [
+        (10000.0, 0.0, 500.0, 10400.0),
+        (10000.0, 0.0, 500.0, 9800.0),
+        (10000.0, 250.0, 700.0, 10600.0),
+        (5000.0, 0.0, 0.0, 3000.0),
+    ]:
+        tierra, producido = split_reserve(initial, liof, prod, food_now)
+        assert tierra + producido == pytest.approx(food_now)
 
 
 # --- grouped module table (print_module_header / print_module_row) ---
@@ -141,3 +209,77 @@ def test_module_row_combines_multiple_modules_without_collision(capsys):
     out = capsys.readouterr().out
     assert out.count("||") >= 2  # tick || a's columns || b's columns
     assert "1.00" in out and "-1.00" in out
+
+
+# --- autosuficiencia_stats ---
+
+def _rows(n, food_impr_fn, food_consumido_fn, food_tierra=1000.0):
+    """Filas sinteticas con food_impr/food_consumido YA acumulados (como los
+    deja simulation.py, ver CUMULATIVE_COLUMNS) - autosuficiencia_stats no
+    los acumula, solo lee lo que ya viene acumulado en cada fila."""
+    return [
+        {"tick": t, "food_impr": food_impr_fn(t), "food_consumido": food_consumido_fn(t), "food_tierra": food_tierra}
+        for t in range(1, n + 1)
+    ]
+
+
+def test_autosuficiencia_stats_recent_window_can_differ_from_cumulative_ratio():
+    # Impresora parada los primeros 5 ticks, luego arranca a 6/tick;
+    # consumo constante a 5/tick durante toda la mision - la ventana
+    # reciente (solo la 2a mitad) muestra mejor ratio que el acumulado
+    # (que carga con los primeros 5 ticks sin producir nada).
+    rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
+    stats = autosuficiencia_stats(rows, window=5)
+    assert stats["produced_rate"] == pytest.approx(6.0)
+    assert stats["consumed_rate"] == pytest.approx(5.0)
+    assert stats["ratio_window"] == pytest.approx(120.0)  # 30/25 en la ventana
+    assert stats["ratio_total"] == pytest.approx(60.0)    # 30/50 acumulado (carga con los 5 primeros ticks a 0)
+    assert stats["ratio_window"] > stats["ratio_total"]
+
+
+def test_autosuficiencia_stats_projects_crossover_tick_when_recent_surplus_positive():
+    rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
+    stats = autosuficiencia_stats(rows, window=5)
+    # deficit acumulado = 50 - 30 = 20; superavit reciente = 6 - 5 = 1/tick
+    assert stats["ticks_to_self_sufficiency"] == pytest.approx(20.0)
+
+
+def test_autosuficiencia_stats_returns_none_crossover_when_recent_rate_never_catches_up():
+    # Mismo arranque de impresora, pero el consumo reciente (7/tick) supera
+    # al ritmo de produccion reciente (6/tick) - nunca se alcanza asi.
+    rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 7.0)
+    stats = autosuficiencia_stats(rows, window=5)
+    assert stats["ticks_to_self_sufficiency"] is None
+
+
+def test_autosuficiencia_stats_returns_zero_crossover_when_already_self_sufficient():
+    rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0)
+    stats = autosuficiencia_stats(rows, window=5)
+    assert stats["ticks_to_self_sufficiency"] == 0
+
+
+def test_autosuficiencia_stats_buffer_ticks_uses_recent_consumption_rate():
+    rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0, food_tierra=1000.0)
+    stats = autosuficiencia_stats(rows, window=5)
+    assert stats["buffer_ticks"] == pytest.approx(1000.0 / 5.0)
+
+
+def test_autosuficiencia_stats_buffer_ticks_none_when_recent_consumption_is_zero():
+    rows = _rows(10, lambda t: t * 1.0, lambda t: 50.0)  # consumo no crece en la ventana
+    stats = autosuficiencia_stats(rows, window=5)
+    assert stats["buffer_ticks"] is None
+
+
+def test_autosuficiencia_stats_handles_window_larger_than_available_rows():
+    rows = _rows(3, lambda t: t * 1.0, lambda t: t * 2.0)
+    stats = autosuficiencia_stats(rows, window=1000)  # mas que ticks simulados
+    assert stats["ratio_total"] == pytest.approx(stats["ratio_window"])
+
+
+def test_format_ritmo_reciente_includes_rates_and_window():
+    stats = {"produced_rate": 1.23, "consumed_rate": 4.56, "ratio_window": 78.9}
+    line = format_ritmo_reciente(stats, window_ticks=500)
+    assert "1.23" in line
+    assert "4.56" in line
+    assert "78.9" in line
+    assert "500" in line

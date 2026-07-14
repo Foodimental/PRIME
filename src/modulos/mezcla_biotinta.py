@@ -2,19 +2,31 @@
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 
-MODULE = "ProcesadoBiotinta_Mezclado"
+MODULE_INSITU = "ProcesadoBiotinta_Mezclado_Insitu"
+MODULE_TIERRA = "ProcesadoBiotinta_Mezclado_Tierra"
 
 # Segunda etapa del pipeline de biotinta (ver src/modulos/procesado_biotinta.py
 # para la primera): toma la fraccion in-situ ya concentrada y tratada
 # termicamente (Biotinta_Insitu_Store) y la mezcla con la fraccion terrestre
-# importada (Biotinta_Tierra_Store, incluye MINESA, resuministrada
-# periodicamente por BioSim via resupplyFrequency/resupplyAmount nativos - ver
-# XML), luego homogeneiza y desgasifica el resultado hacia
-# Biotinta_Final_Store. Clase aparte de ProcesadoBiotinta (no solo una etapa
+# importada (Biotinta_Tierra_Store, incluye MINESA) - un stock pre-posicionado
+# cargado entero al inicio de la mision, sin resupply periodico (un envio
+# Tierra-Marte no es un goteo diario/semanal, ver comentario en el XML), luego
+# homogeneiza y desgasifica el resultado hacia Biotinta_Final_Store. Clase
+# aparte de ProcesadoBiotinta (no solo una etapa
 # XML distinta - ver comentario alli sobre el limite de un biomassConsumer/
 # biomassProducer por Injector - sino tambien un control independiente: puede
 # seguir mezclando con lo que ya haya en el buffer de Biotinta_Insitu_Store
 # incluso si la etapa de centrifugado esta pausada).
+#
+# DOS Injectors reales en paralelo (Mezclado_Insitu y Mezclado_Tierra), no
+# uno solo: ResourceMover empareja producer<->consumer del MISMO tipo dentro
+# del MISMO modulo y no puede combinar dos consumers en un producer (ver
+# comentario extenso en el XML, junto a estos dos Injectors) - un unico
+# Injector con dos biomassConsumer (insitu + tierra) y un biomassProducer
+# solo empujaria lo recogido por UNO de los dos, no la suma. Cada Injector de
+# aqui es un pass-through Biomass->Biomass genuino (mismo tipo en ambos
+# lados), y ambos escriben en Biotinta_Final_Store, que suma sus aportes
+# igual que Food_Store ya suma Comida_Liofilizada_Injector + Impresora3D_Injector.
 #
 # `calidad_biotinta` combina la viscosidad (propiedad de COMO se centrifugo
 # la mezcla in-situ, solo conocida en esa etapa) con el ratio nutricional
@@ -85,9 +97,10 @@ class MezclaBiotinta:
 
     def apply(self, sim_id, state):
         """Decide el flujo de esta etapa a partir del estado actual, lo
-        envia a BioSim y actualiza ratios/calidad. Call BEFORE advance_tick
-        (y despues de ProcesadoBiotinta.apply() en el mismo tick, para que
-        .viscosidad ya este actualizada)."""
+        envia a BioSim (a los dos Injectors reales en paralelo, ver
+        MODULE_INSITU/MODULE_TIERRA arriba) y actualiza ratios/calidad. Call
+        BEFORE advance_tick (y despues de ProcesadoBiotinta.apply() en el
+        mismo tick, para que .viscosidad ya este actualizada)."""
         insitu_available = state["modules"]["Biotinta_Insitu_Store"]["properties"]["currentLevel"]
         tierra_available = state["modules"]["Biotinta_Tierra_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
@@ -97,7 +110,14 @@ class MezclaBiotinta:
 
         insitu_actual, tierra_actual, power_actual, blended_mass = self._mezclar_tierra(
             insitu_available, tierra_available, power_available, ratio_insitu_target)
-        final_output = self._homogeneizar(blended_mass)
+        # Cada Injector aplica su propia parte de la perdida por
+        # desgasificado, sobre su propia fraccion de masa - equivalente a
+        # desgasificar la mezcla ya combinada, pero sin tener que combinarla
+        # dentro de BioSim (que es justo lo que ResourceMover no puede
+        # hacer).
+        insitu_output = self._homogeneizar(insitu_actual)
+        tierra_output = self._homogeneizar(tierra_actual)
+        final_output = insitu_output + tierra_output
 
         if blended_mass > 0:
             self.ratio_insitu = insitu_actual / blended_mass
@@ -105,17 +125,25 @@ class MezclaBiotinta:
         nutritional_score = 1 - abs(self.ratio_insitu - RATIO_INSITU_TARGET)
         self.calidad_biotinta = 0.5 * self.procesado_biotinta.viscosidad + 0.5 * nutritional_score
 
-        set_flow(sim_id, MODULE, "consumers/Power", power_actual)
-        set_flow(sim_id, MODULE, "consumers/Biomass", insitu_actual)
-        set_flow(sim_id, MODULE, "consumers/Food", tierra_actual)
-        set_flow(sim_id, MODULE, "producers/Food", final_output)
+        power_each = power_actual / 2.0
+        set_flow(sim_id, MODULE_INSITU, "consumers/Power", power_each)
+        set_flow(sim_id, MODULE_INSITU, "consumers/Biomass", insitu_actual)
+        set_flow(sim_id, MODULE_INSITU, "producers/Biomass", insitu_output)
+
+        set_flow(sim_id, MODULE_TIERRA, "consumers/Power", power_each)
+        set_flow(sim_id, MODULE_TIERRA, "consumers/Biomass", tierra_actual)
+        set_flow(sim_id, MODULE_TIERRA, "producers/Biomass", tierra_output)
 
         return power_actual
 
     def record_result(self, state):
         """Actualiza metricas de produccion a partir del estado leido
-        DESPUES de advance_tick. Devuelve la biotinta final producida."""
-        biotinta_out = read_actual_flow(state, MODULE, "producers", "Food")
+        DESPUES de advance_tick. Devuelve la biotinta final producida (suma
+        de los dos Injectors en paralelo, ambos escriben en
+        Biotinta_Final_Store)."""
+        insitu_out = read_actual_flow(state, MODULE_INSITU, "producers", "Biomass")
+        tierra_out = read_actual_flow(state, MODULE_TIERRA, "producers", "Biomass")
+        biotinta_out = insitu_out + tierra_out
         self.total_biotinta_producida += biotinta_out
         return biotinta_out
 

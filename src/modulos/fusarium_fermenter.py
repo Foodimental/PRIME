@@ -38,7 +38,7 @@ GROWTH_RATE = 0.05         # logistic growth rate/tick
 
 # Per-kg-of-culture demand rates (mirrors cupriavidus_fermenter.py's r_seco/r_agua/r_energia)
 SUBSTRATE_PER_KG = 0.08    # kg Biomasa_F1 consumed / kg culture / tick
-O2_PER_KG_SUBSTRATE = 1.0  # mol O2 / kg substrate consumed (aerobic respiration)
+O2_PER_KG_SUBSTRATE = 1.0  # mol O2 / mol substrate consumed (aerobic respiration)
 WATER_PER_KG = 0.02        # L grey water (process water) / kg culture / tick
 POWER_PER_KG = 2.0         # W / kg culture / tick (mixing, sensors, pumps)
 
@@ -51,11 +51,29 @@ PROTEIN_CONTENT = 0.45          # fraction of dry-weight product that is protein
 STARVATION_THRESHOLD = 0.3
 STARVATION_MORTALITY = 0.01
 
-VIABILITY_GROWTH_PER_TICK = 0.001
-VIABILITY_DECAY_PER_TICK = 0.01
+# F1 (Cupriavidus) entrega Biomasa_F1 en lotes de golpe cada 72 ticks, no de
+# forma continua - un SUBSTRATE_PER_KG alto (necesario para que F2 pueda
+# atacar esos picos de golpe y aprovecharlos, en vez de dejarlos sin usar en
+# el buffer) implica que F2 pasa tramos hambriento entre lotes. Se probo
+# bajar SUBSTRATE_PER_KG para evitar la hambruna (ver git log), pero eso solo
+# cambiaba el cuello de botella: F2 dejaba de aprovechar los picos y
+# Biomasa_Cupriavidus_Store se acumulaba sin usar - menos produccion total,
+# no mas. La hambruna periodica en si no es el problema; el problema real era
+# que VIABILITY_DECAY_PER_TICK (antes 0.01) era 10x VIABILITY_GROWTH_PER_TICK
+# (antes 0.001) y viability_backup nunca se regeneraba - unas pocas hambrunas
+# agotaban el respaldo y dejaban la recuperacion a +0.001/tick durante
+# cientos de ticks (verificado en vivo: viab cayo a 0.0 hacia el tick 864 y
+# tardo mas de 600 ticks en volver a 0.4). Arreglado ahi en vez de limitar el
+# ritmo: decay/growth mucho menos asimetricos (4/3 en vez de 10x) y el
+# respaldo se regenera solo con el tiempo (BACKUP_REGEN_PER_TICK) en vez de
+# ser un recurso de un solo uso - F2 puede seguir atacando los picos de F1 a
+# fondo sin quedar expuesto a un colapso prolongado si alguno le pilla mal.
+VIABILITY_GROWTH_PER_TICK = 0.003
+VIABILITY_DECAY_PER_TICK = 0.004
 REINOCULATION_THRESHOLD = 0.30
 REINOCULATION_COST = 0.10
 BACKUP_INITIAL_VIABILITY = 0.85
+BACKUP_REGEN_PER_TICK = 0.0005  # el respaldo se regenera solo cuando no se usa para rescatar
 
 
 class FusariumFermenter:
@@ -130,12 +148,18 @@ class FusariumFermenter:
             self.culture_biomass *= (1 - STARVATION_MORTALITY)
 
         # Reinoculation from the preserved backup culture (same pattern as
-        # cupriavidus_fermenter.py): the backup only loses viability when
-        # used to rescue the main culture, it doesn't decay on its own.
+        # cupriavidus_fermenter.py): the backup loses viability when used to
+        # rescue the main culture, but - a diferencia de cupriavidus_fermenter
+        # y de la primera version de este modulo - se regenera solo (lento)
+        # cuando no esta rescatando, para que no sea un recurso de un solo
+        # uso que deje al fermentador expuesto tras una mala racha.
         if self.viability < REINOCULATION_THRESHOLD and self.viability_backup > 0:
             recovered = self.viability_backup * 0.5
             self.viability = min(1.0, self.viability + recovered)
             self.viability_backup = max(0.0, self.viability_backup - REINOCULATION_COST)
+        elif self.viability_backup < BACKUP_INITIAL_VIABILITY:
+            self.viability_backup = min(BACKUP_INITIAL_VIABILITY,
+                                         self.viability_backup + BACKUP_REGEN_PER_TICK)
 
     def apply(self, sim_id, state):
         """Decides this tick's substrate/gas/water/power draw from the

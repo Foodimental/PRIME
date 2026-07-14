@@ -296,7 +296,15 @@ class Impresora3D:
         power_actual = POWER_ACTIVE if self.impresora_activa else POWER_IDLE
 
         set_flow(sim_id, MODULE, "consumers/Power", power_actual)
-        set_flow(sim_id, MODULE, "consumers/Food", biotinta_actual)
+        set_flow(sim_id, MODULE, "consumers/Biomass", biotinta_actual)
+        # Biotinta_Final_Store es Biomass (ver mezcla_biotinta.py), pero este
+        # modulo convierte esa masa en Food real - conversion de tipo que
+        # ResourceMover no puede hacer en un solo paso (ver comentario en el
+        # XML). El foodProducer real (Food_Store) empareja con este
+        # foodConsumer dummy (Impresora3D_Output_Input_Store, near-infinito)
+        # fijado al mismo food_output, para que BioSim empuje exactamente lo
+        # que la logica de impresion calculo.
+        set_flow(sim_id, MODULE, "consumers/Food", food_output)
         set_flow(sim_id, MODULE, "producers/Food", food_output)
 
         return power_actual

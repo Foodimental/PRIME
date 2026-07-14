@@ -5,6 +5,7 @@ from src.modulos.fusarium_fermenter import (
     FusariumFermenter, MODULE,
     TEMP_SETPOINT, TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX,
     REINOCULATION_THRESHOLD, YIELD_BIOMASS, CO2_PER_KG_SUBSTRATE,
+    BACKUP_INITIAL_VIABILITY,
 )
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 
@@ -118,6 +119,26 @@ def test_backup_untouched_when_viability_healthy():
     backup_before = f.viability_backup
     f._update_viability(scale=1.0)
     assert f.viability_backup == backup_before
+
+
+def test_backup_regenerates_slowly_when_not_rescuing():
+    # A diferencia de cupriavidus_fermenter, aqui el respaldo no es un
+    # recurso de un solo uso: se regenera solo, despacio, mientras no haga
+    # falta para rescatar al cultivo principal.
+    f = FusariumFermenter()
+    f.viability = 0.9
+    f.viability_backup = 0.5
+    f._update_viability(scale=1.0)
+    assert f.viability_backup > 0.5
+    assert f.viability_backup <= BACKUP_INITIAL_VIABILITY
+
+
+def test_backup_regen_does_not_exceed_initial_viability():
+    f = FusariumFermenter()
+    f.viability = 0.9
+    f.viability_backup = BACKUP_INITIAL_VIABILITY
+    f._update_viability(scale=1.0)
+    assert f.viability_backup == BACKUP_INITIAL_VIABILITY
 
 
 # --- substrate-driven production (no batching, continuous export) ---

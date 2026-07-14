@@ -20,7 +20,19 @@ MODULE = "ProcesadoBiotinta_Centrifugado"
 # _mezclar_tierra/_homogeneizar viven en MezclaBiotinta (producen
 # Biotinta_Final_Store).
 
-MAX_BIOMASS_THROUGHPUT = 20.0    # kg Biomasa_F2 procesados / tick a maxima capacidad
+# MAX_BIOMASS_THROUGHPUT y PROCESSING_PAUSE_THRESHOLD estaban calibrados sin
+# tener en cuenta el ritmo real de produccion de Fusarium (F2): medido en una
+# tirada larga con el resto de la cadena, Biomasa_Fusarium_Store crece de
+# forma sostenida a solo ~0.33 kg/tick. Con el THROUGHPUT original (20/tick,
+# ~60x mas rapido) el centrifugado vaciaba de un golpe cualquier acumulacion
+# que superase el umbral de pausa (5kg) y volvia a quedarse pausado - mismo
+# patron "todo o nada" que Comida_Liofilizada_Injector con maxFlowRates=50
+# (ver XML). Resultado observado: processing_paused=True practicamente todo
+# el tiempo, Biotinta_Insitu_Store siempre en 0 - el cuello de botella real
+# de toda la cadena F1->F2->biotinta->impresora. Bajados a un ritmo que case
+# con la produccion real de F2, con margen para procesar cuando haya algo de
+# reserva sin volver a vaciarla de un tick.
+MAX_BIOMASS_THROUGHPUT = 1.0     # kg Biomasa_F2 procesados / tick a maxima capacidad
 PHB_RATIO_TARGET = 0.35          # kg PHB mezclado / kg Biomasa_F2 en la receta ideal (binder)
 PROCESS_WATER_PER_KG = 0.05      # L agua gris consumida / kg Biomasa_F2 procesado (suspension/lavado)
 RECOVERY_WATER_FRACTION = 1.3    # L agua gris recuperada / kg Biomasa_F2 procesado (deshidratacion neta positiva)
@@ -28,7 +40,7 @@ POWER_PER_KG_CENTRIFUGE = 5.0    # W / kg procesado (centrifugado + tratamiento 
 MASS_LOSS_THERMAL = 0.05         # fraccion de masa concentrada perdida en el tratamiento termico (humedad)
 INSITU_YIELD = 1 - MASS_LOSS_THERMAL
 
-PROCESSING_PAUSE_THRESHOLD = 5.0  # kg; si Biomasa_F2_Store cae por debajo, se pausa el centrifugado
+PROCESSING_PAUSE_THRESHOLD = 0.5  # kg; si Biomasa_F2_Store cae por debajo, se pausa el centrifugado
 
 VISCOSITY_TARGET_PHB_RATIO = PHB_RATIO_TARGET  # viscosidad=1 cuando el PHB incorporado alcanza la receta objetivo
 VISCOSITY_SMOOTHING = 0.2                       # suavizado exponencial, mismo estilo que _update_climate en los fermentadores
@@ -79,10 +91,23 @@ class ProcesadoBiotinta:
 
         return f2_actual, phb_actual, water_actual, water_recovered, power_actual, concentrated_mass
 
-    def _tratar_termicamente(self, concentrated_mass):
+    def _tratar_termicamente(self, f2_actual):
         """Inactiva microorganismos y evapora una fraccion de humedad de la
-        masa concentrada; devuelve la masa lista para Biotinta_Insitu_Store."""
-        return concentrated_mass * INSITU_YIELD
+        Biomasa_F2 concentrada; devuelve la masa lista para
+        Biotinta_Insitu_Store.
+
+        Recibe solo f2_actual, no concentrated_mass (f2_actual+phb_actual):
+        Biotinta_Insitu_Store es Biomass y su biomassProducer solo empareja
+        con el biomassConsumer real del modulo (consumers/Biomass ->
+        Biomasa_Fusarium_Store, mismo tipo) - ResourceMover empuja
+        exactamente lo que ese consumer recogio (f2_actual), nunca la suma
+        con el PHB recogido via consumers/Food (verificado, mismo limite que
+        forzo separar ProcesadoBiotinta_Mezclado en dos Injectors, ver ese
+        modulo). El PHB consumido (phb_actual) sigue siendo real - reduce
+        PHB_Store y alimenta el calculo de viscosidad de mas abajo - pero su
+        masa no contribuye a Biotinta_Insitu_Store; se pierde como el resto
+        del binder durante el centrifugado."""
+        return f2_actual * INSITU_YIELD
 
     def apply(self, sim_id, state):
         """Decide el flujo de esta etapa a partir del estado actual, lo
@@ -100,7 +125,7 @@ class ProcesadoBiotinta:
             (f2_actual, phb_actual, water_actual, water_recovered,
              power_actual, concentrated_mass) = self._centrifugar(
                 f2_available, phb_available, water_available, power_available)
-            insitu_output = self._tratar_termicamente(concentrated_mass)
+            insitu_output = self._tratar_termicamente(f2_actual)
 
         phb_fraction = phb_actual / (f2_actual + phb_actual) if (f2_actual + phb_actual) > 0 else None
         if phb_fraction is not None:

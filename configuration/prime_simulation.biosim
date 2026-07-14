@@ -180,29 +180,27 @@
 		</power>
 		<food>
 			<FoodStore capacity="500000" level="10000" moduleName="Food_Store"/>
-			<BiomassStore capacity="100000" level="100000" moduleName="Biomass_Store"/>
-			<BiomassPS moduleName="BiomassPS" autoHarvestAndReplant="true">
-				<shelf cropType="WHEAT"        cropArea="10" startTick="0"/>
-				<shelf cropType="WHITE_POTATO" cropArea="10" startTick="0"/>
-				<shelf cropType="SOYBEAN"      cropArea="10" startTick="0"/>
-				<shelf cropType="TOMATO"       cropArea="10" startTick="0"/>
-				<shelf cropType="DRY_BEAN"     cropArea="10" startTick="0"/>
-				<shelf cropType="LETTUCE"      cropArea="10" startTick="0"/>
-				<powerConsumer maxFlowRates="46000" desiredFlowRates="46000" inputs="General_Power_Store"/>
-				<potableWaterConsumer maxFlowRates="300" desiredFlowRates="10" inputs="Potable_Water_Store"/>
-				<greyWaterConsumer maxFlowRates="100" desiredFlowRates="50" inputs="Grey_Water_Store"/>
-				<airConsumer maxFlowRates="1500" desiredFlowRates="1000" inputs="Crew_Quarters_Environment"/>
-				<dirtyWaterProducer maxFlowRates="300" desiredFlowRates="300" outputs="Dirty_Water_Store"/>
-				<biomassProducer maxFlowRates="8000" desiredFlowRates="4000" outputs="Biomass_Store"/>
-				<airProducer maxFlowRates="1500" desiredFlowRates="1000" outputs="Crew_Quarters_Environment"/>
-			</BiomassPS>
-			<FoodProcessor moduleName="FoodProcessor">
-				<powerConsumer inputs="General_Power_Store" desiredFlowRates="100" maxFlowRates="100"/>
-				<biomassConsumer inputs="Biomass_Store" desiredFlowRates="3.2" maxFlowRates="13"/>
-				<foodProducer outputs="Food_Store" desiredFlowRates="15" maxFlowRates="50"/>
-				<dryWasteProducer outputs="Dry_Waste_Store" desiredFlowRates="20" maxFlowRates="20"/>
-				<waterProducer outputs="Potable_Water_Store" desiredFlowRates="10" maxFlowRates="10"/>
-			</FoodProcessor>
+			<!-- Decision de mision: sin cultivos (BiomassPS/FoodProcessor/
+			     Biomass_Store, retirados). La alimentacion viene de dos vias:
+			     ~50% Impresora3D_Injector (biotinta impresa, ver <framework>
+			     mas abajo) y ~50% comida liofilizada importada de la Tierra
+			     (este store). SIN resupply periodico: un envio Tierra-Marte
+			     tarda ~6-9 meses de transito y las ventanas de lanzamiento se
+			     abren cada ~26 meses, asi que un goteo diario/semanal no es
+			     realista - esto es un stock pre-posicionado, cargado entero al
+			     inicio de la mision (ademas, mantener un resupply continuo
+			     resta sentido a toda la cadena ISRU F1->F2->biotinta->
+			     impresora: su valor esta en reducir la dependencia de la
+			     Tierra, no en sustituirla por otro grifo permanente).
+			     Capacidad dimensionada para cubrir la mitad del consumo real
+			     de la tripulacion (medido via balance de masa, no el
+			     desiredFlowRates="75" declarado en Crew_Quarters_Group -
+			     CrewPerson tiene formulas reales muy por debajo de lo
+			     declarado, mismo patron visto con el agua: ~0.75-0.8
+			     unidades/tick en regimen estable para 15 tripulantes) durante
+			     una estancia larga de referencia (~500 soles, ~12000 ticks a
+			     tickLength=1h): ~0.4 unidades/tick x 12000 = ~4800. -->
+			<FoodStore capacity="5000" level="5000" moduleName="Comida_Liofilizada_Store"/>
 			<!-- Fermentador_Cupriavidus (ver framework mas abajo) produce Biomasa
 			     y PHB. ResourceMover empareja producer<->consumer del MISMO tipo
 			     (verificado contra el servidor real): un biomassProducer/foodProducer
@@ -248,21 +246,33 @@
 			     CO2_Comprimido_Store. -->
 			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Insitu_Store"/>
 			<!-- Fraccion terrestre de la biotinta (suplemento nutricional +
-			     MINESA importado de la Tierra), ya food-grade. Nivel inicial al
-			     40% de capacidad (refleja el ratio objetivo de la mezcla,
-			     RATIO_TIERRA_TARGET en el modulo) y resupplyFrequency/
-			     resupplyAmount nativos de BioSim (Store.java: cada
-			     resupplyFrequency ticks anade resupplyAmount automaticamente,
-			     sin intervencion de Python) simulan la llegada periodica de
-			     carga logistica desde la Tierra. -->
-			<FoodStore capacity="5000" level="2000" moduleName="Biotinta_Tierra_Store"
-				resupplyFrequency="200" resupplyAmount="500"/>
+			     MINESA importado de la Tierra), ya food-grade. SIN resupply
+			     periodico, mismo motivo que Comida_Liofilizada_Store arriba
+			     (un envio Tierra-Marte no es un goteo diario/semanal, es un
+			     stock pre-posicionado cargado entero al inicio de la mision).
+			     Capacidad generosa (bastante por encima de lo que ha consumido
+			     MezclaBiotinta en las pruebas de esta sesion) para no
+			     convertirse en el cuello de botella mientras el resto de la
+			     cadena F1->F2->biotinta madura durante la mision. Tipo
+			     BiomassStore (no FoodStore): ver comentario en
+			     ProcesadoBiotinta_Mezclado_Insitu/_Tierra mas abajo sobre por
+			     que hizo falta retipar esto. -->
+			<BiomassStore capacity="20000" level="20000" moduleName="Biotinta_Tierra_Store"/>
 			<!-- Biotinta final homogeneizada y desgasificada, lista para
 			     imprimir - consumida por Impresora3D_Injector (ver <framework>
 			     mas abajo, src/modulos/impresora_3d.py), que la convierte en
 			     platos reales sobre Food_Store, la despensa real de la
-			     tripulacion. -->
-			<FoodStore capacity="5000" level="0" moduleName="Biotinta_Final_Store"/>
+			     tripulacion. Tipo BiomassStore (no FoodStore): ver comentario
+			     en ProcesadoBiotinta_Mezclado_Insitu/_Tierra mas abajo. -->
+			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Final_Store"/>
+			<!-- Dummy near-infinito de tipo Food para Impresora3D_Injector (ver
+			     comentario en ese Injector mas abajo): empareja con su
+			     foodProducer real (Food_Store) para que ResourceMover empuje el
+			     valor que Python calculo (food_output), no lo que se drena de
+			     Biotinta_Final_Store (que es Biomass, tipo distinto - por eso
+			     hace falta este truco, mismo patron que Biomasa_Cupriavidus_Input_Store
+			     mas arriba). -->
+			<FoodStore capacity="10000000" level="1000000" moduleName="Impresora3D_Output_Input_Store"/>
 		</food>
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
@@ -271,6 +281,28 @@
 			     segundo fermentador. Tipo "DryWaste" reutilizado como contenedor
 			     generico de masa. -->
 			<DryWasteStore capacity="50000" level="0" moduleName="Acetato_Store"/>
+			<!-- Incinerator nativo de BioSim (com.traclabs...waste.Incinerator):
+			     consume DryWaste + O2 + Power, produce CO2 (1:1 con el O2
+			     realmente consumido). A diferencia de WaterRS, SI respeta el
+			     desiredFlowRates/maxFlowRates del XML - internamente pide un
+			     fijo de 10 (DRY_WASTE_NEEDED_BASE/O2_NEEDED_BASE) por tick, pero
+			     getResourceFromStores() lo recorta a min(10, maxFlowRate,
+			     desiredFlowRate) (verificado en StoreFlowRateControllable.java),
+			     asi que aqui SI sirve para dosificarlo. Ritmo real medido de
+			     Dry_Waste_Store (solo Crew_Quarters_Group produce, ya sin
+			     FoodProcessor): ~0.0145/tick - dryWasteConsumer/O2Consumer
+			     puestos un poco por encima (0.02/0.05) para mantenerlo a raya
+			     sin sobrecorregir (mismo criterio que el ajuste de
+			     Oxygen_Injector: un salto grande drena el store de golpe y lo
+			     deja escaso el resto del tiempo). El O2 que consume es
+			     insignificante frente al caudal de Oxygen_Injector (23.5/tick),
+			     no debería perturbar el balance de cabina ya afinado. -->
+			<Incinerator moduleName="Incinerador_Residuos">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="100" maxFlowRates="100"/>
+				<O2Consumer inputs="O2_Store" desiredFlowRates="0.02" maxFlowRates="0.05"/>
+				<dryWasteConsumer inputs="Dry_Waste_Store" desiredFlowRates="0.02" maxFlowRates="0.05"/>
+				<CO2Producer outputs="CO2_Store" desiredFlowRates="10" maxFlowRates="10"/>
+			</Incinerator>
 		</waste>
 		<crew>
 			<CrewGroup moduleName="Crew_Quarters_Group">
@@ -419,10 +451,28 @@
 			</CrewGroup>
 		</crew>
 		<framework>
-			<!-- Injector: oxígeno cabina -->
+			<!-- Injector: oxigeno cabina. Caudal subido de 20/25 (original, con
+			     cultivos) a 23.5/28.5: al quitar BiomassPS (que tambien
+			     intercambiaba aire con la cabina via fotosintesis - consumia
+			     CO2, devolvia O2) el O2 de cabina entro en declive lineal
+			     sostenido (~20.83% en tick 1000 -> ~19.35% en tick 12000,
+			     cruzaria el umbral watch_low de 19% hacia el tick ~14600).
+			     O2_Store se mantiene practicamente lleno todo el tiempo
+			     (~49990-50000/50000) - OGS sobra produccion de sobra, el
+			     cuello de botella era este Injector, no la fuente. Valor
+			     elegido empiricamente por bisyeccion con el conjunto completo
+			     de modulos activos, validado en tiradas de 12000 ticks:
+			     25/30 -> +0.07%/1000, 24/29 -> +0.019%/1000 (deriva positiva
+			     residual, aun perceptible en 12000 ticks: 21.0% -> 21.24%),
+			     23.5/28.5 -> +0.0015%/1000 (practicamente plano: 20.99% ->
+			     21.01% en 12000 ticks), 23/28 (probado solo con 3 modulos,
+			     sin la carga completa) -> -0.02%/1000. Un salto grande (se
+			     probo 100/120) sobrecorrige de forma brutal: O2_Store se
+			     vacia en ~1000 ticks y el O2 de cabina se dispara sin frenar
+			     (24% -> 38% en 12000 ticks). -->
 			<Injector moduleName="Oxygen_Injector">
-				<O2Consumer inputs="O2_Store" desiredFlowRates="20" maxFlowRates="25"/>
-				<O2Producer outputs="Crew_Quarters_Environment" desiredFlowRates="20" maxFlowRates="25"/>
+				<O2Consumer inputs="O2_Store" desiredFlowRates="23.5" maxFlowRates="28.5"/>
+				<O2Producer outputs="Crew_Quarters_Environment" desiredFlowRates="23.5" maxFlowRates="28.5"/>
 			</Injector>
 			<!-- Filtro-compresor: limpia el CO2 crudo de CO2_Comprimido_Store
 			     (filtra polvo/impurezas, retira N2/Ar) y lo comprime hacia
@@ -535,30 +585,69 @@
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<biomassProducer outputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<!-- ProcesadoBiotinta, etapa 2/2: mezclado con la fraccion terrestre
-			     + homogeneizado/desgasificado. Consume Biotinta_Insitu_Store
-			     (salida real de la etapa 1) y Biotinta_Tierra_Store (importada
-			     de la Tierra, ver <food> mas arriba), produce Biotinta_Final_Store
-			     - el foodProducer empareja con el foodConsumer real de
-			     Biotinta_Tierra_Store, tampoco hace falta dummy aqui. -->
-			<Injector moduleName="ProcesadoBiotinta_Mezclado">
+			<!-- ProcesadoBiotinta, etapa 2/2: mezclado con la fraccion terrestre +
+			     homogeneizado/desgasificado - src/modulos/mezcla_biotinta.py.
+			     ANTES esto era un unico Injector (foodConsumer Tierra +
+			     biomassConsumer Insitu -> foodProducer Final), pero se verifico
+			     contra el codigo real de BioSim (ResourceMover.getAndPushResources(),
+			     servidor real) que un Injector NUNCA combina tipos: cada recurso es
+			     un canal independiente, foodProducer empuja EXACTAMENTE lo que su
+			     propio foodConsumer (incluso del mismo modulo) recogio ese tick -
+			     nunca lo que recogio el biomassConsumer. Con el diseno anterior, la
+			     fraccion in-situ (60% de la receta) se consumia de verdad de
+			     Biotinta_Insitu_Store pero se perdia sin mas, nunca llegaba a
+			     Biotinta_Final_Store (Biotinta_Final_Store solo recibia la fraccion
+			     tierra, confirmado empiricamente: el ratio final_tot/insitu_tot
+			     medido en vivo daba 0.667 = 10/15 = tierra_target/insitu_target,
+			     exactamente lo que predice este comportamiento).
+			
+			     Arreglo: dos Injectors reales en paralelo, cada uno con su propio
+			     paso Biomass->Biomass (mismo tipo, sin combinar nada), ambos
+			     vertiendo en Biotinta_Final_Store - mismo patron que ya usa
+			     Food_Store, alimentado a la vez por Comida_Liofilizada_Injector e
+			     Impresora3D_Injector sin problema (BioSim suma sin mas las
+			     aportaciones de varios producers reales al mismo store). Por eso
+			     Biotinta_Tierra_Store y Biotinta_Final_Store se retiparon de
+			     FoodStore a BiomassStore (ver <food> mas arriba): asi ambos
+			     Injectors pueden usar biomassConsumer/biomassProducer, sin
+			     necesidad de dummy en ninguno de los dos (cada uno tiene su propio
+			     par consumer/producer real del MISMO tipo). -->
+			<Injector moduleName="ProcesadoBiotinta_Mezclado_Insitu">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<biomassConsumer inputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<foodConsumer inputs="Biotinta_Tierra_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<foodProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+			</Injector>
+			<Injector moduleName="ProcesadoBiotinta_Mezclado_Tierra">
+				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<biomassConsumer inputs="Biotinta_Tierra_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- Impresora 3D de comida (ver src/modulos/impresora_3d.py): un
 			     unico Injector, ultima etapa de la cadena F1 -> F2 -> biotinta
-			     -> plato. Consume Biotinta_Final_Store e imprime hacia Food_Store
-			     (la despensa real de la tripulacion, tambien alimentada por
-			     BiomassPS/FoodProcessor mas arriba). El foodProducer empareja con
-			     el foodConsumer real de Biotinta_Final_Store, no hace falta
-			     dummy. Sin Injector de climatizacion aparte (a diferencia de los
-			     fermentadores): la temperatura del modulo de impresion es estado
-			     Python puro, no consume un conector dedicado. -->
+			     -> plato. Consume Biotinta_Final_Store (ahora BiomassStore, ver
+			     arriba) e imprime hacia Food_Store (la despensa real de la
+			     tripulacion, tambien alimentada por Comida_Liofilizada_Injector).
+			     Este modulo SI hace una conversion real de tipo (Biomass
+			     "biotinta cruda" -> Food "plato listo"), y ResourceMover no puede
+			     hacer eso (verificado, ver comentario en
+			     ProcesadoBiotinta_Mezclado_Insitu mas arriba): cada tipo de
+			     recurso es un canal independiente, un foodProducer solo empuja lo
+			     que su propio foodConsumer recogio, nunca lo que recogio un
+			     biomassConsumer del mismo modulo. Por eso el biomassConsumer real
+			     (Biotinta_Final_Store) va emparejado con un foodConsumer dummy
+			     (Impresora3D_Output_Input_Store, near-infinito, ver <food> mas
+			     arriba) en vez de con Food_Store directamente - el modulo Python
+			     fija el mismo valor en ambos, consumers/Food y producers/Food,
+			     para que el foodProducer real (Food_Store) empuje exactamente lo
+			     que la logica de impresion (menu, fidelidad, boquilla) calculo,
+			     no lo que se drena de Biotinta_Final_Store. Sin Injector de
+			     climatizacion aparte (a diferencia de los fermentadores): la
+			     temperatura del modulo de impresion es estado Python puro, no
+			     consume un conector dedicado. -->
 			<Injector moduleName="Impresora3D_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<foodConsumer inputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodConsumer inputs="Impresora3D_Output_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- Compensa una limitacion real del motor de BioSim (verificada en
@@ -586,6 +675,22 @@
 				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterConsumer inputs="GreyWater_Higiene_Input_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
+			</Injector>
+			<!-- Mueve la comida liofilizada del stock pre-posicionado (ver
+			     Comida_Liofilizada_Store en <food>) hacia Food_Store, la
+			     despensa real de la tripulacion. Injector nativo con
+			     desiredFlowRates/maxFlowRates fijos y no-cero, sin control
+			     Python (mismo patron que OGS/VCCR/WaterRS): consumer y
+			     producer del MISMO tipo Food en el mismo modulo, asi que
+			     ResourceMover deja pasar sin necesidad de dummy. Tasa
+			     deliberadamente baja (~0.5/tick, por encima del ~0.4/tick
+			     objetivo con margen) para racionar el stock a lo largo de la
+			     mision de referencia (~12000 ticks) en vez de volcarlo entero
+			     de golpe - con maxFlowRates alto (se probo con 50) vaciaba
+			     los 5000 del stock en los primeros 100 ticks. -->
+			<Injector moduleName="Comida_Liofilizada_Injector">
+				<foodConsumer inputs="Comida_Liofilizada_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
+				<foodProducer outputs="Food_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 			</Injector>
 		</framework>
 	</SimBioModules>
