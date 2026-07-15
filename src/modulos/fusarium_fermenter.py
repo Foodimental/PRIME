@@ -1,6 +1,7 @@
 # src/modulos/fusarium_fermenter.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
+from .malfunctions import FaultTimer, trigger_fusarium_shutdown, end_fusarium_shutdown
 
 MODULE = "Fermentador_Fusarium"
 CLIMATE_MODULE = "Fermentador_Fusarium_Climate"
@@ -26,6 +27,16 @@ CLIMATE_MODULE = "Fermentador_Fusarium_Climate"
 # pair, by contrast, is real on both sides (Biomasa_Cupriavidus_Store in,
 # Biomasa_Fusarium_Store out) - no dummy needed there, the pairing
 # requirement is already satisfied by the genuine cross-fermenter link.
+#
+# SECONDARY carbon source: F2 also consumes the acetate F1 excretes as an
+# overflow byproduct (Acetato_Store, see the XML) - real biology, filamentous
+# fungi like Fusarium can assimilate acetate via the glyoxylate cycle, just
+# less efficiently than a richer organic substrate. Before this, F1 harvested
+# acetate but nothing ever consumed it - it just piled up unused in
+# Acetato_Store forever. dryWasteConsumer needs no matching dryWasteProducer
+# on this module to draw (that pairing requirement only applies to the
+# PRODUCER side of ResourceMover, verified earlier this session) - F2 only
+# consumes acetate, it doesn't produce any solid waste of its own.
 
 TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX = 15.0, 25.0, 30.0, 37.0
 TEMP_SETPOINT = 27.5
@@ -42,11 +53,23 @@ O2_PER_KG_SUBSTRATE = 1.0  # mol O2 / mol substrate consumed (aerobic respiratio
 WATER_PER_KG = 0.02        # L grey water (process water) / kg culture / tick
 POWER_PER_KG = 2.0         # W / kg culture / tick (mixing, sensors, pumps)
 
+# Acetato: fuente de carbono SECUNDARIA (ver modulo docstring) - deliberadamente
+# mas pequena que SUBSTRATE_PER_KG, es un complemento al sustrato principal
+# de F1, no un sustituto.
+ACETATE_PER_KG = 0.02          # kg acetato consumido / kg cultivo / tick
+O2_PER_KG_ACETATE = 1.0        # mol O2 / kg acetato consumido (respiracion aerobica)
+
 # Mass balance of substrate consumed: partly retained as new fungal biomass
 # (the mycoprotein product), the rest respired away as CO2.
 YIELD_BIOMASS = 0.5             # kg fungal biomass produced / kg substrate consumed
 CO2_PER_KG_SUBSTRATE = 15.0     # mol CO2 respired / kg substrate consumed
 PROTEIN_CONTENT = 0.45          # fraction of dry-weight product that is protein (reporting only)
+
+# El ciclo del glioxilato que permite asimilar acetato es menos eficiente que
+# la ruta principal desde Biomasa_F1 (biomasa organica ya "rica") - menor
+# rendimiento de biomasa, mas CO2 respirado por kg de carbono procesado.
+YIELD_BIOMASS_ACETATE = 0.3     # kg biomasa fungica producida / kg acetato consumido
+CO2_PER_KG_ACETATE = 8.0        # mol CO2 respirado / kg acetato consumido
 
 STARVATION_THRESHOLD = 0.3
 STARVATION_MORTALITY = 0.01
@@ -79,11 +102,12 @@ BACKUP_REGEN_PER_TICK = 0.0005  # el respaldo se regenera solo cuando no se usa 
 class FusariumFermenter:
     """Stateful controller for the Fermentador_Fusarium bioreactor (F2):
     logistic culture growth gated by temperature efficiency and viability,
-    demand for Biomasa_F1/O2/water/power scaled to the current culture size
-    AND to how much substrate Biomasa_Cupriavidus_Store (F1's output) can
-    actually supply, a backup culture used to reinoculate when viability
-    drops critically low, and continuous (non-batched) export of fibrous
-    mycoprotein plus respiration CO2 fed back into CO2_Store."""
+    demand for Biomasa_F1/Acetato/O2/water/power scaled to the current
+    culture size AND to how much substrate Biomasa_Cupriavidus_Store and
+    Acetato_Store (F1's two outputs) can actually supply, a backup culture
+    used to reinoculate when viability drops critically low, and continuous
+    (non-batched) export of fibrous mycoprotein plus respiration CO2 fed
+    back into CO2_Store."""
 
     NAME = "fusarium_fermenter"
 
@@ -98,10 +122,20 @@ class FusariumFermenter:
         self.temperature = TEMP_SETPOINT
 
         self.total_substrate_consumed = 0.0
+        self.total_acetate_consumed = 0.0
         self.total_o2_consumed = 0.0
         self.total_water_consumed = 0.0
         self.total_biomass_produced = 0.0
         self.total_co2_produced = 0.0
+
+        # Fermentador_Fusarium es un Injector generico (mismo tipo que
+        # CompresorFiltro_Injector) - cualquier averia le pone TODOS sus
+        # flujos a 0 de golpe, y llamar a set_flow mientras esta activa
+        # corrompe su "initialFlowRates" (verificado en vivo esta sesion,
+        # mismo mecanismo que documenta filter_compressor.py) dejando el
+        # modulo roto incluso despues de reparar. apply() debe evitar
+        # set_flow por completo mientras _shutdown_fault este activo.
+        self._shutdown_fault = FaultTimer()
 
     def _temperature_efficiency(self):
         t = self.temperature
@@ -161,16 +195,43 @@ class FusariumFermenter:
             self.viability_backup = min(BACKUP_INITIAL_VIABILITY,
                                          self.viability_backup + BACKUP_REGEN_PER_TICK)
 
+    def trigger_shutdown(self, sim_id, duration, intensity="SEVERE_MALF"):
+        """Forces a total shutdown of Fermentador_Fusarium (F2) to start
+        NOW, for `duration` ticks - all-or-nothing, same as
+        FilterCompressor.trigger_storm (Fermentador_Fusarium is a plain
+        Injector too). apply() skips every set_flow call while this is
+        active - see _shutdown_fault in __init__. Auto-clears when the
+        window closes."""
+        trigger_fusarium_shutdown(sim_id, intensity)
+        self._shutdown_fault.start(duration)
+
     def apply(self, sim_id, state):
         """Decides this tick's substrate/gas/water/power draw from the
-        current culture size and state (including how much Biomasa_F1 is
-        actually available), sends everything to BioSim, grows the culture,
-        and exports this tick's mycoprotein/CO2 continuously. Call BEFORE
-        advance_tick. Returns the main injector's actual power request."""
+        current culture size and state (including how much Biomasa_F1 and
+        Acetato are actually available), sends everything to BioSim, grows
+        the culture, and exports this tick's mycoprotein/CO2 continuously.
+        Call BEFORE advance_tick. Returns the main injector's actual power
+        request."""
+        if self._shutdown_fault.tick():
+            end_fusarium_shutdown(sim_id)
+
+        if self._shutdown_fault.active:
+            # Ver el comentario en __init__ - ni un set_flow mientras dura,
+            # ni siquiera en producers/Biomass o producers/CO2 (BioSim ya
+            # los pone a 0 el solo; tocarlos aqui es lo que corrompe
+            # initialFlowRates). Climate SI sigue funcionando (es un modulo
+            # XML distinto, Fermentador_Fusarium_Climate, no afectado por
+            # esta averia).
+            self._update_climate(sim_id, state)
+            self._grow_culture(0.0)
+            self._update_viability(0.0)
+            return 0.0
+
         self._update_climate(sim_id, state)
         efficiency = self._temperature_efficiency()
 
         substrate_available = state["modules"]["Biomasa_Cupriavidus_Store"]["properties"]["currentLevel"]
+        acetate_available = state["modules"]["Acetato_Store"]["properties"]["currentLevel"]
         o2_available = state["modules"]["O2_Store"]["properties"]["currentLevel"]
         water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
@@ -182,7 +243,12 @@ class FusariumFermenter:
 
         # Scaling down proportionally when Biomasa_F1 (or any other input)
         # falls short of what's needed - same demand/available ratio pattern
-        # used by every other module in this project.
+        # used by every other module in this project. Acetato NO entra aqui
+        # a proposito (ver bloque de abajo): Acetato_Store empieza vacio y
+        # tarda en llenarse (solo lo alimentan las cosechas de F1), asi que
+        # meterlo en este mismo scale estrangularia TODA la produccion de F2
+        # por falta de un recurso que es solo secundario - justo el bug que
+        # se detecto al escribir el test de integracion de este cambio.
         scale = 1.0
         for available, target in (
             (substrate_available, substrate_target), (o2_available, o2_target),
@@ -193,17 +259,44 @@ class FusariumFermenter:
         scale = max(0.0, min(1.0, scale))
 
         substrate_actual = substrate_target * scale
-        o2_actual = o2_target * scale
+        o2_actual_substrate = o2_target * scale
         water_actual = water_target * scale
         power_actual = power_target * scale
 
-        biomass_produced = substrate_actual * YIELD_BIOMASS
-        co2_produced = substrate_actual * CO2_PER_KG_SUBSTRATE
+        # Acetato: fuente de carbono SECUNDARIA y NO bloqueante - su propio
+        # scale independiente del camino principal, limitado por su propia
+        # disponibilidad y por el O2 que quede libre despues de servir al
+        # sustrato principal (nunca pide mas O2 del que sobra, para no
+        # exceder o2_available en conjunto).
+        acetate_target = self.culture_biomass * ACETATE_PER_KG * efficiency * self.viability
+        o2_target_acetate = acetate_target * O2_PER_KG_ACETATE
+        o2_remaining = max(0.0, o2_available - o2_actual_substrate)
 
+        acetate_scale = 1.0
+        for available, target in ((acetate_available, acetate_target), (o2_remaining, o2_target_acetate)):
+            if target > 0:
+                acetate_scale = min(acetate_scale, available / target)
+        acetate_scale = max(0.0, min(1.0, acetate_scale))
+
+        acetate_actual = acetate_target * acetate_scale
+        o2_actual_acetate = o2_target_acetate * acetate_scale
+        o2_actual = o2_actual_substrate + o2_actual_acetate
+
+        # El ciclo del glioxilato (via acetato) es menos eficiente que la
+        # ruta principal desde Biomasa_F1 - ver YIELD_BIOMASS_ACETATE/
+        # CO2_PER_KG_ACETATE mas arriba.
+        biomass_produced = substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE
+        co2_produced = substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
+
+        # El crecimiento/viabilidad del cultivo siguen ligados solo al scale
+        # del sustrato PRINCIPAL - el acetato aporta produccion extra sin
+        # ser necesario para la supervivencia/crecimiento del cultivo,
+        # coherente con ser una fuente secundaria/complementaria.
         self._grow_culture(scale)
         self._update_viability(scale)
 
         self.total_substrate_consumed += substrate_actual
+        self.total_acetate_consumed += acetate_actual
         self.total_o2_consumed += o2_actual
         self.total_water_consumed += water_actual
 
@@ -215,6 +308,11 @@ class FusariumFermenter:
         # fibrous mycoprotein - continuous, no batch accumulator.
         set_flow(sim_id, MODULE, "consumers/Biomass", substrate_actual)
         set_flow(sim_id, MODULE, "producers/Biomass", biomass_produced)
+
+        # Acetato: fuente de carbono secundaria (ver modulo docstring) - solo
+        # consumers/DryWaste, no hay producers/DryWaste (F2 no genera
+        # residuo solido propio, solo metaboliza el acetato de F1).
+        set_flow(sim_id, MODULE, "consumers/DryWaste", acetate_actual)
 
         # CO2Consumer is a pure pairing dummy (see module docstring); CO2Producer
         # is the real link that feeds respiration CO2 back into CO2_Store.
@@ -246,6 +344,8 @@ class FusariumFermenter:
             "biomass": self.total_biomass_produced,
             "protein": self.total_biomass_produced * PROTEIN_CONTENT,
             "co2_ret": self.total_co2_produced,
+            "acetate_in": self.total_acetate_consumed,
+            "shutdown": self._shutdown_fault.active,
         }
 
     def __repr__(self):

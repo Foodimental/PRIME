@@ -88,6 +88,62 @@ def test_viscosity_falls_toward_zero_when_phb_scarce(monkeypatch):
     assert p.viscosidad < 1.0
 
 
+# --- fallo de esterilizacion (fallo puro Python, techo de viscosidad) ---
+
+def test_trigger_under_sterilization_starts_the_timer():
+    p = ProcesadoBiotinta()
+    p.trigger_under_sterilization(duration=5, ceiling=0.30)
+    assert p._sterilization_fault.active is True
+    assert p._sterilization_fault.ticks_remaining == 5
+    assert p.viscosidad_fault_ceiling == 0.30
+
+
+def test_apply_caps_viscosity_while_fault_active(monkeypatch):
+    monkeypatch.setattr("src.modulos.procesado_biotinta.set_flow", lambda *a, **k: None)
+    p = ProcesadoBiotinta()
+    p.viscosidad = 0.9  # ya alta, receta ideal en marcha
+    p.trigger_under_sterilization(duration=10, ceiling=0.30)
+
+    p.apply(sim_id=1, state=_state())
+
+    assert p.viscosidad <= 0.30
+
+
+def test_viscosity_ceiling_lifts_after_fault_expires(monkeypatch):
+    monkeypatch.setattr("src.modulos.procesado_biotinta.set_flow", lambda *a, **k: None)
+    p = ProcesadoBiotinta()
+    p.viscosidad = 0.9
+    p.trigger_under_sterilization(duration=3, ceiling=0.30)
+
+    p.apply(sim_id=1, state=_state())
+    assert p._sterilization_fault.active is True
+    assert p.viscosidad <= 0.30
+
+    p.apply(sim_id=1, state=_state())
+    assert p._sterilization_fault.active is True
+    assert p.viscosidad <= 0.30
+
+    p.apply(sim_id=1, state=_state())  # expires on this very call - same
+    # precedent as FilterCompressor's storm timer: the expiring tick itself
+    # already runs with the fault cleared (see test_storm_ends_and_clears_
+    # malfunction in test_filter_compressor.py)
+    assert p._sterilization_fault.active is False
+    assert p.viscosidad_fault_ceiling is None
+
+    # sin techo activo, la viscosidad puede volver a subir hacia la receta
+    viscosidad_after_expiry = p.viscosidad
+    for _ in range(20):
+        p.apply(sim_id=1, state=_state())
+    assert p.viscosidad > viscosidad_after_expiry
+
+
+def test_columns_report_sterilization_fault_state():
+    p = ProcesadoBiotinta()
+    assert p.columns()["steril"] is False
+    p.trigger_under_sterilization(duration=5)
+    assert p.columns()["steril"] is True
+
+
 # --- production metrics ---
 
 def test_record_result_accumulates_from_actual_flows():

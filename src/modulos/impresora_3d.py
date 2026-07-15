@@ -33,6 +33,23 @@ CATALOGO_INICIAL = {
 # debajo de su minimo).
 FALLBACK_ORDER = ("pure", "barra_proteica")
 
+# Cuantos ticks espera la impresora reintentando el plato programado antes
+# de rendirse y degradar a FALLBACK_ORDER. Sin paciencia (0, comportamiento
+# original), Biotinta_Final_Store nunca supera ~2.5kg de media porque la
+# impresora se come cualquier cosa disponible en el mismo tick que llega
+# (pure necesita solo 1 tick) - nuggets/hamburguesa/filete (5-15kg) casi
+# nunca llegan a ser viables, y el menu se queda atascado sirviendo solo
+# pure/barra_proteica (divers=2, aceptabilidad~0.59 medido en una tirada de
+# 3000 ticks). Medido barriendo paciencia 0/3/8/15/30/60 ticks en esa misma
+# tirada: 8 ticks ya captura casi toda la mejora (divers=4, aceptabilidad
+# 0.83, food_total incluso *sube* levemente respecto a paciencia=0 porque
+# los platos grandes desperdician menos boquilla por caloria que muchos
+# platos pequenos) sin que el buffer se dispare (6.1kg de media); a partir
+# de ~30 ticks el buffer empieza a acumularse sin control (289kg de media a
+# 60 ticks) y food_total cae porque la impresora pasa demasiado tiempo
+# parada esperando. 8 ticks es el punto dulce de ese barrido.
+PATIENCE_TICKS = 8
+
 # Menu rotativo de 14 soles x 3 comidas/sol = 42 huecos (desayuno, comida, cena).
 MENU_14_SOLES = (
     ("barra_proteica", "hamburguesa", "pure"),
@@ -87,9 +104,12 @@ class Impresora3D:
 
     NAME = "impresora_3d"
 
-    def __init__(self, procesado_biotinta, auto_mantenimiento=False, max_ticks_without_mantenimiento=None):
+    def __init__(self, procesado_biotinta, auto_mantenimiento=False, max_ticks_without_mantenimiento=None,
+                 patience_ticks=PATIENCE_TICKS):
         self.procesado_biotinta = procesado_biotinta
         self.catalogo = dict(CATALOGO_INICIAL)
+        self.patience_ticks = patience_ticks
+        self._ticks_esperando = 0
 
         # --- Impresora ---
         self.eficiencia_boquilla = 1.0
@@ -109,13 +129,30 @@ class Impresora3D:
         self.ticks_restantes_plato = 0
         self.fidelidad_plato_actual = 0.0
 
-        # --- metricas acumuladas ---
+        # --- metricas acumuladas (desde el inicio de la mision) ---
         self.platos_producidos = 0
         self.platos_rechazados = 0
         self.calorias_totales = 0.0
         self.fidelidad_acumulada = 0.0
         self.biotinta_desperdiciada = 0.0
         self.total_food_producido = 0.0
+
+        # --- ventana (desde el ultimo print_this_tick, ver reset_ventana) ---
+        # platos_producidos/platos_rechazados de arriba son necesarios como
+        # acumulado real (fidelidad_acumulada los usa para el promedio
+        # incremental, ver _finalizar_plato) - con --print-every grande, ver
+        # "platos totales: 340" en cada fila dice poco sobre el ritmo actual;
+        # estos dos SI se reinician cada vez que simulation.py imprime una
+        # fila (mismo patron que maintenance_counts para los eventos de
+        # mantenimiento), y son los que aparecen en columns() como "prod"/
+        # "rechaz" - cuantos platos, no cuantos en total desde el inicio.
+        self.platos_producidos_ventana = 0
+        self.platos_rechazados_ventana = 0
+        # Desglose por tipo de plato de la ventana (cuantos "pure", cuantos
+        # "nuggets"...) - platos_producidos_ventana solo dice CUANTOS, esto
+        # dice CUALES; ver resumen_platos_ventana() para el texto que
+        # imprime simulation.py.
+        self._menu_servido_ventana = {}
 
         self.contingencia_activa = False
         self.total_biotinta_contingencia = 0.0
@@ -141,14 +178,24 @@ class Impresora3D:
     def _seleccionar_plato(self, candidato_nombre, biotinta_available, viscosidad):
         """Devuelve el nombre del plato a imprimir. Si el candidato (del
         menu o una reimpresion forzada) no es viable por biotinta
-        insuficiente o viscosidad por debajo de su minimo, degrada al plato
-        mas simple disponible (pure o barra_proteica); si ninguno es viable,
-        devuelve None (se queda en pausa)."""
+        insuficiente o viscosidad por debajo de su minimo, espera hasta
+        patience_ticks reintentando el mismo candidato (dejando que
+        Biotinta_Final_Store acumule en vez de degradar de inmediato, ver
+        PATIENCE_TICKS) antes de rendirse y degradar al plato mas simple
+        disponible (pure o barra_proteica); si tampoco hay nada viable,
+        devuelve None (se queda en pausa, sin gastar paciencia)."""
         if candidato_nombre in self.catalogo and self._plato_apto(candidato_nombre, biotinta_available, viscosidad):
+            self._ticks_esperando = 0
             return candidato_nombre
+
         for fallback in FALLBACK_ORDER:
             if fallback != candidato_nombre and self._plato_apto(fallback, biotinta_available, viscosidad):
+                if self._ticks_esperando < self.patience_ticks:
+                    self._ticks_esperando += 1
+                    return None
+                self._ticks_esperando = 0
                 return fallback
+
         return None
 
     # --- fidelidad / boquilla / temperatura ---
@@ -175,6 +222,18 @@ class Impresora3D:
         """Accion de tripulacion: restaura la boquilla al 100%."""
         self.eficiencia_boquilla = 1.0
         self.ticks_desde_mantenimiento = 0
+
+    def trigger_nozzle_jam(self, target_efficiency=0.12):
+        """Fuerza un atasco de boquilla: caida INSTANTANEA de eficiencia
+        (a diferencia del desgaste gradual por plato de _degradar_boquilla)
+        - simula un atasco mecanico puntual en vez de desgaste acumulado.
+        0.12 por defecto queda justo por debajo de
+        CONTINGENCY_EFFICIENCY_THRESHOLD (0.15), asi que fuerza el modo
+        contingencia inmediatamente. Solo se recupera via
+        mantenimiento_boquilla() (automatico si auto_mantenimiento=True,
+        como ya activa simulation.py por defecto) - no hay ventana de
+        tiempo que expire sola."""
+        self.eficiencia_boquilla = max(MIN_EFICIENCIA_BOQUILLA, target_efficiency)
 
     def needs_mantenimiento(self):
         """True if, per max_ticks_without_mantenimiento, la boquilla deberia
@@ -209,14 +268,17 @@ class Impresora3D:
 
         if fidelidad >= plato.fidelidad_minima:
             self.platos_producidos += 1
+            self.platos_producidos_ventana += 1
             self.calorias_totales += plato.calorias
             self._menu_servido[self.plato_en_curso] = self._menu_servido.get(self.plato_en_curso, 0) + 1
+            self._menu_servido_ventana[self.plato_en_curso] = self._menu_servido_ventana.get(self.plato_en_curso, 0) + 1
             output = self._acumulado_produccion_plato
         else:
             # Rechazado: la masa ya "impresa" de este intento se pierde, y se
             # reintenta inmediatamente en modo pure la siguiente vez que la
             # impresora este libre (sin consumir un hueco nuevo del menu).
             self.platos_rechazados += 1
+            self.platos_rechazados_ventana += 1
             self.biotinta_desperdiciada += self._acumulado_produccion_plato
             output = 0.0
             self._plato_forzado_siguiente = "pure"
@@ -326,17 +388,39 @@ class Impresora3D:
         diversidad_norm = self.diversidad_menu() / len(self.catalogo) if self.catalogo else 0.0
         return 0.5 * diversidad_norm + 0.5 * self.fidelidad_acumulada
 
+    def reset_ventana(self):
+        """Reinicia platos_producidos_ventana/platos_rechazados_ventana/
+        _menu_servido_ventana - llamar justo despues de imprimir una fila
+        (mismo patron que maintenance_counts en simulation.py), para que la
+        siguiente fila muestre solo lo ocurrido desde ese punto, no el
+        acumulado desde el inicio de la mision."""
+        self.platos_producidos_ventana = 0
+        self.platos_rechazados_ventana = 0
+        self._menu_servido_ventana = {}
+
+    def resumen_platos_ventana(self):
+        """Texto legible de que platos (y cuantos de cada uno) se han
+        servido con exito desde el ultimo reset_ventana() - p.ej.
+        'pure x241, nuggets x15'. Cadena vacia si no se ha completado
+        ningun plato en la ventana. Para simulation.py: platos_producidos_
+        ventana en columns() ya dice CUANTOS platos en total, pero no CUALES
+        - este desglose es lo que se pidio ver en vez de/ademas de eso."""
+        return ", ".join(f"{nombre} x{cuenta}" for nombre, cuenta in self._menu_servido_ventana.items())
+
     def columns(self):
         """Named metrics for tabular reporting (see src/reporting.py). Short
         keys on purpose: printed as column headers, kept readable when
-        several modules' columns are combined side by side."""
+        several modules' columns are combined side by side. prod/rechaz son
+        la ventana desde el ultimo reporte (ver reset_ventana), no el
+        acumulado de toda la mision - con --print-every grande, "340 platos
+        en total" dice poco sobre el ritmo actual."""
         return {
             "plato": self.plato_en_curso or "-",
             "fidel": self.fidelidad_plato_actual,
             "boquilla": self.eficiencia_boquilla,
             "temp": self.temperatura,
-            "prod": self.platos_producidos,
-            "rechaz": self.platos_rechazados,
+            "prod": self.platos_producidos_ventana,
+            "rechaz": self.platos_rechazados_ventana,
             "fidel_med": self.fidelidad_acumulada,
             "cal": self.calorias_totales,
             "divers": self.diversidad_menu(),

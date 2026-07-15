@@ -333,6 +333,21 @@ def test_record_result_decomposes_metrics():
     assert c.total_co2_lost == pytest.approx(100.0)
 
 
+def test_record_result_caps_output_by_co2_store_headroom():
+    # CO2_Store es pequeno a proposito (ver el XML) y se satura constante-
+    # mente - BioSim reporta en actualFlowRates lo que el compresor INTENTA
+    # sacar, no lo que realmente cupo en el store (verificado en vivo esta
+    # sesion). record_result debe capar por el hueco real calculado en
+    # apply(), o total_co2_compressed crece sin limite fisico ninguno.
+    c = FilterCompressor()
+    c._co2_store_headroom = 50.0
+    co2 = c.record_result(_flow_state(intake=1000.0, output=800.0))
+    assert co2 == 50.0
+    assert c.total_co2_compressed == 50.0
+    # lo que no cupo cuenta como perdido, no como comprimido
+    assert c.total_co2_lost == pytest.approx(1000.0 - 50.0)
+
+
 def test_record_result_accumulates_across_ticks():
     c = FilterCompressor()
     c.filter_efficiency = 1.0  # no impurities, isolate the accumulation itself
@@ -390,8 +405,6 @@ def test_compression_resumes_after_a_full_storm_cycle_through_apply(sim_id):
         capturer.record_result(state)
         compressor.record_result(state)
 
-    compressed_right_after_storm = compressor.total_co2_compressed
-
     for _ in range(3):
         capturer.apply(sim_id, state)
         compressor.apply(sim_id, state)
@@ -401,7 +414,13 @@ def test_compression_resumes_after_a_full_storm_cycle_through_apply(sim_id):
         compressor.record_result(state)
 
     assert compressor.storm_active is False
-    assert compressor.total_co2_compressed > compressed_right_after_storm
+    # total_co2_compressed esta capado por el hueco real de CO2_Store (ver
+    # record_result) - con el store pequeno ya saturado a estas alturas, no
+    # sirve como senal de "ha vuelto a comprimir" (se quedaria en 0 aunque
+    # el compresor este trabajando perfectamente). read_actual_flow sobre su
+    # propio conector productor si es fiable: refleja lo que el compresor
+    # INTENTA sacar, sin depender de cuanto le quepa al destino.
+    assert read_actual_flow(state, MODULE, "producers", "CO2") > 0
 
 
 def test_storm_malfunction_zeroes_flows_and_recovers_after_clearing(sim_id):

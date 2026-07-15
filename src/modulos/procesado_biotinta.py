@@ -1,6 +1,7 @@
 # src/modulos/procesado_biotinta.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
+from .malfunctions import FaultTimer
 
 MODULE = "ProcesadoBiotinta_Centrifugado"
 
@@ -52,7 +53,9 @@ class ProcesadoBiotinta:
     Pausa el procesado si Biomasa_F2_Store esta por debajo de un umbral, y
     deriva `viscosidad` del ratio PHB/(PHB+proteina) realmente incorporado
     cada tick - MezclaBiotinta (etapa siguiente) lee esta propiedad para
-    calcular su propia metrica de calidad."""
+    calcular su propia metrica de calidad. Tambien admite un fallo de
+    esterilizacion triggeable (ver trigger_under_sterilization) que limita
+    viscosidad por una ventana de ticks."""
 
     NAME = "procesado_biotinta"
 
@@ -62,6 +65,28 @@ class ProcesadoBiotinta:
 
         self.total_agua_recuperada = 0.0
         self.total_insitu_producida = 0.0
+
+        # Fallo de esterilizacion (ver trigger_under_sterilization): el
+        # tratamiento termico existe para "inactivar microorganismos" (ver
+        # _tratar_termicamente) - un fallo aqui (calentador insuficiente,
+        # tiempo de exposicion corto) deja el lote mal esterilizado, que se
+        # modela como un TECHO temporal sobre viscosidad en vez de tocar
+        # INSITU_YIELD: viscosidad es lo que de verdad leen aguas abajo
+        # MezclaBiotinta.calidad_biotinta y el filtro de aptitud/fidelidad
+        # de Impresora3D - degradar solo la cantidad (INSITU_YIELD) no
+        # moveria esa logica en absoluto.
+        self.viscosidad_fault_ceiling = None
+        self._sterilization_fault = FaultTimer()
+
+    def trigger_under_sterilization(self, duration, ceiling=0.30):
+        """Fuerza un fallo de esterilizacion durante `duration` ticks: la
+        viscosidad queda topada a `ceiling` (por defecto 0.30, por debajo
+        del viscosidad_min de filete=0.75 y hamburguesa=0.55 - ver
+        CATALOGO_INICIAL en impresora_3d.py, asi que ambos dejan de ser
+        aptos mientras dure). Se auto-restaura sola al expirar la ventana
+        (ver apply()); no hace falta llamar a nada para terminarla."""
+        self.viscosidad_fault_ceiling = ceiling
+        self._sterilization_fault.start(duration)
 
     def _centrifugar(self, f2_available, phb_available, water_available, power_available):
         """Concentra Biomasa_F2 (micoproteina) junto con PHB_Store (binder),
@@ -132,6 +157,11 @@ class ProcesadoBiotinta:
             target_visc = min(1.0, phb_fraction / VISCOSITY_TARGET_PHB_RATIO)
             self.viscosidad += (target_visc - self.viscosidad) * VISCOSITY_SMOOTHING
 
+        if self._sterilization_fault.tick():
+            self.viscosidad_fault_ceiling = None
+        if self.viscosidad_fault_ceiling is not None:
+            self.viscosidad = min(self.viscosidad, self.viscosidad_fault_ceiling)
+
         self.total_agua_recuperada += water_recovered
 
         set_flow(sim_id, MODULE, "consumers/Power", power_actual)
@@ -159,6 +189,7 @@ class ProcesadoBiotinta:
             "paused": self.processing_paused,
             "insitu_out": self.total_insitu_producida,
             "agua_rec": self.total_agua_recuperada,
+            "steril": self._sterilization_fault.active,
         }
 
     def __repr__(self):

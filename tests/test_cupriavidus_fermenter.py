@@ -6,6 +6,7 @@ from src.modulos.cupriavidus_fermenter import (
     TEMP_SETPOINT, TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX,
     REINOCULATION_THRESHOLD, RATIO_PHB, RATIO_ACETATE, CRS_H2_PER_CO2,
 )
+from src.modulos.malfunctions import trigger_culture_contamination
 
 
 def _state(co2=100000.0, o2=30000.0, grey_water=50000.0, power=100000.0, cabin_temp=23.0):
@@ -121,6 +122,51 @@ def test_backup_untouched_when_viability_healthy():
     backup_before = f.viability_backup
     f._update_viability(scale=1.0)
     assert f.viability_backup == backup_before
+
+
+# --- contaminacion de cultivo (fallo puro Python, ver malfunctions.py) ---
+
+def test_contamination_kills_biomass_and_craters_viability():
+    f = CupriavidusFermenter()
+    biomass_before = f.culture_biomass
+    trigger_culture_contamination(f, viability_floor=0.05, biomass_kill_fraction=0.5)
+    assert f.culture_biomass == pytest.approx(biomass_before * 0.5)
+    assert f.viability == pytest.approx(0.05)
+
+
+def test_contamination_does_not_touch_backup_directly():
+    f = CupriavidusFermenter()
+    backup_before = f.viability_backup
+    trigger_culture_contamination(f)
+    assert f.viability_backup == backup_before
+
+
+def test_contamination_triggers_existing_reinoculation_machinery_via_update_viability():
+    # F1's own recovery logic (no bespoke repair path for this fault): once
+    # contamination craters viability below REINOCULATION_THRESHOLD, the
+    # next _update_viability() call should fire the same backup-reinoculation
+    # rescue that starvation already exercises.
+    f = CupriavidusFermenter()
+    backup_before = f.viability_backup
+    trigger_culture_contamination(f, viability_floor=0.05)
+    assert f.viability < REINOCULATION_THRESHOLD
+
+    f._update_viability(scale=1.0)
+
+    assert f.viability > 0.05
+    assert f.viability_backup < backup_before
+
+
+def test_repeated_contamination_depletes_f1_single_use_backup():
+    # F1's backup does not regenerate (unlike F2's) - repeated contamination
+    # events should show it draining down, not replenishing.
+    f = CupriavidusFermenter()
+    backups = []
+    for _ in range(5):
+        trigger_culture_contamination(f, viability_floor=0.05)
+        f._update_viability(scale=1.0)
+        backups.append(f.viability_backup)
+    assert backups == sorted(backups, reverse=True)  # monotonically non-increasing
 
 
 # --- batch harvest ---

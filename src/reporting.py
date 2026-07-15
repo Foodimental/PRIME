@@ -86,6 +86,7 @@ COLUMN_LEGEND = {
     "acetate": "acetato total producido (Cupriavidus)",
     "protein": "proteina estimada (Fusarium, 45% de la biomasa)",
     "co2_ret": "CO2 devuelto a CO2_Store (respiracion Fusarium)",
+    "acetate_in": "acetato de Cupriavidus consumido por Fusarium (fuente de carbono secundaria)",
     "visc": "viscosidad de la biotinta (0-1, optimo 0.70)",
     "paused": "centrifugado pausado (Biomasa_F2 insuficiente)",
     "insitu_out": "biotinta in-situ producida (centrifugado)",
@@ -97,8 +98,8 @@ COLUMN_LEGEND = {
     "plato": "plato en curso de impresion (- si esta libre/pausada)",
     "fidel": "fidelidad geometrica del plato en curso (0-1)",
     "boquilla": "eficiencia de la boquilla (0-1)",
-    "prod": "platos producidos (aceptados)",
-    "rechaz": "platos rechazados (fidelidad < minima)",
+    "prod": "platos producidos (aceptados) desde el ultimo reporte",
+    "rechaz": "platos rechazados (fidelidad < minima) desde el ultimo reporte",
     "fidel_med": "fidelidad media de la mision",
     "cal": "calorias totales producidas",
     "divers": "platos distintos servidos con exito",
@@ -106,6 +107,8 @@ COLUMN_LEGEND = {
     "contin": "modo contingencia activo (tripulacion come biotinta cruda)",
     "grey_prod": "agua gris de higiene producida",
     "potable_used": "agua potable consumida para higiene",
+    "autosuf": "ratio de autosuficiencia acumulado (producido/consumido, %)",
+    "riesgo": "indice de riesgo derivado 0-100% (BienestarTripulacion, ver ese modulo - modelo propio, no simulado por BioSim)",
 }
 
 
@@ -270,6 +273,18 @@ def print_row(row, widths, groups=None):
         print(f"{row['tick']:>{widths.get('tick', 8)}} || " + " || ".join(sections))
 
 
+def crew_alive_count(state):
+    """(alive, total) tripulantes en Crew_Quarters_Group. Separado de
+    mission_row para que simulation.py pueda comprobarlo TODOS los ticks
+    (una muerte es un evento puntual - solo se ve en la fila impresa si
+    coincide con --print-every, y mission_row en si solo se llama en modo
+    mision, nunca en --modules) y avisar por consola en el momento exacto,
+    sin esperar a la siguiente fila."""
+    crew = state["modules"]["Crew_Quarters_Group"]["properties"]["crewPeople"]
+    alive = sum(1 for p in crew if p["currentActivity"]["name"] != "dead")
+    return alive, len(crew)
+
+
 def mission_row(tick, state):
     """One row of mission-critical numbers: the stores crew survival
     directly depends on (food, water, power, waste, cabin air) plus how many
@@ -293,8 +308,7 @@ def mission_row(tick, state):
     double-counts it and blows up quadratically (caught via a live sim
     showing food_consumido reaching tens of millions by tick 12000)."""
     metrics = read_metrics(state)
-    crew = state["modules"]["Crew_Quarters_Group"]["properties"]["crewPeople"]
-    alive = sum(1 for p in crew if p["currentActivity"]["name"] != "dead")
+    alive, total = crew_alive_count(state)
     return {
         "tick": tick,
         "food": metrics["food"],
@@ -307,7 +321,11 @@ def mission_row(tick, state):
         "dirty_water": metrics["dirty_water"],
         "o2_pct": metrics["o2_cab_pct"],
         "co2_pct": metrics["co2_cab_pct"],
-        "crew": f"{alive}/{len(crew)}",
+        "crew": f"{alive}/{total}",
+        # numericas, no se imprimen en la tabla (no estan en MISSION_COLUMNS)
+        # pero hacen falta para graficar supervivencia en el reporte HTML.
+        "crew_alive": alive,
+        "crew_total": total,
     }
 
 

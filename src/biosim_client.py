@@ -54,20 +54,66 @@ def set_flow(sim_id, module, connection_type, new_flow):
 
 def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", duration="TEMPORARY_MALF"):
     """Triggers a native BioSim malfunction on `module`. The effect depends
-    on the module type (verified in the server's Java source): on a Store
-    it's a one-off hit (empties a fixed fraction of the level). On a VCCR
-    (e.g. co2_capturer) it's SUSTAINED: VCCRLinear.performMalfunctions()
-    re-evaluates its operationalEfficiency (0.75/0.25/0.0 for
-    LOW/MEDIUM/SEVERE) on every tick while the malfunction stays active,
-    continuously reducing power (and therefore CO2 captured).
+    on BOTH the module's type AND `duration` (verified directly in the
+    server's Java source - Store.java/FoodStore.java/VCCRLinear.java/
+    ResourceMover.java, not just inferred from behavior):
+
+    - Plain Store (CO2/O2/H2/Power/DryWaste/Biomass/water-family stores):
+        * TEMPORARY_MALF = a CONTINUOUS LEAK, re-applied every tick with no
+          auto-expiry: currentLevel -= currentLevel * rate, rate =
+          0.05/0.10/0.20 (LOW/MEDIUM/SEVERE) x tickLength. Never touches
+          capacity.
+        * PERMANENT_MALF = a ONE-OFF CAPACITY CUT, fires exactly once:
+          currentCapacity -> x0/x0.25/x0.5 (SEVERE/MEDIUM/LOW), then
+          currentLevel is rescaled to preserve the pre-cut fill percentage.
+      IMPORTANT CAVEAT, found by live A/B testing (not just reading source):
+      this only actually happens for stores whose own tick() gets invoked by
+      BioSim's engine - which turns out to be a small subset of this
+      project's stores (see src/modulos/malfunctions.py's REAL_STORES,
+      empirically verified by comparing baseline vs. triggered-fault runs
+      for all 18 candidate stores - only 8 showed any real effect). The
+      malfunction still registers successfully server-side (POST returns
+      200, shows up in the module's "malfunctions" list) even on a store
+      where it silently never fires - the REST layer gives no indication of
+      this. Same root cause as this session's earlier finding that a
+      Store's native resupply logic never fires for passive stores.
+    - FoodStore (Food_Store, Comida_Liofilizada_Store, PHB_Store): source
+      code (FoodStore.java) has a COMPLETE OVERRIDE that should ignore
+      intensity/duration entirely and instantly zero BOTH currentLevel AND
+      currentCapacity - but empirically, on THIS project's build/config,
+      none of the three FoodStore-typed stores ever actually exhibit this:
+      same "tick() never invoked for this store" issue as above. Don't rely
+      on this override actually happening; there is no working wrapper for
+      it in src/modulos/malfunctions.py (a trigger_foodstore_wipeout was
+      tried and removed after live testing showed it never has any effect).
+    - VCCR (e.g. captador_CO2_marciano): SUSTAINED and GRADED -
+      VCCRLinear.performMalfunctions() re-evaluates operationalEfficiency
+      (0.75/0.25/0.0 for LOW/MEDIUM/SEVERE) every tick while active,
+      continuously reducing power (and therefore CO2 captured) - but it
+      does NOT zero the module's connector flow rates the way a plain
+      Injector does, so calling set_flow on it while active is safe (in
+      fact required for the degradation to be observable at all).
+    - Plain Injector/ResourceMover (every other module - fermenters,
+      biotinta processing, the 3D printer, CompresorFiltro_Injector): ALL-
+      OR-NOTHING - any intensity zeroes every connector's flow rates each
+      tick while active, regardless of `duration`. Calling set_flow on such
+      a module while a malfunction is active corrupts its post-repair reset
+      baseline - see FilterCompressor's dust storm for the "don't touch it
+      while active" discipline this requires.
 
     intensity: "LOW_MALF" | "MEDIUM_MALF" | "SEVERE_MALF"
-    duration:  "TEMPORARY_MALF" | "PERMANENT_MALF" (repairability, not
-               ticks; the malfunction does NOT expire on its own. The only
-               way to end it is to explicitly clear it, see
-               repair_module() - BioSim's crew RepairActivity exists but is
-               dead code: nothing invokes it, and it repairs the CrewGroup
-               instead of the named module anyway).
+    duration:  "TEMPORARY_MALF" | "PERMANENT_MALF" - despite the name, this
+               is NOT ticks-based repairability alone; on a plain Store it
+               picks between two entirely different effects (leak vs
+               capacity cut, see above). The malfunction never expires on
+               its own regardless of this value - the only way to end it is
+               to explicitly clear it, see repair_module() (BioSim's crew
+               RepairActivity exists but is dead code: nothing invokes it,
+               and it repairs the CrewGroup instead of the named module
+               anyway). repair_module() calls the module's reset(), which
+               restores BOTH level AND capacity to the ORIGINAL XML-declared
+               initial values - not to whatever was accumulated right
+               before the fault.
     """
     url = f"{BASE}/simulation/{sim_id}/modules/{module}/malfunctions"
     payload = {"intensity": intensity, "length": duration}

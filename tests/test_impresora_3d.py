@@ -136,6 +136,40 @@ def test_auto_mantenimiento_restores_boquilla_during_apply(monkeypatch):
     assert imp.ticks_desde_mantenimiento <= 1
 
 
+# --- atasco de boquilla (fallo puro Python, sin conector BioSim) ---
+
+def test_trigger_nozzle_jam_drops_efficiency_instantly():
+    imp = Impresora3D(_StubProcesado())
+    imp.trigger_nozzle_jam()
+    assert imp.eficiencia_boquilla < CONTINGENCY_EFFICIENCY_THRESHOLD
+
+
+def test_trigger_nozzle_jam_respects_minimum_floor():
+    imp = Impresora3D(_StubProcesado())
+    imp.trigger_nozzle_jam(target_efficiency=0.0)
+    assert imp.eficiencia_boquilla == MIN_EFICIENCIA_BOQUILLA
+
+
+def test_trigger_nozzle_jam_forces_contingency_on_next_apply(monkeypatch):
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.trigger_nozzle_jam()
+    imp.apply(sim_id=1, state=_state(biotinta=100.0))
+    assert imp.contingencia_activa is True
+    assert imp.impresora_activa is False
+
+
+def test_nozzle_jam_recovers_via_existing_mantenimiento(monkeypatch):
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado(), auto_mantenimiento=True, max_ticks_without_mantenimiento=1)
+    imp.trigger_nozzle_jam()
+    imp.ticks_desde_mantenimiento = 1
+    imp.apply(sim_id=1, state=_state())
+    # no bespoke repair path - it's the same auto-maintenance machinery that
+    # already existed for ordinary wear
+    assert imp.eficiencia_boquilla > CONTINGENCY_EFFICIENCY_THRESHOLD
+
+
 # --- seleccion / degradacion de plato ---
 
 def test_seleccionar_plato_keeps_candidate_when_viable():
@@ -145,13 +179,16 @@ def test_seleccionar_plato_keeps_candidate_when_viable():
 
 
 def test_seleccionar_plato_degrades_to_pure_when_biotinta_insufficient():
-    imp = Impresora3D(_StubProcesado())
+    # patience_ticks=0: aisla la logica de degradacion en si misma de la
+    # paciencia (ver tests dedicados mas abajo) - con paciencia por defecto
+    # esta primera llamada esperaria en vez de degradar de inmediato.
+    imp = Impresora3D(_StubProcesado(), patience_ticks=0)
     nombre = imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
     assert nombre == "pure"
 
 
 def test_seleccionar_plato_degrades_when_viscosity_too_low():
-    imp = Impresora3D(_StubProcesado())
+    imp = Impresora3D(_StubProcesado(), patience_ticks=0)
     # 0.20 esta por debajo del viscosidad_min de todo el catalogo salvo pure (0.15)
     nombre = imp._seleccionar_plato("filete", biotinta_available=10000.0, viscosidad=0.20)
     assert nombre == "pure"
@@ -159,6 +196,48 @@ def test_seleccionar_plato_degrades_when_viscosity_too_low():
 
 def test_seleccionar_plato_returns_none_when_nothing_viable():
     imp = Impresora3D(_StubProcesado())
+    nombre = imp._seleccionar_plato("filete", biotinta_available=0.1, viscosidad=VISCOSITY_OPTIMAL)
+    assert nombre is None
+
+
+# --- paciencia acotada antes de degradar (ver PATIENCE_TICKS) ---
+
+def test_seleccionar_plato_waits_instead_of_degrading_within_patience():
+    imp = Impresora3D(_StubProcesado(), patience_ticks=3)
+    # filete no viable, pero pure si (fallback) - con paciencia, las
+    # primeras `patience_ticks` llamadas deben esperar (None), no degradar.
+    for _ in range(3):
+        nombre = imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
+        assert nombre is None
+
+
+def test_seleccionar_plato_degrades_after_patience_exhausted():
+    imp = Impresora3D(_StubProcesado(), patience_ticks=3)
+    for _ in range(3):
+        imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
+    nombre = imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
+    assert nombre == "pure"
+
+
+def test_seleccionar_plato_patience_resets_once_candidate_becomes_viable():
+    imp = Impresora3D(_StubProcesado(), patience_ticks=3)
+    imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)  # gasta 1 tick de paciencia
+    # filete necesita viscosidad_min=0.75 (VISCOSITY_OPTIMAL=0.70 no le alcanza) - 0.9 si lo deja viable
+    imp._seleccionar_plato("filete", biotinta_available=10000.0, viscosidad=0.9)  # ahora si es viable
+    # la paciencia se reinicio - una nueva racha de insuficiencia debe volver
+    # a esperar 3 ticks completos, no continuar desde donde se quedo
+    for _ in range(3):
+        nombre = imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
+        assert nombre is None
+    nombre = imp._seleccionar_plato("filete", biotinta_available=3.5, viscosidad=VISCOSITY_OPTIMAL)
+    assert nombre == "pure"
+
+
+def test_seleccionar_plato_no_patience_wasted_when_nothing_viable_at_all():
+    # Si ni siquiera el fallback mas barato es viable, no tiene sentido
+    # "esperar" con paciencia - debe devolver None de inmediato, igual que
+    # con patience_ticks=0.
+    imp = Impresora3D(_StubProcesado(), patience_ticks=5)
     nombre = imp._seleccionar_plato("filete", biotinta_available=0.1, viscosidad=VISCOSITY_OPTIMAL)
     assert nombre is None
 
@@ -198,6 +277,67 @@ def test_completes_dish_after_its_full_ticks_and_advances_menu(monkeypatch):
     assert imp.plato_en_curso is None
     assert imp.platos_producidos + imp.platos_rechazados == 1
     assert imp.menu_index == menu_index_before + 1
+
+
+# --- ventana prod/rechaz (desde el ultimo reporte, ver reset_ventana) ---
+
+def test_columns_prod_reflects_window_not_cumulative_total(monkeypatch):
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.menu_index = 1  # "hamburguesa" (5 ticks)
+    for _ in range(5):
+        imp.apply(sim_id=1, state=_state())
+    assert imp.platos_producidos == 1
+    assert imp.columns()["prod"] == 1  # ventana == acumulado antes del primer reset
+
+    imp.reset_ventana()
+    assert imp.columns()["prod"] == 0
+    assert imp.platos_producidos == 1  # el acumulado real no se toca
+
+
+def test_reset_ventana_does_not_affect_fidelidad_average(monkeypatch):
+    # platos_producidos/platos_rechazados (acumulado real) siguen
+    # necesitandose intactos para el promedio incremental de
+    # fidelidad_acumulada en _finalizar_plato - reset_ventana solo debe
+    # tocar los contadores _ventana.
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.menu_index = 1
+    for _ in range(5):
+        imp.apply(sim_id=1, state=_state())
+    fidelidad_antes = imp.fidelidad_acumulada
+    imp.reset_ventana()
+    assert imp.fidelidad_acumulada == fidelidad_antes
+    assert imp.platos_producidos == 1
+
+
+def test_resumen_platos_ventana_breaks_down_by_dish_name(monkeypatch):
+    # No solo CUANTOS platos (platos_producidos_ventana) sino CUALES - la
+    # tabla de columnas no puede mostrar esto (numero de tipos variable), asi
+    # que se imprime como texto aparte, ver simulation.py.
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.menu_index = 1  # "hamburguesa" (5 ticks)
+    for _ in range(5):
+        imp.apply(sim_id=1, state=_state())
+    assert imp.resumen_platos_ventana() == "hamburguesa x1"
+
+
+def test_resumen_platos_ventana_empty_string_when_nothing_served():
+    imp = Impresora3D(_StubProcesado())
+    assert imp.resumen_platos_ventana() == ""
+
+
+def test_reset_ventana_clears_menu_servido_ventana(monkeypatch):
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.menu_index = 1
+    for _ in range(5):
+        imp.apply(sim_id=1, state=_state())
+    assert imp.resumen_platos_ventana() != ""
+    imp.reset_ventana()
+    assert imp.resumen_platos_ventana() == ""
+    assert imp._menu_servido == {"hamburguesa": 1}  # el acumulado real no se toca
 
 
 def test_rejected_dish_forces_pure_retry_without_advancing_menu(monkeypatch):

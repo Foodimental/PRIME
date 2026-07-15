@@ -21,7 +21,32 @@
 		<air>
 			<MethaneStore capacity="0" moduleName="MethaneStore" level="0"/>
 			<NitrogenStore capacity="0" moduleName="NitrogenStore" level="0"/>
-			<CO2Store capacity="300000" moduleName="CO2_Store" level="0"/>
+			<!-- Capacidad deliberadamente pequena (no el valor de fabrica de
+			     BioSim, que era 300000 - heredado sin ajustar del commit que
+			     introdujo la tuberia de CO2, nunca puesto a prueba contra la
+			     demanda real de este proyecto). F1/Cupriavidus
+			     (src/modulos/cupriavidus_fermenter.py) es el UNICO consumidor
+			     real de este store en toda la cadena de comida, y su consumo
+			     es minusculo: co2_target = culture_biomass * 0.05 * eficiencia
+			     * viabilidad, entre 0.25 y 2.5 mol/tick para el rango de
+			     biomasa de esta mision. Con 300000 de capacidad, las dos
+			     fuentes que lo alimentan (VCCR nativo de cabina, 15000/tick;
+			     CompresorFiltro_Injector, hasta 10000/tick) dejaban tanto
+			     colchon acumulado que cortarlas (tormenta de polvo + fallo
+			     sobre el VCCR de soporte vital) tardaba MILES de ticks en
+			     notarse en F1 - verificado en vivo esta sesion, inutil como
+			     fallo de demo. 1000 equivale a ~2 semanas de reserva al consumo pico
+			     de F1 (2.5/tick x 24 x ~16.7 dias) - en operacion normal
+			     sigue sin afectar a nada (el store se satura casi al
+			     instante y se queda lleno, F1 nunca ve scale<1.0), pero un
+			     fallo sostenido varios cientos de ticks sobre AMBAS fuentes a
+			     la vez si llega a vaciarlo y F1 lo nota. OJO: F2/Fusarium
+			     tambien respira algo de CO2 de vuelta a este store (hasta
+			     500/tick de tope, fusarium_fermenter.py) - ninguno de los dos
+			     fallos existentes lo corta, es un colchon adicional en modo
+			     mision completa que no hace falta "arreglar" (F2 respirando
+			     CO2 es fisiologicamente correcto). -->
+			<CO2Store capacity="1000" moduleName="CO2_Store" level="0"/>
 			<!-- Buffer intermedio: CO2 crudo capturado por captador_CO2_marciano,
 			     pendiente de pasar por CompresorFiltro_Injector (filtrado +
 			     compresion) antes de llegar a CO2_Store. -->
@@ -277,8 +302,10 @@
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
 			<DryWasteStore capacity="10000000" level="1000000" moduleName="Acetato_Input_Store"/>
-			<!-- Acetato (subproducto) de Fermentador_Cupriavidus - pendiente del
-			     segundo fermentador. Tipo "DryWaste" reutilizado como contenedor
+			<!-- Acetato (subproducto) de Fermentador_Cupriavidus, consumido por
+			     Fermentador_Fusarium (F2) como fuente de carbono secundaria via
+			     el ciclo del glioxilato (ver ese Injector mas abajo en
+			     <framework>). Tipo "DryWaste" reutilizado como contenedor
 			     generico de masa. -->
 			<DryWasteStore capacity="50000" level="0" moduleName="Acetato_Store"/>
 			<!-- Incinerator nativo de BioSim (com.traclabs...waste.Incinerator):
@@ -557,7 +584,18 @@
 			     consume CO2 como fuente de carbono. Igual que los fermentadores
 			     anteriores, es un Injector generico: src/modulos/
 			     fusarium_fermenter.py calcula la fisica y mueve cada conector el
-			     mismo, cada tick. -->
+			     mismo, cada tick.
+
+			     dryWasteConsumer real (no dummy) sobre Acetato_Store: F2 tambien
+			     metaboliza el acetato que F1 excreta como subproducto de overflow
+			     (via el ciclo del glioxilato, real en hongos filamentosos) como
+			     fuente de carbono secundaria - antes Acetato_Store se llenaba sin
+			     que nada lo consumiera (F1 lo cosechaba pero ningun modulo lo
+			     usaba). No hace falta dryWasteProducer de vuelta: F2 solo
+			     CONSUME acetato, no produce residuo solido, y un consumer no
+			     necesita un producer del mismo tipo en el mismo modulo para
+			     poder drenar su store (verificado esta sesion con ResourceMover -
+			     esa regla solo aplica al lado productor). -->
 			<Injector moduleName="Fermentador_Fusarium">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
@@ -566,6 +604,7 @@
 				<biomassProducer outputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<dryWasteConsumer inputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="200"/>
 			</Injector>
 			<!-- ProcesadoBiotinta, etapa 1/2: centrifugado + tratamiento termico
 			     (ver src/modulos/procesado_biotinta.py). Concentra Biomasa_F2

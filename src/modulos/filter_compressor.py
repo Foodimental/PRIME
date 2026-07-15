@@ -91,6 +91,10 @@ class FilterCompressor:
         self.total_co2_lost = 0.0
         self.total_impurities_filtered = 0.0
         self.emergency_mode = False
+        # ver el comentario en apply()/record_result() - se recalcula cada
+        # apply(), este valor inicial (sin tope) solo importa si alguien
+        # llama a record_result() antes que a apply() alguna vez.
+        self._co2_store_headroom = float("inf")
 
     def clean_filter(self):
         """Crew action: restores the filter to maximum efficiency (dust/N2/Ar
@@ -197,6 +201,22 @@ class FilterCompressor:
         buffer_level = state["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
         self.emergency_mode = buffer_level > self.critical_threshold
 
+        # CO2_Store es pequeno a proposito (ver el comentario junto a su
+        # declaracion en el XML) y se satura constantemente en operacion
+        # normal - BioSim reporta en actualFlowRates lo que este modulo
+        # INTENTA empujar, no lo que realmente cupo en el store de destino
+        # (verificado en vivo: forzando 10000/tick contra un store de
+        # capacidad 1000 ya lleno, actualFlowRates sigue devolviendo 10000
+        # cada tick indefinidamente). Sin este tope, total_co2_compressed
+        # crece sin limite fisico ninguno (cientos de miles en pocos
+        # cientos de ticks) - se guarda aqui el hueco real disponible ANTES
+        # de este tick para capar el accounting en record_result().
+        co2_store = state["modules"].get("CO2_Store", {}).get("properties", {})
+        if "currentCapacity" in co2_store and "currentLevel" in co2_store:
+            self._co2_store_headroom = max(0.0, co2_store["currentCapacity"] - co2_store["currentLevel"])
+        else:
+            self._co2_store_headroom = float("inf")  # tests con estado minimo, sin CO2_Store
+
         self._update_storm(sim_id)
 
         if self.storm_active:
@@ -246,9 +266,10 @@ class FilterCompressor:
 
     def record_result(self, state):
         """Updates production metrics from the state read AFTER
-        advance_tick. Returns the CO2 actually compressed this tick."""
+        advance_tick. Returns the CO2 actually compressed this tick (capado
+        por el hueco real de CO2_Store - ver el comentario en apply())."""
         actual_intake = read_actual_flow(state, MODULE, "consumers", "CO2")
-        actual_output = read_actual_flow(state, MODULE, "producers", "CO2")
+        actual_output = min(read_actual_flow(state, MODULE, "producers", "CO2"), self._co2_store_headroom)
 
         impurities_this_tick = actual_intake * (1 - self.filter_efficiency)
         clean_after_filter = actual_intake - impurities_this_tick

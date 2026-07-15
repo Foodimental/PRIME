@@ -1,7 +1,8 @@
 import pytest
 
-from src.biosim_client import advance_tick, read_simulation_state
+from src.biosim_client import advance_tick, read_simulation_state, set_flow, read_actual_flow
 from src.modulos.co2_capturer import CO2Capturer, MODULE, MIN_EFFICIENCY, DEGRADATION_PER_ACTIVE_TICK
+from src.modulos.malfunctions import trigger_co2_capturer_fault, end_co2_capturer_fault
 
 
 def _buffer_state(level):
@@ -154,6 +155,60 @@ def test_record_result_accumulates_metrics():
     assert c.active_ticks == 1  # doesn't increment when the actual flow is 0
 
 
+# --- VCCR fault (native BioSim malfunction, see malfunctions.py) ---
+# unlike FilterCompressor's Injector dust storm, a VCCR malfunction never
+# zeroes connector flows - apply() must keep calling set_flow normally
+# while the fault is active.
+
+def test_trigger_fault_starts_the_timer_and_calls_native_malfunction(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        "src.modulos.co2_capturer.trigger_co2_capturer_fault",
+        lambda sim_id, intensity: calls.append((sim_id, intensity)),
+    )
+    c = CO2Capturer()
+    c.trigger_fault(sim_id=7, duration=5, intensity="SEVERE_MALF")
+
+    assert c._vccr_fault.active is True
+    assert c._vccr_fault.ticks_remaining == 5
+    assert calls == [(7, "SEVERE_MALF")]
+
+
+def test_fault_ends_and_clears_malfunction(monkeypatch):
+    calls = []
+    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "src.modulos.co2_capturer.end_co2_capturer_fault",
+        lambda sim_id: calls.append(("end", sim_id)),
+    )
+    c = CO2Capturer(critical_threshold=0.0)
+    c._vccr_fault.start(1)  # ends on this very call
+
+    c.apply(sim_id=42, state=_buffer_state(50000.0))
+
+    assert c._vccr_fault.active is False
+    assert calls == [("end", 42)]
+
+
+def test_apply_still_calls_set_flow_while_fault_active(monkeypatch):
+    calls = []
+    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: calls.append(a))
+    c = CO2Capturer(max_power=1000.0, critical_threshold=0.0)
+    c._vccr_fault.start(10)
+
+    c.apply(sim_id=1, state=_buffer_state(0.0))
+
+    # opposite discipline from the dust storm: set_flow keeps firing
+    assert len(calls) == 1
+
+
+def test_columns_report_fault_state():
+    c = CO2Capturer()
+    assert c.columns()["fault"] is False
+    c._vccr_fault.start(5)
+    assert c.columns()["fault"] is True
+
+
 # --- real integration against the BioSim server ---
 
 def test_apply_and_advance_tick_increases_buffer(sim_id):
@@ -174,3 +229,41 @@ def test_apply_and_advance_tick_increases_buffer(sim_id):
     assert buffer_after > buffer_before
     assert capturer.active_ticks == 1
     assert capturer.total_co2_captured == pytest.approx(co2_tick)
+
+
+def test_fault_degrades_output_gradually_via_desired_flow_not_by_zeroing_it(sim_id):
+    """Integration: VCCRLinear.gatherPower() computes
+    requestedPower = desiredFlowRate * operationalEfficiency - the
+    malfunction never touches the connector's desired/max flow rate
+    itself (unlike the Injector dust storm, which zeroes the connector
+    definition and would corrupt it if set_flow kept being called), it
+    just scales what's actually drawn. A MEDIUM fault (efficiency 0.25)
+    should show a proportionally reduced, non-zero power draw and CO2
+    output - not a hard cutoff."""
+    capturer = CO2Capturer(max_power=1000.0, critical_threshold=-1.0)
+
+    state = read_simulation_state(sim_id)
+    capturer.apply(sim_id, state)
+    advance_tick(sim_id)
+    state = read_simulation_state(sim_id)
+    power_before = read_actual_flow(state, MODULE, "consumers", "Power")
+    co2_before = capturer.record_result(state)
+    assert power_before > 0
+
+    trigger_co2_capturer_fault(sim_id, "MEDIUM_MALF")
+    capturer.apply(sim_id, state)
+    advance_tick(sim_id)
+    state_during = read_simulation_state(sim_id)
+    power_during = read_actual_flow(state_during, MODULE, "consumers", "Power")
+    co2_during = capturer.record_result(state_during)
+
+    # degraded but NOT zeroed - a graded reduction, unlike the Injector case
+    assert 0 < power_during < power_before
+    assert 0 < co2_during < co2_before
+
+    end_co2_capturer_fault(sim_id)
+    capturer.apply(sim_id, state_during)
+    advance_tick(sim_id)
+    state_after = read_simulation_state(sim_id)
+    co2_after = capturer.record_result(state_after)
+    assert co2_after > 0
