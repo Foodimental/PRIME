@@ -3,7 +3,7 @@ import pytest
 from src.reporting import (
     format_repr, column_widths, print_header, print_row,
     mission_row, print_mission_summary, print_module_header, print_module_row,
-    split_reserve, autosuficiencia_stats, format_ritmo_reciente,
+    split_reserve, autosuficiencia_stats, format_ritmo_reciente, success_metrics,
 )
 
 
@@ -283,3 +283,71 @@ def test_format_ritmo_reciente_includes_rates_and_window():
     assert "4.56" in line
     assert "78.9" in line
     assert "500" in line
+
+
+# --- success_metrics ---
+
+def _module_series(**last_row_overrides):
+    """Solo la ultima fila importa (success_metrics siempre lee series[-1]) -
+    una fila previa cualquiera confirma que no se lee por accidente."""
+    defaults = {"filter_compressor": {"co2_comp": 0.0}, "mezcla_biotinta": {"biotinta": 0.0},
+                "cupriavidus_fermenter": {"co2_marc": 0.0, "power_tot": 0.0},
+                "fusarium_fermenter": {"co2_ret": 0.0, "power_tot": 0.0}}
+    series = {name: [{"tick": 1, **row}] for name, row in defaults.items()}
+    for name, overrides in last_row_overrides.items():
+        series[name].append({"tick": 2, **defaults[name], **overrides})
+    return series
+
+
+def _mission_rows(co2_vccr=0.0, co2_incinerador=0.0):
+    return [{"tick": 1, "co2_vccr": co2_vccr, "co2_incinerador": co2_incinerador}]
+
+
+def test_success_metrics_computes_the_three_ratios():
+    # co2_conversion_efficiency suma las 4 fuentes de CO2_Store (compresor
+    # ISRU + VCCR soporte vital + respiracion F2 + incinerador), no solo la
+    # via ISRU - ver el docstring de success_metrics sobre por que.
+    series = _module_series(
+        filter_compressor={"co2_comp": 100.0},
+        mezcla_biotinta={"biotinta": 40.0},
+        cupriavidus_fermenter={"co2_marc": 50.0, "power_tot": 25.0},
+        fusarium_fermenter={"co2_ret": 10.0, "power_tot": 5.0},
+    )
+    rows = _mission_rows(co2_vccr=200.0, co2_incinerador=5.0)
+    metrics = success_metrics(series, rows)
+    co2_total_entrante = 100.0 + 200.0 + 10.0 + 5.0
+    assert metrics["co2_conversion_efficiency"] == pytest.approx(40.0 / co2_total_entrante)
+    assert metrics["energia_marciana"] == pytest.approx(50.0 / (25.0 + 5.0))
+    assert metrics["ciclo_co2"] == pytest.approx(10.0 / 50.0)
+
+
+def test_success_metrics_returns_none_on_baseline_zero_denominators():
+    # --baseline: la cadena ISRU nunca tickea, todos los totales se quedan
+    # en su valor inicial (0) - los tres ratios deben ser None, no 0/una
+    # ZeroDivisionError. co2_vccr tampoco es 0 en baseline en la practica
+    # (el VCCR sigue siendo nativo), pero aqui se prueba el caso limite 0/0.
+    series = _module_series()
+    metrics = success_metrics(series, _mission_rows())
+    assert metrics == {"co2_conversion_efficiency": None, "energia_marciana": None, "ciclo_co2": None}
+
+
+def test_success_metrics_handles_missing_module_series():
+    # p.ej. --modules con un subconjunto que no incluye estos modulos.
+    metrics = success_metrics({}, [])
+    assert metrics == {"co2_conversion_efficiency": None, "energia_marciana": None, "ciclo_co2": None}
+
+
+def test_success_metrics_co2_conversion_efficiency_uses_all_four_co2_sources():
+    # Caso real que motivo el cambio: suprimir SOLO la via ISRU
+    # (co2_capturer/filter_compressor) durante mas tiempo no debe inflar el
+    # ratio si el VCCR (u otra fuente) sigue cubriendo la mayor parte del
+    # CO2 real - antes, con co2_comp como UNICO denominador, esto disparaba
+    # el ratio sin que la produccion cambiara.
+    series = _module_series(
+        filter_compressor={"co2_comp": 1.0},  # via ISRU casi anulada por un fallo largo
+        mezcla_biotinta={"biotinta": 40.0},   # produccion SIN cambios (el VCCR ya cubria todo)
+    )
+    rows = _mission_rows(co2_vccr=5000.0)  # el VCCR domina el total, como en la practica
+    metrics = success_metrics(series, rows)
+    assert metrics["co2_conversion_efficiency"] == pytest.approx(40.0 / 5001.0)
+    assert metrics["co2_conversion_efficiency"] < 0.01  # no se dispara solo por el fallo del compresor

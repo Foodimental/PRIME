@@ -295,6 +295,22 @@ def test_columns_prod_reflects_window_not_cumulative_total(monkeypatch):
     assert imp.platos_producidos == 1  # el acumulado real no se toca
 
 
+def test_columns_prod_tot_stays_cumulative_across_reset_ventana(monkeypatch):
+    # prod_tot/rechaz_tot son la version SIN ventana de prod/rechaz - pensada
+    # para el reporte HTML (con --print-every grande, la version ventana
+    # parece "casi nada" en cada muestra en vez de una tendencia creciente).
+    monkeypatch.setattr("src.modulos.impresora_3d.set_flow", lambda *a, **k: None)
+    imp = Impresora3D(_StubProcesado())
+    imp.menu_index = 1  # "hamburguesa" (5 ticks)
+    for _ in range(5):
+        imp.apply(sim_id=1, state=_state())
+    assert imp.columns()["prod_tot"] == 1
+
+    imp.reset_ventana()
+    assert imp.columns()["prod_tot"] == 1  # a diferencia de "prod", no se resetea
+    assert imp.columns()["rechaz_tot"] == 0
+
+
 def test_reset_ventana_does_not_affect_fidelidad_average(monkeypatch):
     # platos_producidos/platos_rechazados (acumulado real) siguen
     # necesitandose intactos para el promedio incremental de

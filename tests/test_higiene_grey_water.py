@@ -6,10 +6,11 @@ from src.modulos.higiene_grey_water import (
 )
 
 
-def _state(potable=40000.0):
+def _state(potable=40000.0, grey=50000.0):
     return {
         "modules": {
             "Potable_Water_Store": {"properties": {"currentLevel": potable}},
+            "Grey_Water_Store": {"properties": {"currentLevel": grey}},
         }
     }
 
@@ -77,6 +78,19 @@ def test_custom_targets_are_respected(monkeypatch):
     actual = h.apply(sim_id=1, state=_state(potable=40000.0))
     assert actual == pytest.approx(10.0)
     assert recorder.calls["consumers/PotableWater"] == pytest.approx(1.0)
+
+
+# --- store levels (for the report's recycling chart) ---
+
+def test_apply_tracks_current_store_levels(monkeypatch):
+    monkeypatch.setattr("src.modulos.higiene_grey_water.set_flow", lambda *a, **k: None)
+    h = HigieneGreyWater()
+    h.apply(sim_id=1, state=_state(potable=12345.0, grey=6789.0))
+    assert h.potable_water_level == pytest.approx(12345.0)
+    assert h.grey_water_level == pytest.approx(6789.0)
+    columns = h.columns()
+    assert columns["potable_lvl"] == pytest.approx(12345.0)
+    assert columns["grey_lvl"] == pytest.approx(6789.0)
 
 
 # --- production metrics ---

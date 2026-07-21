@@ -65,6 +65,13 @@ VIABILITY_DECAY_PER_TICK = 0.01
 REINOCULATION_THRESHOLD = 0.30
 REINOCULATION_COST = 0.10
 BACKUP_INITIAL_VIABILITY = 0.85
+# El respaldo se regenera solo (despacio) cuando no hace falta para
+# rescatar - alineado con fusarium_fermenter.py (F2) esta misma sesion: un
+# respaldo de un solo uso (el comportamiento original de F1) lo dejaba sin
+# ninguna red de seguridad el resto de la mision en cuanto se agotaba una
+# vez (verificado en vivo: tras un fallo de CO2 lo bastante largo,
+# viability_backup se quedaba clavado en 0 el resto de la mision entera).
+BACKUP_REGEN_PER_TICK = 0.0005
 
 TICKS_PER_BATCH = 72     # ~3 days: typical batch duration for high-PHB-content C. necator fermentation
 HARVEST_FRACTION = 0.5   # fraction of culture biomass harvested as product; rest stays as inoculum
@@ -108,6 +115,13 @@ class CupriavidusFermenter:
         self.total_biomass_produced = 0.0
         self.total_phb_produced = 0.0
         self.total_acetate_produced = 0.0
+        # Suma TODA la potencia real de la etapa F1: el Injector principal +
+        # su climatizacion + el grifo de H2 (CRS) - usado por
+        # reporting.success_metrics() para "autonomia energetica" (cuanto
+        # CO2 marciano se procesa por unidad de energia gastada en
+        # fermentar). Nada mas de este modulo necesitaba el total hasta
+        # ahora (apply() ya calculaba cada termino, solo faltaba acumularlo).
+        self.total_power_consumed = 0.0
 
     def _temperature_efficiency(self):
         t = self.temperature
@@ -123,6 +137,8 @@ class CupriavidusFermenter:
             return 0.0
 
     def _update_climate(self, sim_id, state):
+        """Devuelve la potencia real pedida por la climatizacion este tick
+        (CLIMATE_POWER o 0.0) - apply() la suma a total_power_consumed."""
         cabin_temp = state["modules"]["Crew_Quarters_Environment"]["properties"]["temperature"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         grey_water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
@@ -130,14 +146,18 @@ class CupriavidusFermenter:
         if power_available >= CLIMATE_POWER:
             self.temperature += (TEMP_SETPOINT - self.temperature) * 0.05
             set_flow(sim_id, CLIMATE_MODULE, "consumers/Power", CLIMATE_POWER)
+            climate_power = CLIMATE_POWER
         else:
             self.temperature += (cabin_temp - self.temperature) * 0.1
             set_flow(sim_id, CLIMATE_MODULE, "consumers/Power", 0.0)
+            climate_power = 0.0
 
         if grey_water_available >= CLIMATE_GREY_WATER:
             set_flow(sim_id, CLIMATE_MODULE, "consumers/GreyWater", CLIMATE_GREY_WATER)
         else:
             set_flow(sim_id, CLIMATE_MODULE, "consumers/GreyWater", 0.0)
+
+        return climate_power
 
     def _grow_culture(self, scale):
         growth_factor = self._temperature_efficiency() * self.viability * scale
@@ -155,34 +175,65 @@ class CupriavidusFermenter:
 
         # Reinoculation from the preserved backup culture (mars-to-table's
         # fermentation.py pattern): the backup only loses viability when used
-        # to rescue the main culture, it doesn't decay on its own in storage.
+        # to rescue the main culture, it doesn't decay on its own in storage -
+        # and (aligned with fusarium_fermenter.py/F2 this session) it
+        # regenerates slowly on its own whenever it isn't actively rescuing,
+        # instead of being a single-use resource that leaves F1 with no
+        # safety net for the rest of the mission after one bad stretch.
         if self.viability < REINOCULATION_THRESHOLD and self.viability_backup > 0:
             recovered = self.viability_backup * 0.5
             self.viability = min(1.0, self.viability + recovered)
             self.viability_backup = max(0.0, self.viability_backup - REINOCULATION_COST)
+            # Tambien re-siembra biomasa minima si el cultivo principal se ha
+            # extinguido (o casi) - sin esto, un fallo lo bastante largo/
+            # severo hace que STARVATION_MORTALITY (compuesto cada tick con
+            # scale=0) vacie culture_biomass a 0, y el crecimiento logistico
+            # de _grow_culture() es proporcional a la biomasa actual (b * (1
+            # - b/k)) - con b=0 no puede volver a crecer NUNCA, por muy sana
+            # que quede la viabilidad (extincion permanente irreversible,
+            # verificado en vivo esta sesion: culture_biomass se quedaba en
+            # 0.0 mas de 1000 ticks despues de reparar un fallo de 1500
+            # ticks). Un cultivo de respaldo real deberia poder reiniciar una
+            # poblacion extinta, no solo curar la salud de una que ya existe.
+            self.culture_biomass = max(self.culture_biomass, CULTURE_INOCULUM)
+        elif self.viability_backup < BACKUP_INITIAL_VIABILITY:
+            self.viability_backup = min(BACKUP_INITIAL_VIABILITY,
+                                         self.viability_backup + BACKUP_REGEN_PER_TICK)
 
     def apply(self, sim_id, state):
         """Decides this tick's gas/water/power draw and H2-tap power from the
         current culture size and state, sends everything to BioSim, grows the
         culture, and harvests a batch if it's time. Call BEFORE advance_tick.
         Returns the main injector's actual power request."""
-        self._update_climate(sim_id, state)
+        climate_power = self._update_climate(sim_id, state)
         efficiency = self._temperature_efficiency()
 
         co2_available = state["modules"]["CO2_Store"]["properties"]["currentLevel"]
         o2_available = state["modules"]["O2_Store"]["properties"]["currentLevel"]
         water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
+        h2_available = state["modules"]["H2_Store"]["properties"]["currentLevel"]
 
         co2_target = self.culture_biomass * CO2_PER_KG * efficiency * self.viability
         o2_target = co2_target * self.o2_per_co2
         water_target = self.culture_biomass * WATER_PER_KG
         power_target = self.culture_biomass * POWER_PER_KG
+        # h2_target usa la proporcion biologica real (Knallgas, ver
+        # H2_PER_CO2) - F1 no puede consumir H2 por si mismo (ningun
+        # Injector implementa H2Consumer, ver el docstring del modulo), pero
+        # SI puede leer el nivel de H2_Store y usarlo como restriccion dura
+        # mas en scale, igual que CO2/O2/agua/potencia. La extraccion fisica
+        # real sigue pasando por el grifo del CRS mas abajo (h2_tap_power),
+        # ahora dimensionado con h2_actual (post-scale) en vez del target sin
+        # restringir, para que ambos efectos de una escasez de H2 -frenar el
+        # crecimiento real Y pedir menos al CRS- esten alineados.
+        h2_target = co2_target * self.h2_per_co2
 
         scale = 1.0
         for available, target in (
             (co2_available, co2_target), (o2_available, o2_target),
             (water_available, water_target), (power_available, power_target),
+            (h2_available, h2_target),
         ):
             if target > 0:
                 scale = min(scale, available / target)
@@ -211,11 +262,16 @@ class CupriavidusFermenter:
         set_flow(sim_id, MODULE, "consumers/O2", o2_actual)
         set_flow(sim_id, MODULE, "consumers/CO2", co2_actual)
 
-        # H2 tap: request enough CRS power to draw h2_target mol of H2 (see
-        # module docstring - CRS's own fixed ratio means this also spends
-        # CO2, tracked separately in record_result via its Methane output).
-        h2_target = co2_target * self.h2_per_co2
-        set_flow(sim_id, H2_TAP_MODULE, "consumers/Power", h2_target * CRS_POWER_PER_H2)
+        # H2 tap: request enough CRS power to draw h2_actual (post-scale, lo
+        # que F1 realmente necesito este tick, no el deseo sin restringir)
+        # mol de H2 (ver module docstring - CRS's own fixed ratio means this
+        # also spends CO2, tracked separately in record_result via its
+        # Methane output).
+        h2_actual = h2_target * scale
+        h2_tap_power = h2_actual * CRS_POWER_PER_H2
+        set_flow(sim_id, H2_TAP_MODULE, "consumers/Power", h2_tap_power)
+
+        self.total_power_consumed += power_actual + climate_power + h2_tap_power
 
         # --- batch harvest ---
         self.ticks_in_batch += 1
@@ -275,6 +331,11 @@ class CupriavidusFermenter:
             "biomass": self.total_biomass_produced,
             "phb": self.total_phb_produced,
             "acetate": self.total_acetate_produced,
+            "power_tot": self.total_power_consumed,
+            # CO2 marciano consumido por F1, sumando las dos vias reales
+            # (su propio CO2Consumer + lo que gasta indirectamente el grifo
+            # de H2/CRS) - ver reporting.success_metrics().
+            "co2_marc": self.total_co2_consumed + self.total_co2_consumed_by_h2_tap,
         }
 
     def __repr__(self):

@@ -77,6 +77,7 @@ COLUMN_LEGEND = {
     "temp": "temperatura del modulo (C)",
     "press": "presion de salida",
     "storm": "tormenta de polvo activa",
+    "fault": "fallo VCCR (captador CO2) activo",
     "culture": "biomasa del cultivo en el biorreactor",
     "viab": "viabilidad del cultivo (0-1)",
     "viab_bk": "viabilidad del cultivo de respaldo (0-1)",
@@ -87,6 +88,9 @@ COLUMN_LEGEND = {
     "protein": "proteina estimada (Fusarium, 45% de la biomasa)",
     "co2_ret": "CO2 devuelto a CO2_Store (respiracion Fusarium)",
     "acetate_in": "acetato de Cupriavidus consumido por Fusarium (fuente de carbono secundaria)",
+    "phb_in": "PHB de Cupriavidus consumido por Fusarium (fuente de carbono terciaria)",
+    "power_tot": "potencia total consumida por esta etapa (injector + climatizacion, F1 tambien incluye el grifo de H2)",
+    "co2_marc": "CO2 marciano consumido por F1 (CO2Consumer directo + grifo de H2/CRS)",
     "visc": "viscosidad de la biotinta (0-1, optimo 0.70)",
     "paused": "centrifugado pausado (Biomasa_F2 insuficiente)",
     "insitu_out": "biotinta in-situ producida (centrifugado)",
@@ -100,6 +104,8 @@ COLUMN_LEGEND = {
     "boquilla": "eficiencia de la boquilla (0-1)",
     "prod": "platos producidos (aceptados) desde el ultimo reporte",
     "rechaz": "platos rechazados (fidelidad < minima) desde el ultimo reporte",
+    "prod_tot": "platos producidos (aceptados), acumulado desde el inicio de la mision",
+    "rechaz_tot": "platos rechazados (fidelidad < minima), acumulado desde el inicio de la mision",
     "fidel_med": "fidelidad media de la mision",
     "cal": "calorias totales producidas",
     "divers": "platos distintos servidos con exito",
@@ -107,6 +113,13 @@ COLUMN_LEGEND = {
     "contin": "modo contingencia activo (tripulacion come biotinta cruda)",
     "grey_prod": "agua gris de higiene producida",
     "potable_used": "agua potable consumida para higiene",
+    "grey_lvl": "nivel actual de Grey_Water_Store",
+    "potable_lvl": "nivel actual de Potable_Water_Store",
+    "main_lvl": "nivel actual del store principal (General_Power_Store o Potable_Water_Store)",
+    "backup_lvl": "nivel actual del store de respaldo (Backup_Power_Store o Backup_Potable_Water_Store)",
+    "active": "backup (energia o agua) activo este tick",
+    "transferred": "total transferido del backup al store principal (energia o agua)",
+    "regen": "total regenerado en Backup_Potable_Water_Store desde Grey_Water_Store",
     "autosuf": "ratio de autosuficiencia acumulado (producido/consumido, %)",
     "riesgo": "indice de riesgo derivado 0-100% (BienestarTripulacion, ver ese modulo - modelo propio, no simulado por BioSim)",
 }
@@ -144,12 +157,17 @@ def autosuficiencia_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
     reciente" que se imprime cada --print-every ticks durante la mision
     (con window = ticks desde el ultimo print, en vez de SELF_SUFFICIENCY_WINDOW).
 
-    - ratio_total: % de todo lo consumido en la mision que ha cubierto la
-      impresora (acumulado desde el inicio) - esconde la tendencia reciente,
-      solo dice "donde estamos en conjunto".
+    - ratio_total/produced_rate_total/consumed_rate_total: promedio sobre
+      TODA la mision desde el tick 1 - esconde la tendencia reciente, solo
+      dice "donde estamos en conjunto". Un fallo que ya termino hace miles
+      de ticks (o que nunca llego a afectar a la produccion, ver
+      docs/modules/malfunctions.md sobre --co2-fault en solitario) puede
+      quedar completamente diluido aqui sin que sea un error de calculo -
+      son promedios de mision completa, no una foto del momento.
     - produced_rate/consumed_rate/ratio_window: lo mismo pero solo en la
       ultima `window` de ticks - la tendencia ACTUAL, que es lo que importa
-      para saber si la brecha se esta cerrando o abriendo.
+      para saber si la brecha se esta cerrando o abriendo AHORA MISMO, no en
+      conjunto desde el inicio.
     - ticks_to_self_sufficiency: ticks estimados (extrapolando el ritmo
       reciente) hasta que el producido acumulado alcance al consumido
       acumulado; 0 si ya se ha alcanzado; None si al ritmo reciente nunca se
@@ -161,6 +179,8 @@ def autosuficiencia_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
     produced_total = last["food_impr"]
     consumed_total = last["food_consumido"]
     ratio_total = produced_total / consumed_total * 100 if consumed_total else 0.0
+    produced_rate_total = produced_total / last["tick"] if last["tick"] else 0.0
+    consumed_rate_total = consumed_total / last["tick"] if last["tick"] else 0.0
 
     base = rows[max(0, len(rows) - 1 - window)]
     ticks_window = last["tick"] - base["tick"]
@@ -185,11 +205,69 @@ def autosuficiencia_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
         "produced_total": produced_total,
         "consumed_total": consumed_total,
         "ratio_total": ratio_total,
+        "produced_rate_total": produced_rate_total,
+        "consumed_rate_total": consumed_rate_total,
         "produced_rate": produced_rate,
         "consumed_rate": consumed_rate,
         "ratio_window": ratio_window,
         "ticks_to_self_sufficiency": ticks_to_self_sufficiency,
         "buffer_ticks": buffer_ticks,
+    }
+
+
+def success_metrics(module_series, rows):
+    """Tres metricas de 'exito' de la cadena ISRU completa, derivadas de los
+    totales acumulados (ultima fila) de co2_capturer/cupriavidus_fermenter/
+    fusarium_fermenter/mezcla_biotinta - todas 0 (y por tanto None aqui, ver
+    abajo) en modo --baseline, donde esos modulos nunca llegan a tickear.
+    `rows` (la serie de mision completa, ver mission_row) hace falta para
+    co2_conversion_efficiency - ver abajo el porque.
+
+    - co2_conversion_efficiency: biotinta final producida por cada unidad de
+      CO2 que entra a CO2_Store, sumando las CUATRO fuentes reales (VCCR de
+      soporte vital, captador+compresor ISRU, respiracion de F2, incinerador
+      - ver docs/modules/malfunctions.md) - NO solo la via ISRU
+      (co2_capturer/filter_compressor), a diferencia de la primera version
+      de esta metrica. Se cambio tras detectar en vivo que usar solo esa via
+      producia un ratio enganoso: el VCCR de soporte vital por si solo ya
+      cubre de sobra la demanda de CO2 de F1 (verificado repetidas veces
+      esta sesion), asi que suprimir solo la via ISRU con --co2-fault no
+      afecta nada a la produccion real de comida - pero SI hundia el
+      denominador de la metrica cuanto mas durara el fallo, inflando el
+      ratio x60 sin que el sistema rindiera mejor de verdad (numerador
+      identico en las dos tiradas comparadas). Sumando las 4 fuentes, el
+      denominador ya no depende de cual de ellas este fallando.
+    - energia_marciana: CO2 marciano procesado por F1 (su CO2Consumer
+      directo + lo que gasta indirectamente el grifo de H2/CRS, ver
+      cupriavidus_fermenter.columns()['co2_marc']) por unidad de energia
+      real gastada en fermentar (F1+F2 completos: Injector principal +
+      climatizacion + grifo de H2 de F1) - cuanto CO2 se logra fijar por
+      vatio invertido.
+    - ciclo_co2: fraccion del CO2 marciano que consume F1 que F2 le
+      devuelve via su propia respiracion - cuanto se cierra el ciclo de
+      CO2 entre los dos fermentadores.
+
+    Devuelve un dict; cualquier ratio con denominador 0 se devuelve como
+    None (no 0.0) para no confundir "no hay dato" con "ratio nulo real"."""
+    def _last(name, key):
+        series = module_series.get(name) or []
+        return series[-1].get(key, 0.0) if series else 0.0
+
+    last_row = rows[-1] if rows else {}
+    co2_comprimido = _last("filter_compressor", "co2_comp")
+    co2_vccr = last_row.get("co2_vccr", 0.0)
+    co2_f2_devuelto = _last("fusarium_fermenter", "co2_ret")
+    co2_incinerador = last_row.get("co2_incinerador", 0.0)
+    co2_total_entrante = co2_comprimido + co2_vccr + co2_f2_devuelto + co2_incinerador
+
+    biotinta_producida = _last("mezcla_biotinta", "biotinta")
+    co2_marciano_usado = _last("cupriavidus_fermenter", "co2_marc")
+    energia_total_fermentacion = _last("cupriavidus_fermenter", "power_tot") + _last("fusarium_fermenter", "power_tot")
+
+    return {
+        "co2_conversion_efficiency": biotinta_producida / co2_total_entrante if co2_total_entrante else None,
+        "energia_marciana": co2_marciano_usado / energia_total_fermentacion if energia_total_fermentacion else None,
+        "ciclo_co2": co2_f2_devuelto / co2_marciano_usado if co2_marciano_usado else None,
     }
 
 
@@ -306,7 +384,20 @@ def mission_row(tick, state):
     simulation start. So it's already cumulative and must be used as-is;
     accumulating it again in simulation.py (like food_liof/food_impr)
     double-counts it and blows up quadratically (caught via a live sim
-    showing food_consumido reaching tens of millions by tick 12000)."""
+    showing food_consumido reaching tens of millions by tick 12000).
+
+    co2_vccr/co2_incinerador: same "instantaneous flow, caller accumulates"
+    deal as food_liof/food_impr, but for the two of CO2_Store's four real
+    inflows that have no Python module of their own (the life-support VCCR
+    and Incinerador_Residuos are both native BioSim modules - see
+    docs/modules/malfunctions.md on the four CO2 sources). Added
+    specifically so success_metrics() can compute co2_conversion_efficiency
+    against ALL FOUR sources feeding CO2_Store, not just the ISRU path
+    (co2_capturer/filter_compressor) - using only that one source produced a
+    misleading ratio: suppressing it alone barely dents food production
+    (the life-support VCCR alone covers F1's tiny demand), so the ratio
+    could swing wildly just from how long that one source was faulted,
+    without any real change in outcome."""
     metrics = read_metrics(state)
     alive, total = crew_alive_count(state)
     return {
@@ -326,6 +417,10 @@ def mission_row(tick, state):
         # pero hacen falta para graficar supervivencia en el reporte HTML.
         "crew_alive": alive,
         "crew_total": total,
+        # tampoco se imprimen en la tabla mision (van a CO2_Store, no a
+        # Food_Store) - solo para success_metrics(), ver arriba.
+        "co2_vccr": read_actual_flow(state, "VCCR", "producers", "CO2"),
+        "co2_incinerador": read_actual_flow(state, "Incinerador_Residuos", "producers", "CO2"),
     }
 
 

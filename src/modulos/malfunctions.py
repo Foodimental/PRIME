@@ -186,15 +186,17 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
     machinery reacting realistically is the actual point of this fault, not
     a bespoke recovery script here.
 
-    Deliberately does NOT touch viability_backup. On CupriavidusFermenter
-    (F1) the backup is single-use with no regeneration (unlike Fusarium/F2,
-    fixed earlier this session specifically because a one-shot backup left
-    F2 exposed to a multi-hundred-tick collapse) - draining it here on top
-    of the contamination risks leaving F1 permanently unrecoverable. The
-    biomass kill alone already guarantees a visible multi-tick recovery
-    story on both fermenters, and repeated contamination events still show
-    the real F1-vs-F2 contrast (F1's backup depletes over repeated hits,
-    F2's slowly regenerates) without any special-casing here."""
+    Deliberately does NOT touch viability_backup. Both CupriavidusFermenter
+    (F1) and FusariumFermenter (F2) now regenerate their backup slowly on
+    their own when it isn't actively rescuing (aligned this session - F1's
+    backup used to be single-use with no regeneration, which left it with
+    zero safety net for the rest of the mission after one bad stretch
+    drained it). Even so, draining it here on top of the contamination would
+    stack two hits into one and mask what the contamination does on its
+    own - the biomass kill alone already guarantees a visible multi-tick
+    recovery story on both fermenters, and repeated contamination events
+    still show a real F1-vs-F2 contrast (different regen rates/thresholds)
+    without any special-casing here."""
     fermenter.culture_biomass *= (1 - biomass_kill_fraction)
     fermenter.viability = min(fermenter.viability, viability_floor)
 
@@ -232,10 +234,16 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
 # CO2_Comprimido_Store, tambien un store "intermedio" simple, SI funciona) -
 # por eso esto es una lista fija verificada, no una regla derivada: no
 # anadir un store nuevo aqui sin repetir la comparacion en vivo primero.
+#
+# Backup_Power_Store (backup de energia, ver src/modulos/power_backup.py)
+# verificado en vivo esta misma sesion tras anadirlo al XML: leak SEVERE
+# (TEMPORARY_MALF) le baja el nivel real en 10 ticks, capacity loss SEVERE
+# (PERMANENT_MALF) le pone nivel Y capacidad a 0 - mismo comportamiento que
+# el resto de esta lista.
 REAL_STORES = frozenset({
     "CO2_Store", "CO2_Comprimido_Store", "H2_Store", "O2_Store",
     "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
-    "Dry_Waste_Store",
+    "Dry_Waste_Store", "Backup_Power_Store",
 })
 
 

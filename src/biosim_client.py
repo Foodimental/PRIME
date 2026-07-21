@@ -2,10 +2,49 @@
 import requests
 import subprocess
 import sys
+import threading
+import time
 
 BASE = "http://localhost:8009/api"
 
 _session = requests.Session()
+
+# El servidor BioSim reutiliza una instancia de parser XML no reentrante
+# para /simulation/start (verificado en vivo: 4 arranques concurrentes
+# devuelven 1 exito y 3 SAXException/NullPointerException server-side,
+# "parse may not be called while parsing" - un bug de concurrencia real de
+# BioSim, no de este cliente). start_simulation() es la UNICA llamada que
+# toca ese parser, asi que basta con serializar ESA llamada - el resto de
+# peticiones (set_flow, advance_tick, lecturas...) de simulaciones ya
+# arrancadas no comparten ese estado y siguen corriendo en paralelo.
+_start_lock = threading.Lock()
+
+_RETRY_ATTEMPTS = 3
+_RETRY_BACKOFF = 0.5  # segundos, x(intento) - crece linealmente entre reintentos
+
+
+def _request(method, url, retry=True, **kwargs):
+    """Envoltorio fino sobre _session.request() con reintento manual ante
+    ConnectionError (el tipo de fallo real que ya vimos esta sesion con el
+    servidor bajo carga concurrente: "Remote end closed connection without
+    response"). retry=False para advance_tick UNICAMENTE: si la peticion SI
+    llego a avanzar el tick server-side pero la respuesta se perdio,
+    reintentar duplicaria el avance sin ningun error visible, desincroni-
+    zando el guion de fallos de un Monte Carlo trial de la simulacion real
+    sin que nadie se entere. El resto de llamadas (set_flow, start_
+    simulation, trigger_immediate_malfunction, repair_module, lecturas GET)
+    son idempotentes en efecto - mismo valor deseado, mismos parametros de
+    disparo, misma lectura - asi que repetirlas tras un fallo de conexion es
+    seguro."""
+    attempt = 0
+    while True:
+        try:
+            return _session.request(method, url, **kwargs)
+        except requests.exceptions.ConnectionError:
+            attempt += 1
+            if not retry or attempt > _RETRY_ATTEMPTS:
+                raise
+            time.sleep(_RETRY_BACKOFF * attempt)
 
 
 class _Tee:
@@ -34,22 +73,24 @@ def duplicate_output_to_file(file_name):
 def start_simulation(config_path):
     with open(config_path, "rb") as f:
         config = f.read()
-    response = _session.post(
-        f"{BASE}/simulation/start",
-        data=config,
-        headers={"Content-Type": "application/xml; charset=UTF-8"},
-    )
-    return response.json()["simId"]
+    with _start_lock:
+        response = _request(
+            "POST", f"{BASE}/simulation/start",
+            data=config,
+            headers={"Content-Type": "application/xml; charset=UTF-8"},
+        )
+        return response.json()["simId"]
 
 def read_simulation_state(sim_id):
-    return _session.get(f"{BASE}/simulation/{sim_id}").json()
+    return _request("GET", f"{BASE}/simulation/{sim_id}").json()
 
 def advance_tick(sim_id):
-    return _session.post(f"{BASE}/simulation/{sim_id}/tick").json()
+    # retry=False a proposito - ver el docstring de _request().
+    return _request("POST", f"{BASE}/simulation/{sim_id}/tick", retry=False).json()
 
 def set_flow(sim_id, module, connection_type, new_flow):
     url = f"{BASE}/simulation/{sim_id}/modules/{module}/{connection_type}"
-    response = _session.post(url, json={"desiredFlowRates": [new_flow]})
+    response = _request("POST", url, json={"desiredFlowRates": [new_flow]})
     return response.json()
 
 def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", duration="TEMPORARY_MALF"):
@@ -117,17 +158,17 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
     """
     url = f"{BASE}/simulation/{sim_id}/modules/{module}/malfunctions"
     payload = {"intensity": intensity, "length": duration}
-    return _session.post(url, json=payload).json()
+    return _request("POST", url, json=payload).json()
 
 def repair_module(sim_id, module):
     """Clears all active malfunctions on `module`. Needed because BioSim
     never expires them on its own (see trigger_immediate_malfunction)."""
     url = f"{BASE}/simulation/{sim_id}/modules/{module}/malfunctions"
-    return _session.delete(url).json()
+    return _request("DELETE", url).json()
 
 def read_simulation_log(sim_id):
     url = f"{BASE}/simulation/{sim_id}/log"
-    response = _session.get(url)
+    response = _request("GET", url)
     return response.json()
 
 def read_biosim_logs(tail=200):

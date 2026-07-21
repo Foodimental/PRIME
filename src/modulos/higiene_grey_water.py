@@ -53,10 +53,21 @@ class HigieneGreyWater:
         self.total_grey_water_producida = 0.0
         self.total_potable_consumida = 0.0
 
+        # Niveles ACTUALES de los dos stores del reciclado (no acumulados
+        # como total_grey_water_producida/total_potable_consumida arriba) -
+        # pedidos explicitamente para que la grafica del reporte muestre el
+        # nivel real del store ademas del flujo producido/consumido, y se
+        # vea el reciclado (agua gris subiendo mientras potable se mantiene
+        # estable, no solo "cuanto se ha producido en total").
+        self.grey_water_level = 0.0
+        self.potable_water_level = 0.0
+
     def apply(self, sim_id, state):
         """Decide el flujo de este tick a partir del agua potable
         disponible, lo envia a BioSim. Call BEFORE advance_tick."""
         potable_available = state["modules"]["Potable_Water_Store"]["properties"]["currentLevel"]
+        self.potable_water_level = potable_available
+        self.grey_water_level = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
 
         scale = min(1.0, potable_available / self.potable_target) if self.potable_target > 0 else 0.0
         potable_actual = self.potable_target * max(0.0, scale)
@@ -87,6 +98,8 @@ class HigieneGreyWater:
         return {
             "grey_prod": self.total_grey_water_producida,
             "potable_used": self.total_potable_consumida,
+            "grey_lvl": self.grey_water_level,
+            "potable_lvl": self.potable_water_level,
         }
 
     def __repr__(self):

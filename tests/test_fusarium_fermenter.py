@@ -6,17 +6,20 @@ from src.modulos.fusarium_fermenter import (
     TEMP_SETPOINT, TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX,
     REINOCULATION_THRESHOLD, YIELD_BIOMASS, CO2_PER_KG_SUBSTRATE,
     YIELD_BIOMASS_ACETATE, CO2_PER_KG_ACETATE, ACETATE_PER_KG,
-    BACKUP_INITIAL_VIABILITY,
+    YIELD_BIOMASS_PHB, CO2_PER_KG_PHB, PHB_PER_KG,
+    BACKUP_INITIAL_VIABILITY, CULTURE_INOCULUM,
 )
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 from src.modulos.malfunctions import trigger_culture_contamination
 
 
-def _state(biomasa_f1=10000.0, acetato=10000.0, o2=30000.0, grey_water=50000.0, power=100000.0, cabin_temp=23.0):
+def _state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0, o2=30000.0, grey_water=50000.0,
+           power=100000.0, cabin_temp=23.0):
     return {
         "modules": {
             "Biomasa_Cupriavidus_Store": {"properties": {"currentLevel": biomasa_f1}},
             "Acetato_Store": {"properties": {"currentLevel": acetato}},
+            "PHB_Store": {"properties": {"currentLevel": phb}},
             "O2_Store": {"properties": {"currentLevel": o2}},
             "Grey_Water_Store": {"properties": {"currentLevel": grey_water}},
             "General_Power_Store": {"properties": {"currentLevel": power}},
@@ -122,6 +125,33 @@ def test_backup_untouched_when_viability_healthy():
     backup_before = f.viability_backup
     f._update_viability(scale=1.0)
     assert f.viability_backup == backup_before
+
+
+def test_backup_reseeds_biomass_when_culture_has_gone_extinct():
+    # Sin esto, STARVATION_MORTALITY compuesto (culture_biomass *= 0.99 cada
+    # tick con scale=0) puede vaciar el cultivo a 0 - y el crecimiento
+    # logistico de _grow_culture() es proporcional a la biomasa actual, asi
+    # que una vez en 0 nunca podria volver a crecer, por muy sana que quede
+    # la viabilidad (extincion permanente, verificado en vivo esta sesion
+    # tras un fusarium-shutdown de 1500 ticks).
+    f = FusariumFermenter()
+    f.culture_biomass = 0.0
+    f.viability = REINOCULATION_THRESHOLD - 0.01
+    f._update_viability(scale=0.0)
+    assert f.culture_biomass == pytest.approx(CULTURE_INOCULUM)
+
+
+def test_backup_does_not_shrink_a_surviving_culture_on_reinoculation():
+    # max(), no una reasignacion directa - la resiembra es solo un suelo de
+    # emergencia, no debe recortar un cultivo que todavia tiene mas biomasa
+    # que CULTURE_INOCULUM. (STARVATION_MORTALITY tambien se aplica en esta
+    # misma llamada con scale=0.0, de ahi el *0.99 - no relacionado con la
+    # resiembra en si.)
+    f = FusariumFermenter()
+    f.culture_biomass = 50.0
+    f.viability = REINOCULATION_THRESHOLD - 0.01
+    f._update_viability(scale=0.0)
+    assert f.culture_biomass == pytest.approx(50.0 * 0.99)
 
 
 def test_backup_regenerates_slowly_when_not_rescuing():
@@ -266,6 +296,31 @@ def test_columns_report_shutdown_state():
     assert f.columns()["shutdown"] is True
 
 
+# --- power tracking (for reporting.success_metrics) ---
+
+def test_apply_accumulates_total_power_including_climate(monkeypatch):
+    sent = {}
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow",
+                         lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))
+    f = FusariumFermenter()
+    f.apply(sim_id=1, state=_state(power=100000.0))
+    main_power = sent[MODULE]["consumers/Power"]
+    climate_power = sent["Fermentador_Fusarium_Climate"]["consumers/Power"]
+    assert f.total_power_consumed == pytest.approx(main_power + climate_power)
+    assert f.total_power_consumed > 0
+    assert f.columns()["power_tot"] == pytest.approx(f.total_power_consumed)
+
+
+def test_climate_power_still_accumulates_while_shutdown_active(monkeypatch):
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    f._shutdown_fault.start(5)
+    f.apply(sim_id=1, state=_state(power=100000.0))
+    # Solo la climatizacion sigue funcionando durante el shutdown - ver el
+    # comentario en apply(); el total no debe quedarse en 0.
+    assert f.total_power_consumed > 0
+
+
 # --- substrate-driven production (no batching, continuous export) ---
 
 def test_production_scales_down_when_substrate_scarce(monkeypatch):
@@ -323,6 +378,62 @@ def test_acetate_capped_by_its_own_availability(monkeypatch):
     assert f.total_acetate_consumed <= tiny_acetate
 
 
+# --- PHB (fuente de carbono terciaria) ---
+
+def test_phb_consumed_when_available(monkeypatch):
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=10000.0))
+    assert f.total_phb_consumed > 0
+
+
+def test_no_phb_consumed_when_store_is_empty(monkeypatch):
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=0.0))
+    assert f.total_phb_consumed == 0.0
+
+
+def test_phb_uptake_independent_of_primary_substrate_scarcity(monkeypatch):
+    # PHB es una via terciaria NO bloqueante: aunque no haya nada de
+    # Biomasa_F1 (sustrato principal escaso/vacio), F2 debe seguir pudiendo
+    # aprovechar el PHB disponible - no comparten el mismo scale.
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    f.apply(sim_id=1, state=_state(biomasa_f1=0.0, phb=10000.0))
+    assert f.total_phb_consumed > 0
+
+
+def test_phb_capped_by_its_own_availability(monkeypatch):
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    tiny_phb = 0.001
+    f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=tiny_phb))
+    assert f.total_phb_consumed <= tiny_phb
+
+
+def test_phb_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):
+    # PHB_Store puede estar bajo en una mision real (lo disputa
+    # ProcesadoBiotinta_Centrifugado, ver modulo docstring) - no deberia
+    # estrangular la produccion principal de F2 solo porque la via terciaria
+    # todavia no tiene nada.
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    culture_before = f.culture_biomass
+    f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=0.0))
+    assert f.culture_biomass > culture_before
+
+
+def test_phb_uptake_is_smaller_than_acetate_for_the_same_culture_size(monkeypatch):
+    # PHB es deliberadamente la fuente mas pequena/menos prioritaria de las
+    # tres (ver PHB_PER_KG < ACETATE_PER_KG en el modulo) - con las dos
+    # disponibles de sobra, debe tirar menos PHB que acetato.
+    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    f = FusariumFermenter()
+    f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0))
+    assert f.total_phb_consumed < f.total_acetate_consumed
+
+
 # --- production metrics ---
 
 def test_record_result_accumulates_from_actual_flows():
@@ -360,19 +471,24 @@ def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
 
     substrate_actual = read_actual_flow(state_after, MODULE, "consumers", "Biomass")
     acetate_actual = read_actual_flow(state_after, MODULE, "consumers", "DryWaste")
+    phb_actual = read_actual_flow(state_after, MODULE, "consumers", "Food")
     biomass_actual = read_actual_flow(state_after, MODULE, "producers", "Biomass")
     co2_actual = read_actual_flow(state_after, MODULE, "producers", "CO2")
 
     assert substrate_actual > 0
-    # biomasa/CO2 ahora combinan las dos vias (sustrato principal + acetato
-    # secundario, ver ACETATE_PER_KG/YIELD_BIOMASS_ACETATE/CO2_PER_KG_ACETATE
-    # en fusarium_fermenter.py) - acetate_actual puede ser 0 o muy pequeno en
-    # este test (Acetato_Store solo lleva 2 cosechas de F1), pero se incluye
-    # igualmente para que la igualdad se cumpla exactamente.
+    # biomasa/CO2 ahora combinan las tres vias (sustrato principal + acetato
+    # secundario + PHB terciario, ver ACETATE_PER_KG/YIELD_BIOMASS_ACETATE/
+    # CO2_PER_KG_ACETATE y PHB_PER_KG/YIELD_BIOMASS_PHB/CO2_PER_KG_PHB en
+    # fusarium_fermenter.py) - acetate_actual/phb_actual pueden ser 0 o muy
+    # pequenos en este test (Acetato_Store/PHB_Store solo llevan 2 cosechas
+    # de F1), pero se incluyen igualmente para que la igualdad se cumpla
+    # exactamente.
     assert biomass_actual == pytest.approx(
-        substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE, rel=1e-3)
+        substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE
+        + phb_actual * YIELD_BIOMASS_PHB, rel=1e-3)
     assert co2_actual == pytest.approx(
-        substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE, rel=1e-3)
+        substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
+        + phb_actual * CO2_PER_KG_PHB, rel=1e-3)
     assert f2.culture_biomass > culture_before
 
 

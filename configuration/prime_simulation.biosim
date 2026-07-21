@@ -6,7 +6,44 @@
 	<Globals driverStutterLength="500" crewsToWatch="Crew_Quarters_Group" runTillCrewDeath="true" tickLength="1" startPaused="true"/>
 	<SimBioModules>
 		<environment>
-			<SimEnvironment moduleName="Crew_Quarters_Environment" initialVolume="40500000" maxLumens="50000" leakRate="0.0" dayLength="24.0" hourOfDayStart="0.0" airlockVolume="0.0" dangerousOxygenThreshold="0.5"/>
+			<!-- Atmosfera de cabina fijada al ConOps de la mision: "Gravity:
+			     3.71 m/s^2. Atmosphere: 8.2 psi (56.5 kPa) with 34% oxygen.
+			     Temperature: 65F (18C) to 80F (27C)". Verificado contra el
+			     esquema y la fuente Java de BioSim antes de tocar esto:
+			       - Gravedad: no existe ningun parametro de gravedad en
+			         todo el motor de BioSim (cero referencias en el
+			         codigo fuente Java) - no hay nada que fijar aqui.
+			       - Presion/O2: SI es configurable via
+			         <percentageInitialization> (mismo mecanismo que ya usa
+			         Mars_Atmosphere mas abajo) - sin esto, SimEnvironment
+			         caia a su valor por defecto (setInitialVolumeAtSeaLevel(),
+			         SimEnvironment.java): aire a nivel del mar terrestre,
+			         ~101 kPa con 21% O2, nada que ver con el ConOps.
+			         totalPressure va en Pa, no kPa (confirmado con los 600
+			         de Mars_Atmosphere para los ~600 Pa reales de Marte):
+			         56.5 kPa -> totalPressure="56500". co2Percentage/
+			         waterPercentage/otherPercentage no vienen especificados
+			         en el ConOps (solo presion total + O2) - rellenados con
+			         valores de partida razonables (CO2 bajo tipo aire
+			         limpio recien presurizado, algo de humedad) y
+			         nitrogenPercentage como resto hasta completar el 100%;
+			         el VCCR/OGS ya se encargan de mantener el CO2/O2 reales
+			         de cabina durante la mision, ver co2_capturer.md.
+			       - Temperatura: NO es configurable - en SimEnvironment.java
+			         es una constante fija en Java
+			         ("private final static float temperature = 23f"), no
+			         un parametro del XML ni de la API REST. No se toca
+			         aqui porque no hay forma de tocarla, pero 23C ya cae
+			         dentro del rango pedido (18-27C) por casualidad. -->
+			<SimEnvironment moduleName="Crew_Quarters_Environment" initialVolume="40500000" maxLumens="50000" leakRate="0.0" dayLength="24.0" hourOfDayStart="0.0" airlockVolume="0.0" dangerousOxygenThreshold="0.5">
+				<percentageInitialization
+					co2Percentage="0.001"
+					o2Percentage="0.34"
+					nitrogenPercentage="0.649"
+					otherPercentage="0.0"
+					waterPercentage="0.01"
+					totalPressure="56500"/>
+			</SimEnvironment>
 			<!-- Atmosfera exterior marciana (referencia/fuente para intercambios futuros con el habitat) -->
 			<SimEnvironment moduleName="Mars_Atmosphere" initialVolume="999999999999">
 				<percentageInitialization
@@ -140,6 +177,20 @@
 			     dummy para que ResourceMover deje empujar su greyWaterProducer
 			     real hacia Grey_Water_Store. -->
 			<GreyWaterStore capacity="10000000" level="1000000" moduleName="GreyWater_Higiene_Input_Store"/>
+			<!-- Dummy PotableWaterStore near-infinita para Water_Backup_Regen
+			     (ver <framework> mas abajo, src/modulos/potable_water_backup.py):
+			     mismo truco de emparejamiento que GreyWater_Higiene_Input_Store
+			     justo arriba - ese Injector convierte GreyWater -> PotableWater
+			     (agua gris reciclada hacia el backup), y ResourceMover solo
+			     deja fluir un producer si tiene un consumer del MISMO tipo en
+			     el mismo modulo (verificado en vivo: sin este dummy, el
+			     producer real quedaba con actualFlowRate=0 pese a pedir el
+			     flujo correctamente via set_flow, mismo bug de emparejamiento
+			     ya conocido, solo que esta vez con el tipo cambiado - PotableWater
+			     en vez de GreyWater/Biomass). El greyWaterConsumer real (desde
+			     Grey_Water_Store) es el conector SIN pareja, controlado aparte,
+			     igual que el potableWaterConsumer real de Higiene_GreyWater_Injector. -->
+			<PotableWaterStore capacity="10000000" level="1000000" moduleName="PotableWater_Backup_Regen_Input_Store"/>
 			<!-- WaterRS es un modulo nativo de BioSim: su flujo real esta fijo
 			     internamente (~2.77 L/tick) y no responde ni al XML ni a
 			     ajustar_flujo. Se replica x8 (cada instancia produce su
@@ -196,11 +247,75 @@
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
 				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
 			</WaterRS>
+			<!-- Reserva de emergencia de agua potable, mismo patron que
+			     Backup_Power_Store/Backup_Solar_Source en <power> mas abajo:
+			     store SEPARADO, transferido a Potable_Water_Store por un
+			     modulo Python (src/modulos/potable_water_backup.py) SOLO
+			     cuando este cae por debajo de un umbral. Diferencia real con
+			     el backup de energia: el agua no se "genera" de la nada como
+			     la luz solar, asi que esto es un deposito PRE-CARGADO sin
+			     regeneracion (mismo patron que Comida_Liofilizada_Store /
+			     Biotinta_Tierra_Store - un envio/reserva pre-posicionado, no
+			     un goteo continuo) - una vez vaciado, se queda vacio hasta
+			     que alguien lo repare a mano.
+
+			     LIMITACION real (identica a power_backup, ver
+			     docs/modules/potable_water_backup.md): protege contra una
+			     FUGA sostenida o una perdida de capacidad PARCIAL (LOW/
+			     MEDIUM) en Potable_Water_Store; NO protege contra una
+			     perdida de capacidad SEVERE (capacidad ~0) - verificado en
+			     vivo con el mismo fallo sobre General_Power_Store/
+			     power_backup.py: ninguna transferencia puede llenar un store
+			     sin capacidad donde meter nada.
+
+			     Umbral/capacidad calibrados con el mismo metodo que
+			     power_backup: en operacion normal SIN fallos,
+			     Potable_Water_Store se estabiliza en ~49997/50000 (WRS x8
+			     sobra produccion de sobra) - 30000 esta muy por debajo de eso
+			     (no se activa por fluctuaciones normales) pero por encima de
+			     lo que deja una perdida de capacidad LOW (~25000, 50% de
+			     capacidad) o MEDIUM (~12500, 25%) tras reescalar el nivel -
+			     se activa donde de verdad hace falta. -->
+			<PotableWaterStore capacity="15000" moduleName="Backup_Potable_Water_Store" level="15000"/>
 		</water>
 		<power>
 			<PowerStore capacity="100000" moduleName="General_Power_Store" level="100000"/>
 			<PowerPS moduleName="Nuclear_Source" generationType="NUCLEAR">
 				<powerProducer desiredFlowRates="100000" outputs="General_Power_Store" maxFlowRates="100000"/>
+			</PowerPS>
+			<!-- Backup de energia: unico punto de fallo real del sistema (ver
+			     charla del proyecto - a diferencia del agua, WaterRS x8, o del
+			     CO2, 4 fuentes independientes, Nuclear_Source era la UNICA
+			     fuente de energia). No se anade un segundo Nuclear_Source
+			     directamente a General_Power_Store: un fallo de store
+			     (leak_store/capacity_loss_store) ataca el STORE, no el
+			     productor, asi que dos productores vertiendo en el MISMO store
+			     no protegen de nada (redundancia cosmetica). En su lugar: un
+			     store de backup SEPARADO, alimentado por una fuente SOLAR
+			     independiente (generationType="SOLAR" - fisica real en
+			     BioSim, SolarPowerPS.calculatePowerProduced() varia con el
+			     ciclo dia/noche real del entorno, sin^2 de SimEnvironment -
+			     no es una copia disfrazada del nuclear), y un modulo Python
+			     (src/modulos/power_backup.py) que transfiere energia desde
+			     aqui hacia General_Power_Store solo cuando este cae por
+			     debajo de un umbral - mismo patron de emergency_mode que ya
+			     usan co2_capturer/filter_compressor/mezcla_biotinta.
+			     Protege de verdad contra una FUGA sostenida en
+			     General_Power_Store (repone lo que se drena); NO protege
+			     contra una PERDIDA DE CAPACIDAD en General_Power_Store (si el
+			     store destino queda con capacidad ~0, ninguna transferencia
+			     puede llenarlo) - limitacion real, documentada en
+			     docs/modules/power_backup.md. -->
+			<PowerStore capacity="20000" moduleName="Backup_Power_Store" level="20000"/>
+			<PowerPS moduleName="Backup_Solar_Source" generationType="SOLAR" upperPowerGeneration="20000">
+				<powerProducer desiredFlowRates="20000" outputs="Backup_Power_Store" maxFlowRates="20000"/>
+				<!-- Mars_Atmosphere no declara maxLumens/dayLength/hourOfDayStart
+				     explicitamente, asi que usa los valores por defecto del
+				     esquema (maxLumens=50000, dayLength=24, hourOfDayStart=0) -
+				     un ciclo dia/noche completo cada 24 ticks (=24h,
+				     tickLength=1h), igual que un sol marciano en este proyecto
+				     (ver TICKS por sol en otros calculos de la mision). -->
+				<lightConsumer inputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 			</PowerPS>
 		</power>
 		<food>
@@ -596,6 +711,18 @@
 			     necesita un producer del mismo tipo en el mismo modulo para
 			     poder drenar su store (verificado esta sesion con ResourceMover -
 			     esa regla solo aplica al lado productor). -->
+			<!-- foodConsumer sobre PHB_Store: tercera fuente de carbono de F2,
+			     ademas de Biomasa_F1 (principal) y Acetato_Store (secundaria) -
+			     ver src/modulos/fusarium_fermenter.py. PHB es tipo "Food" (ver
+			     el comentario junto a PHB_Store en <food>), asi que basta un
+			     foodConsumer real; no hace falta foodProducer de vuelta ni
+			     store dummy - un consumer no necesita un producer del mismo
+			     tipo en el mismo modulo para poder drenar su store (mismo
+			     precedente que dryWasteConsumer/Acetato_Store, sin
+			     dryWasteProducer, mas abajo). maxFlowRates pequeno a
+			     proposito: fuente terciaria, deliberadamente menor que la
+			     secundaria (acetato, tope 200) para no competir con lo que
+			     necesita ProcesadoBiotinta_Centrifugado del mismo PHB_Store. -->
 			<Injector moduleName="Fermentador_Fusarium">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
@@ -605,6 +732,7 @@
 				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<dryWasteConsumer inputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="200"/>
+				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
 			<!-- ProcesadoBiotinta, etapa 1/2: centrifugado + tratamiento termico
 			     (ver src/modulos/procesado_biotinta.py). Concentra Biomasa_F2
@@ -730,6 +858,51 @@
 			<Injector moduleName="Comida_Liofilizada_Injector">
 				<foodConsumer inputs="Comida_Liofilizada_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
+			</Injector>
+			<!-- Mueve energia de Backup_Power_Store a General_Power_Store bajo
+			     control de src/modulos/power_backup.py (ver el comentario junto
+			     a Backup_Power_Store/Backup_Solar_Source en <power> mas arriba
+			     para el porque de este diseno). powerConsumer/powerProducer del
+			     MISMO tipo (Power) en este modulo, sin necesitar store dummy de
+			     emparejamiento (mismo patron que
+			     ProcesadoBiotinta_Mezclado_Insitu/_Tierra). Un Injector generico
+			     no puede ir dentro de <power> (solo PowerPS/PowerStore/
+			     GenericPowerConsumer/RPCM, ver Power.xsd) - por eso vive aqui en
+			     <framework>, igual que el resto de Injectors del proyecto. -->
+			<Injector moduleName="Power_Backup_Transfer">
+				<powerConsumer inputs="Backup_Power_Store" desiredFlowRates="0" maxFlowRates="20000"/>
+				<powerProducer outputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="20000"/>
+			</Injector>
+			<!-- Mueve agua de Backup_Potable_Water_Store a Potable_Water_Store
+			     bajo control de src/modulos/potable_water_backup.py (ver el
+			     comentario junto a Backup_Potable_Water_Store en <water> mas
+			     arriba) - mismo patron que Power_Backup_Transfer, con una
+			     diferencia real: maxFlowRates dosificado (60/tick, no toda la
+			     capacidad del backup de golpe) - descubierto en vivo que
+			     volcar los 15000 enteros en el primer tick que cruza el
+			     umbral desperdicia la reserva contra un drenaje sostenido
+			     (mismos ticks totales de margen que dosificarlo, pero sin
+			     dejar nada para una segunda emergencia si la primera se
+			     autocorrige). Ver docs/modules/potable_water_backup.md. -->
+			<Injector moduleName="Water_Backup_Transfer">
+				<potableWaterConsumer inputs="Backup_Potable_Water_Store" desiredFlowRates="0" maxFlowRates="60"/>
+				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="60"/>
+			</Injector>
+			<!-- Regenera Backup_Potable_Water_Store desde Grey_Water_Store a
+			     caudal pequeno (misma quimica que WRS, agua gris -> agua
+			     potable, en una linea dedicada) bajo control del mismo
+			     modulo. Se detiene si Grey_Water_Store esta el mismo por
+			     debajo de REGEN_SOURCE_FLOOR - no tiene sentido vaciar mas un
+			     store que ya esta en crisis para rellenar el backup de otro;
+			     consecuencia real (no un descuido): si Grey_Water_Store
+			     falla de forma permanente, este regen tambien se para, y el
+			     backup de agua potable no puede ayudar indefinidamente
+			     contra ESE fallo concreto - ver el limite documentado en
+			     docs/modules/potable_water_backup.md. -->
+			<Injector moduleName="Water_Backup_Regen">
+				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="20"/>
+				<potableWaterConsumer inputs="PotableWater_Backup_Regen_Input_Store" desiredFlowRates="0" maxFlowRates="20"/>
+				<potableWaterProducer outputs="Backup_Potable_Water_Store" desiredFlowRates="0" maxFlowRates="20"/>
 			</Injector>
 		</framework>
 	</SimBioModules>

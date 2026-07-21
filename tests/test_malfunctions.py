@@ -106,14 +106,15 @@ def test_trigger_store_capacity_loss_rejects_store_not_in_verified_allowlist():
         trigger_store_capacity_loss(1, "Biotinta_Tierra_Store")
 
 
-def test_real_stores_is_the_verified_eight():
+def test_real_stores_is_the_verified_set():
     # Lista fija, no derivada de una regla por tipo de store - ver el
     # comentario extenso en malfunctions.py sobre como se obtuvo (barrido
-    # A/B en vivo de los 18 candidatos originales).
+    # A/B en vivo de los 18 candidatos originales, mas Backup_Power_Store
+    # verificado por separado al anadir el backup de energia).
     assert REAL_STORES == frozenset({
         "CO2_Store", "CO2_Comprimido_Store", "H2_Store", "O2_Store",
         "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
-        "Dry_Waste_Store",
+        "Dry_Waste_Store", "Backup_Power_Store",
     })
 
 

@@ -413,7 +413,10 @@ class Impresora3D:
         several modules' columns are combined side by side. prod/rechaz son
         la ventana desde el ultimo reporte (ver reset_ventana), no el
         acumulado de toda la mision - con --print-every grande, "340 platos
-        en total" dice poco sobre el ritmo actual."""
+        en total" dice poco sobre el ritmo actual (util en consola). prod_tot/
+        rechaz_tot SI son el acumulado real desde el inicio - pensados para
+        el reporte HTML, donde con el muestreo espaciado la version ventana
+        parece "casi nada" en vez de una tendencia creciente real."""
         return {
             "plato": self.plato_en_curso or "-",
             "fidel": self.fidelidad_plato_actual,
@@ -421,6 +424,8 @@ class Impresora3D:
             "temp": self.temperatura,
             "prod": self.platos_producidos_ventana,
             "rechaz": self.platos_rechazados_ventana,
+            "prod_tot": self.platos_producidos,
+            "rechaz_tot": self.platos_rechazados,
             "fidel_med": self.fidelidad_acumulada,
             "cal": self.calorias_totales,
             "divers": self.diversidad_menu(),

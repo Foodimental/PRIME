@@ -25,6 +25,8 @@ from src.modulos.mezcla_biotinta import MezclaBiotinta
 from src.modulos.impresora_3d import Impresora3D
 from src.modulos.higiene_grey_water import HigieneGreyWater
 from src.modulos.bienestar_tripulacion import BienestarTripulacion
+from src.modulos.power_backup import PowerBackup
+from src.modulos.potable_water_backup import PotableWaterBackup
 from src.modulos.malfunctions import (
     FaultTimer, trigger_store_leak, trigger_store_capacity_loss,
     end_store_fault, trigger_culture_contamination, REAL_STORES,
@@ -35,6 +37,7 @@ from src.modulos.malfunctions import (
 from src.reporting import (
     MISSION_COLUMNS, MISSION_COLUMN_GROUPS, mission_row, crew_alive_count,
     print_header, print_row, print_module_header, print_module_row, print_legend, split_reserve,
+    success_metrics, print_section_title,
 )
 from src.html_report import write_report
 
@@ -236,12 +239,20 @@ def parse_arguments(module_names):
 
 MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NAME,
                 FusariumFermenter.NAME, ProcesadoBiotinta.NAME, MezclaBiotinta.NAME, Impresora3D.NAME,
-                HigieneGreyWater.NAME, BienestarTripulacion.NAME]
+                HigieneGreyWater.NAME, BienestarTripulacion.NAME, PowerBackup.NAME, PotableWaterBackup.NAME]
 args = parse_arguments(MODULE_NAMES)
 
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
+# auto_storms=False a proposito: por defecto FilterCompressor puede disparar
+# tormentas de polvo espontaneas via random.random() global, sin relacion
+# con --dust-storm ni con ninguna semilla - eso hacia que dos tiradas con
+# los mismos flags dieran resultados distintos (verificado en vivo esta
+# sesion: 17448 vs 17450 kg de comida en dos tiradas identicas). Todas las
+# tormentas de una mision via simulation.py vienen ahora SOLO de
+# --dust-storm; monte_carlo.py ya hacia lo mismo por el mismo motivo.
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
-                               auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every)
+                               auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every,
+                               auto_storms=False)
 fermenter = CupriavidusFermenter(ticks_per_batch=args.batch_ticks)
 fusarium = FusariumFermenter()
 biotinta = ProcesadoBiotinta()
@@ -250,7 +261,10 @@ impresora = Impresora3D(biotinta, auto_mantenimiento=True,
                          max_ticks_without_mantenimiento=args.boquilla_service_every)
 higiene = HigieneGreyWater()
 bienestar = BienestarTripulacion(impresora)
-ALL_MODULES = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impresora, higiene, bienestar]
+power_backup = PowerBackup()
+water_backup = PotableWaterBackup()
+ALL_MODULES = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impresora, higiene, bienestar,
+               power_backup, water_backup]
 MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
 # --baseline: solo soporte vital (CO2/agua), sin la cadena ISRU de comida -
 # ver el docstring del flag arriba. Comida_Liofilizada_Injector sigue
@@ -261,8 +275,10 @@ MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
 # comparacion que queremos ver - con impresora nunca ticked en baseline, sus
 # atributos se quedan en los valores iniciales (aceptabilidad=0, produccion
 # total=0), asi que record_result() de bienestar refleja el peor caso solo,
-# sin necesitar ningun caso especial aqui.
-ACTIVE_MODULES = [capturer, compressor, higiene, bienestar] if args.baseline else ALL_MODULES
+# sin necesitar ningun caso especial aqui. power_backup TAMBIEN siempre
+# activo (tambien en baseline): es resiliencia de soporte vital (energia),
+# no parte de la cadena ISRU de comida que --baseline apaga.
+ACTIVE_MODULES = [capturer, compressor, higiene, bienestar, power_backup, water_backup] if args.baseline else ALL_MODULES
 
 print("=== MARS TO TABLE: SIMULACION DE MISION ===")
 if args.baseline:
@@ -285,6 +301,8 @@ rows = []
 widths = None
 food_liof_total = 0.0
 food_impr_total = 0.0
+co2_vccr_total = 0.0
+co2_incinerador_total = 0.0
 # Nivel real de Food_Store al arrancar (no hardcodeado a 10000, para no
 # desincronizarse si el XML cambia) - "reserva Tierra" en split_reserve().
 food_store_initial_level = state["modules"]["Food_Store"]["properties"]["currentLevel"]
@@ -492,6 +510,14 @@ for t in range(1, args.ticks + 1):
         row["food_impr"] = food_impr_total
         row["food_tierra"], row["food_prod"] = split_reserve(
             food_store_initial_level, food_liof_total, food_impr_total, row["food"])
+        # co2_vccr/co2_incinerador: mismo patron de acumulado que food_liof/
+        # food_impr arriba - ver el comentario de mission_row en
+        # src/reporting.py (solo hace falta para success_metrics(), no se
+        # imprimen en la tabla de mision).
+        co2_vccr_total += row["co2_vccr"]
+        co2_incinerador_total += row["co2_incinerador"]
+        row["co2_vccr"] = co2_vccr_total
+        row["co2_incinerador"] = co2_incinerador_total
         rows.append(row)
 
         if widths is None:
@@ -511,6 +537,21 @@ if not selected:
     print(f"Comida: {last['food']:.1f} kg  (reserva Tierra: {last['food_tierra']:.1f}, "
           f"producido: {last['food_prod']:.1f})")
     print(f"Riesgo bienestar (BienestarTripulacion): {bienestar_riesgo:.1f}%")
+
+    metrics = success_metrics(module_series, rows)
+    print_section_title("CRITERIOS DE EXITO (cadena ISRU)")
+    for label, key, unit in [
+        ("Eficiencia conversion CO2->alimento", "co2_conversion_efficiency", "kg biotinta / mol CO2"),
+        ("Autonomia energetica (CO2 marciano/energia)", "energia_marciana", "mol CO2 / Wh"),
+        ("Ratio de cierre del ciclo CO2 (F1<->F2)", "ciclo_co2", "%"),
+    ]:
+        value = metrics[key]
+        if value is None:
+            print(f"  {label:<44} n/a (0 en --baseline, la cadena ISRU no corre)")
+        elif unit == "%":
+            print(f"  {label:<44} {value * 100:.1f}%")
+        else:
+            print(f"  {label:<44} {value:.4f} {unit}")
 
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
     write_report(args.report, meta, rows, module_series)
