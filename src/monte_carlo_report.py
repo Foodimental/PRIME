@@ -8,6 +8,7 @@ serie temporal de una sola mision, por eso no reusa line_chart (pensado
 para eje X = tick) ni module_table."""
 import statistics
 from collections import Counter
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -487,5 +488,6 @@ def render_report(meta, results):
 
 def write_report(path, meta, results):
     html = render_report(meta, results)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:
         f.write(html)

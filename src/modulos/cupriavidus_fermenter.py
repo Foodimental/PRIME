@@ -113,6 +113,11 @@ class CupriavidusFermenter:
         self.total_co2_consumed_by_h2_tap = 0.0
         self.total_h2_consumed_by_h2_tap = 0.0
         self.total_biomass_produced = 0.0
+        # Nivel ACTUAL (no acumulado) de H2_Store - mismo motivo que
+        # grey_lvl/potable_lvl en higiene_grey_water.py: da visibilidad
+        # directa a un store que, si no, no aparece en ningun sitio del
+        # reporte (H2 solo se leia para calcular scale, nunca se guardaba).
+        self.h2_level = 0.0
         self.total_phb_produced = 0.0
         self.total_acetate_produced = 0.0
         # Suma TODA la potencia real de la etapa F1: el Injector principal +
@@ -213,6 +218,7 @@ class CupriavidusFermenter:
         water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         h2_available = state["modules"]["H2_Store"]["properties"]["currentLevel"]
+        self.h2_level = h2_available
 
         co2_target = self.culture_biomass * CO2_PER_KG * efficiency * self.viability
         o2_target = co2_target * self.o2_per_co2
@@ -336,6 +342,7 @@ class CupriavidusFermenter:
             # (su propio CO2Consumer + lo que gasta indirectamente el grifo
             # de H2/CRS) - ver reporting.success_metrics().
             "co2_marc": self.total_co2_consumed + self.total_co2_consumed_by_h2_tap,
+            "h2_lvl": self.h2_level,
         }
 
     def __repr__(self):

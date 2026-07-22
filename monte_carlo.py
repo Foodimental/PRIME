@@ -452,8 +452,9 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=3,
                          help="menos presion concurrente sobre el servidor BioSim en tandas largas")
-    parser.add_argument("--report", type=str, default="reporte_monte_carlo.html",
-                         help="ruta del informe HTML (metricas de exito + desglose de fallos)")
+    parser.add_argument("--report", type=str, default="reports/reporte_monte_carlo.html",
+                         help="ruta del informe HTML (metricas de exito + desglose de fallos, "
+                              "carpeta creada si no existe)")
     args = parser.parse_args()
 
     print(f"Corriendo {args.trials} trials pareados x {args.ticks} ticks, "

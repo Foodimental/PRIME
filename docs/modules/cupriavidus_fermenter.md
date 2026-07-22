@@ -151,3 +151,4 @@ anything else inside this module.
 | `acetate` | total acetate produced |
 | `power_tot` | total power consumed by this stage (main + climate + H2 tap) |
 | `co2_marc` | total Martian CO2 consumed by F1 (direct + via the H2 tap) |
+| `h2_lvl` | current level of `H2_Store` (a `scale` constraint, see above) |

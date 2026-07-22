@@ -300,6 +300,13 @@ def test_columns_expose_power_total_and_combined_martian_co2(monkeypatch):
     assert columns["co2_marc"] == pytest.approx(f.total_co2_consumed + 2.0)
 
 
+def test_columns_expose_current_h2_store_level(monkeypatch):
+    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    f = CupriavidusFermenter()
+    f.apply(sim_id=1, state=_state(h2=1234.5))
+    assert f.columns()["h2_lvl"] == pytest.approx(1234.5)
+
+
 # --- production metrics ---
 
 def test_record_result_accumulates_from_actual_flows():

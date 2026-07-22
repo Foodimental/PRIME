@@ -91,6 +91,7 @@ COLUMN_LEGEND = {
     "phb_in": "PHB de Cupriavidus consumido por Fusarium (fuente de carbono terciaria)",
     "power_tot": "potencia total consumida por esta etapa (injector + climatizacion, F1 tambien incluye el grifo de H2)",
     "co2_marc": "CO2 marciano consumido por F1 (CO2Consumer directo + grifo de H2/CRS)",
+    "h2_lvl": "nivel actual de H2_Store (restriccion dura de scale en F1)",
     "visc": "viscosidad de la biotinta (0-1, optimo 0.70)",
     "paused": "centrifugado pausado (Biomasa_F2 insuficiente)",
     "insitu_out": "biotinta in-situ producida (centrifugado)",

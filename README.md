@@ -113,7 +113,8 @@ python3 simulation.py
 ```
 
 Runs 80 ticks (1 tick = 1 hour) of the full ISRU system by default, prints a
-console mission summary, and writes `reporte_mision.html`. Both the console
+console mission summary, and writes `reports/reporte_mision.html` (the
+folder is created automatically if it doesn't exist). Both the console
 summary and the report include three ISRU "success" ratios (`0` in
 `--baseline`, since none of these modules ever tick there — shown as `n/a`,
 not a misleading `0`), derived in
@@ -139,7 +140,7 @@ Common flags:
 python3 simulation.py --ticks 12000 --print-every 500
 
 # baseline comparison: disable the ISRU chain, keep only the Earth reserve
-python3 simulation.py --ticks 12000 --baseline --report reporte_baseline.html
+python3 simulation.py --ticks 12000 --baseline --report reports/reporte_baseline.html
 
 # inspect one or more modules' own detailed columns instead of the mission summary
 python3 simulation.py --modules co2_capturer,filter_compressor --ticks 200
@@ -195,7 +196,7 @@ not to which trial got the worse luck. Trials run concurrently (`--workers`)
 against the same BioSim server.
 
 Produces a console summary and a self-contained HTML report
-(`--report`, default `reporte_monte_carlo.html`) with: mission-success
+(`--report`, default `reports/reporte_monte_carlo.html`) with: mission-success
 metrics (crew survival, final food, a reserve-preservation score comparable
 across both scenarios), a real cause-of-death breakdown (cross-referenced
 from BioSim's own server log, not inferred), fault frequency/impact

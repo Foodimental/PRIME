@@ -6,35 +6,7 @@
 	<Globals driverStutterLength="500" crewsToWatch="Crew_Quarters_Group" runTillCrewDeath="true" tickLength="1" startPaused="true"/>
 	<SimBioModules>
 		<environment>
-			<!-- Atmosfera de cabina fijada al ConOps de la mision: "Gravity:
-			     3.71 m/s^2. Atmosphere: 8.2 psi (56.5 kPa) with 34% oxygen.
-			     Temperature: 65F (18C) to 80F (27C)". Verificado contra el
-			     esquema y la fuente Java de BioSim antes de tocar esto:
-			       - Gravedad: no existe ningun parametro de gravedad en
-			         todo el motor de BioSim (cero referencias en el
-			         codigo fuente Java) - no hay nada que fijar aqui.
-			       - Presion/O2: SI es configurable via
-			         <percentageInitialization> (mismo mecanismo que ya usa
-			         Mars_Atmosphere mas abajo) - sin esto, SimEnvironment
-			         caia a su valor por defecto (setInitialVolumeAtSeaLevel(),
-			         SimEnvironment.java): aire a nivel del mar terrestre,
-			         ~101 kPa con 21% O2, nada que ver con el ConOps.
-			         totalPressure va en Pa, no kPa (confirmado con los 600
-			         de Mars_Atmosphere para los ~600 Pa reales de Marte):
-			         56.5 kPa -> totalPressure="56500". co2Percentage/
-			         waterPercentage/otherPercentage no vienen especificados
-			         en el ConOps (solo presion total + O2) - rellenados con
-			         valores de partida razonables (CO2 bajo tipo aire
-			         limpio recien presurizado, algo de humedad) y
-			         nitrogenPercentage como resto hasta completar el 100%;
-			         el VCCR/OGS ya se encargan de mantener el CO2/O2 reales
-			         de cabina durante la mision, ver co2_capturer.md.
-			       - Temperatura: NO es configurable - en SimEnvironment.java
-			         es una constante fija en Java
-			         ("private final static float temperature = 23f"), no
-			         un parametro del XML ni de la API REST. No se toca
-			         aqui porque no hay forma de tocarla, pero 23C ya cae
-			         dentro del rango pedido (18-27C) por casualidad. -->
+			<!-- Cabin atmosphere: 8.2 psi (56.5 kPa), 34% O2, per the mission's ConOps -->
 			<SimEnvironment moduleName="Crew_Quarters_Environment" initialVolume="40500000" maxLumens="50000" leakRate="0.0" dayLength="24.0" hourOfDayStart="0.0" airlockVolume="0.0" dangerousOxygenThreshold="0.5">
 				<percentageInitialization
 					co2Percentage="0.001"
@@ -44,7 +16,7 @@
 					waterPercentage="0.01"
 					totalPressure="56500"/>
 			</SimEnvironment>
-			<!-- Atmosfera exterior marciana (referencia/fuente para intercambios futuros con el habitat) -->
+			<!-- Martian outside atmosphere -->
 			<SimEnvironment moduleName="Mars_Atmosphere" initialVolume="999999999999">
 				<percentageInitialization
 					co2Percentage="0.953"
@@ -58,94 +30,34 @@
 		<air>
 			<MethaneStore capacity="0" moduleName="MethaneStore" level="0"/>
 			<NitrogenStore capacity="0" moduleName="NitrogenStore" level="0"/>
-			<!-- Capacidad deliberadamente pequena (no el valor de fabrica de
-			     BioSim, que era 300000 - heredado sin ajustar del commit que
-			     introdujo la tuberia de CO2, nunca puesto a prueba contra la
-			     demanda real de este proyecto). F1/Cupriavidus
-			     (src/modulos/cupriavidus_fermenter.py) es el UNICO consumidor
-			     real de este store en toda la cadena de comida, y su consumo
-			     es minusculo: co2_target = culture_biomass * 0.05 * eficiencia
-			     * viabilidad, entre 0.25 y 2.5 mol/tick para el rango de
-			     biomasa de esta mision. Con 300000 de capacidad, las dos
-			     fuentes que lo alimentan (VCCR nativo de cabina, 15000/tick;
-			     CompresorFiltro_Injector, hasta 10000/tick) dejaban tanto
-			     colchon acumulado que cortarlas (tormenta de polvo + fallo
-			     sobre el VCCR de soporte vital) tardaba MILES de ticks en
-			     notarse en F1 - verificado en vivo esta sesion, inutil como
-			     fallo de demo. 1000 equivale a ~2 semanas de reserva al consumo pico
-			     de F1 (2.5/tick x 24 x ~16.7 dias) - en operacion normal
-			     sigue sin afectar a nada (el store se satura casi al
-			     instante y se queda lleno, F1 nunca ve scale<1.0), pero un
-			     fallo sostenido varios cientos de ticks sobre AMBAS fuentes a
-			     la vez si llega a vaciarlo y F1 lo nota. OJO: F2/Fusarium
-			     tambien respira algo de CO2 de vuelta a este store (hasta
-			     500/tick de tope, fusarium_fermenter.py) - ninguno de los dos
-			     fallos existentes lo corta, es un colchon adicional en modo
-			     mision completa que no hace falta "arreglar" (F2 respirando
-			     CO2 es fisiologicamente correcto). -->
+			<!-- Compressed CO2 buffer, F1's main CO2 source -->
 			<CO2Store capacity="1000" moduleName="CO2_Store" level="0"/>
-			<!-- Buffer intermedio: CO2 crudo capturado por captador_CO2_marciano,
-			     pendiente de pasar por CompresorFiltro_Injector (filtrado +
-			     compresion) antes de llegar a CO2_Store. -->
+			<!-- Raw CO2 buffer, before filtering/compression -->
 			<CO2Store capacity="100000" moduleName="CO2_Comprimido_Store" level="0"/>
 			<H2Store capacity="10000" moduleName="H2_Store" level="0"/>
 			<O2Store capacity="50000" moduleName="O2_Store" level="30000"/>
+			<!-- Cabin CO2 scrubber (life support) -->
 			<VCCR moduleName="VCCR">
 				<powerConsumer desiredFlowRates="15000" maxFlowRates="15000" inputs="General_Power_Store"/>
 				<airConsumer desiredFlowRates="15000.0" inputs="Crew_Quarters_Environment" maxFlowRates="15000.0"/>
 				<airProducer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="Crew_Quarters_Environment"/>
 				<CO2Producer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="CO2_Store"/>
 			</VCCR>
+			<!-- Oxygen generator via water electrolysis -->
 			<OGS moduleName="OGS">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="5000" maxFlowRates="5000"/>
 				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
 				<O2Producer desiredFlowRates="1000" outputs="O2_Store" maxFlowRates="2000"/>
 				<H2Producer desiredFlowRates="5000" outputs="H2_Store" maxFlowRates="5000"/>
 			</OGS>
-			<!-- Captador de CO2 atmosferico marciano: toma aire de Mars_Atmosphere,
-			     extrae CO2 hacia CO2_Comprimido_Store (buffer crudo, ver mas abajo
-			     CompresorFiltro_Injector) y devuelve el resto del aire a
-			     Mars_Atmosphere. La API REST de BioSim no permite reconfigurar
-			     airConsumer/airProducer en caliente (son EnvironmentFlowRateControllable,
-			     no Store: updateDefinition en el servidor solo construye el
-			     array de conexiones para conectores basados en Store, asi que
-			     cualquier set_flow sobre ellos lanza 500/NullPointerException
-			     y el valor nunca cambia) - se dejan permanentemente abiertos al
-			     maximo. El control real lo ejerce el modulo de Python
-			     (src/modulos/co2_capturer.py) via set_flow sobre
-			     consumers/Power (si es un Store, funciona): la propia fisica
-			     interna del VCCR calcula el aire procesado a partir de la
-			     potencia consumida, asi que regular la potencia regula todo
-			     lo demas (aire captado y CO2 producido). -->
+			<!-- Captures atmospheric CO2 from Mars -->
 			<VCCR moduleName="captador_CO2_marciano">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="5000"/>
 				<airConsumer inputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 				<airProducer outputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 				<CO2Producer outputs="CO2_Comprimido_Store" desiredFlowRates="50000" maxFlowRates="50000"/>
 			</VCCR>
-			<!-- "Grifo" de H2 para el fermentador de Cupriavidus necator (ver
-			     <framework> mas abajo, Fermentador_Cupriavidus). Un Injector no
-			     puede tener H2Consumer (verificado: ClassCastException real
-			     contra el servidor - Injector/ResourceMover no implementa esa
-			     interfaz en Java, solo OGS y CRS). CRS es, como el VCCR, un
-			     modulo nativo controlado solo por potencia: internamente calcula
-			     CO2Needed=power/36 y H2Needed=CO2Needed*4 (reaccion de Sabatier
-			     fija, CO2 + 4H2 -> CH4 + 2H2O) y respeta el techo de
-			     desiredFlowRates/maxFlowRates de cada conector, asi que
-			     CO2Consumer/H2Consumer/potableWaterProducer/methaneProducer se
-			     dejan permanentemente abiertos al maximo (igual que
-			     airConsumer/airProducer del captador) y el unico conector que
-			     controla src/modulos/cupriavidus_fermenter.py es consumers/Power.
-			     Consecuencia importante: al forzar H2 a traves de esta reaccion,
-			     CRS tambien gasta CO2_Store en su propia proporcion fija 1:4
-			     (CO2:H2), DISTINTA de la proporcion biologica 1:6 que modela el
-			     fermentador (ver H2_PER_CO2 en el modulo) - es un consumo de CO2
-			     aparte y adicional, contabilizado por separado
-			     (total_co2_consumed_by_h2_tap), no una aproximacion exacta del
-			     Knallgas real. El metano producido no se usa en este proyecto,
-			     se descarta en MethaneStore (capacity=0); el agua producida
-			     (subproducto real y valioso de Sabatier) se recupera en
-			     Potable_Water_Store. -->
+			<!-- H2 tap for F1 (Sabatier reaction: CO2 + 4H2 -> CH4 + 2H2O) -->
 			<CRS moduleName="Fermentador_Cupriavidus_H2">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Store" desiredFlowRates="100" maxFlowRates="100"/>
@@ -153,52 +65,18 @@
 				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="50" maxFlowRates="50"/>
 				<methaneProducer outputs="MethaneStore" desiredFlowRates="50" maxFlowRates="50"/>
 			</CRS>
-			<!-- Dummy CO2Store near-infinita para Fermentador_Fusarium (ver
-			     <framework> mas abajo, src/modulos/fusarium_fermenter.py): mismo
-			     truco que Biomasa_Cupriavidus_Input_Store en <food> - ese
-			     fermentador solo PRODUCE CO2 (respiracion aerobia del sustrato),
-			     no lo consume como fuente de carbono, asi que no tiene un
-			     CO2Consumer real que empareje con su CO2Producer. ResourceMover
-			     exige un consumer del MISMO tipo en el mismo modulo para que el
-			     producer empuje algo (verificado, ver comentario en
-			     Fermentador_Cupriavidus mas abajo), de ahi este store dummy. -->
+			<!-- Dummy CO2 store pairing F2's CO2 producer (F2 only produces CO2, never consumes it) -->
 			<CO2Store capacity="10000000" level="1000000" moduleName="CO2_Fusarium_Input_Store"/>
 		</air>
 		<water>
 			<PotableWaterStore capacity="50000" moduleName="Potable_Water_Store" level="40000"/>
 			<GreyWaterStore capacity="100000" moduleName="Grey_Water_Store" level="50000"/>
 			<DirtyWaterStore capacity="100000" moduleName="Dirty_Water_Store" level="0"/>
-			<!-- Dummy GreyWaterStore near-infinita para Higiene_GreyWater_Injector
-			     (ver <framework> mas abajo, src/modulos/higiene_grey_water.py):
-			     mismo truco de emparejamiento que CO2_Fusarium_Input_Store en
-			     <air> - ese modulo solo PRODUCE agua gris (higiene: ducha,
-			     lavado de manos, colada - ver el comentario del framework para
-			     el porque), no la consume, asi que necesita un greyWaterConsumer
-			     dummy para que ResourceMover deje empujar su greyWaterProducer
-			     real hacia Grey_Water_Store. -->
+			<!-- Dummy grey water store pairing the hygiene module's producer -->
 			<GreyWaterStore capacity="10000000" level="1000000" moduleName="GreyWater_Higiene_Input_Store"/>
-			<!-- Dummy PotableWaterStore near-infinita para Water_Backup_Regen
-			     (ver <framework> mas abajo, src/modulos/potable_water_backup.py):
-			     mismo truco de emparejamiento que GreyWater_Higiene_Input_Store
-			     justo arriba - ese Injector convierte GreyWater -> PotableWater
-			     (agua gris reciclada hacia el backup), y ResourceMover solo
-			     deja fluir un producer si tiene un consumer del MISMO tipo en
-			     el mismo modulo (verificado en vivo: sin este dummy, el
-			     producer real quedaba con actualFlowRate=0 pese a pedir el
-			     flujo correctamente via set_flow, mismo bug de emparejamiento
-			     ya conocido, solo que esta vez con el tipo cambiado - PotableWater
-			     en vez de GreyWater/Biomass). El greyWaterConsumer real (desde
-			     Grey_Water_Store) es el conector SIN pareja, controlado aparte,
-			     igual que el potableWaterConsumer real de Higiene_GreyWater_Injector. -->
+			<!-- Dummy potable water store pairing the water-backup regen producer -->
 			<PotableWaterStore capacity="10000000" level="1000000" moduleName="PotableWater_Backup_Regen_Input_Store"/>
-			<!-- WaterRS es un modulo nativo de BioSim: su flujo real esta fijo
-			     internamente (~2.77 L/tick) y no responde ni al XML ni a
-			     ajustar_flujo. Se replica x8 (cada instancia produce su
-			     propio ~2.77 L/tick de forma independiente y aditiva) para
-			     cubrir el consumo real de agua potable (~15-20 L/tick).
-			     Cada instancia tambien consume un poco de Dirty_Water_Store
-			     (sustituye parte del agua gris por agua sucia, mismo total
-			     producido) para que no se acumule sin freno. -->
+			<!-- Water reclamation, replicated x8 to match real crew demand -->
 			<WaterRS moduleName="WaterRS">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="1000" maxFlowRates="2000"/>
 				<dirtyWaterConsumer inputs="Dirty_Water_Store" desiredFlowRates="20" maxFlowRates="40"/>
@@ -247,35 +125,7 @@
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
 				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="150" maxFlowRates="300"/>
 			</WaterRS>
-			<!-- Reserva de emergencia de agua potable, mismo patron que
-			     Backup_Power_Store/Backup_Solar_Source en <power> mas abajo:
-			     store SEPARADO, transferido a Potable_Water_Store por un
-			     modulo Python (src/modulos/potable_water_backup.py) SOLO
-			     cuando este cae por debajo de un umbral. Diferencia real con
-			     el backup de energia: el agua no se "genera" de la nada como
-			     la luz solar, asi que esto es un deposito PRE-CARGADO sin
-			     regeneracion (mismo patron que Comida_Liofilizada_Store /
-			     Biotinta_Tierra_Store - un envio/reserva pre-posicionado, no
-			     un goteo continuo) - una vez vaciado, se queda vacio hasta
-			     que alguien lo repare a mano.
-
-			     LIMITACION real (identica a power_backup, ver
-			     docs/modules/potable_water_backup.md): protege contra una
-			     FUGA sostenida o una perdida de capacidad PARCIAL (LOW/
-			     MEDIUM) en Potable_Water_Store; NO protege contra una
-			     perdida de capacidad SEVERE (capacidad ~0) - verificado en
-			     vivo con el mismo fallo sobre General_Power_Store/
-			     power_backup.py: ninguna transferencia puede llenar un store
-			     sin capacidad donde meter nada.
-
-			     Umbral/capacidad calibrados con el mismo metodo que
-			     power_backup: en operacion normal SIN fallos,
-			     Potable_Water_Store se estabiliza en ~49997/50000 (WRS x8
-			     sobra produccion de sobra) - 30000 esta muy por debajo de eso
-			     (no se activa por fluctuaciones normales) pero por encima de
-			     lo que deja una perdida de capacidad LOW (~25000, 50% de
-			     capacidad) o MEDIUM (~12500, 25%) tras reescalar el nivel -
-			     se activa donde de verdad hace falta. -->
+			<!-- Emergency potable water reserve -->
 			<PotableWaterStore capacity="15000" moduleName="Backup_Potable_Water_Store" level="15000"/>
 		</water>
 		<power>
@@ -283,162 +133,44 @@
 			<PowerPS moduleName="Nuclear_Source" generationType="NUCLEAR">
 				<powerProducer desiredFlowRates="100000" outputs="General_Power_Store" maxFlowRates="100000"/>
 			</PowerPS>
-			<!-- Backup de energia: unico punto de fallo real del sistema (ver
-			     charla del proyecto - a diferencia del agua, WaterRS x8, o del
-			     CO2, 4 fuentes independientes, Nuclear_Source era la UNICA
-			     fuente de energia). No se anade un segundo Nuclear_Source
-			     directamente a General_Power_Store: un fallo de store
-			     (leak_store/capacity_loss_store) ataca el STORE, no el
-			     productor, asi que dos productores vertiendo en el MISMO store
-			     no protegen de nada (redundancia cosmetica). En su lugar: un
-			     store de backup SEPARADO, alimentado por una fuente SOLAR
-			     independiente (generationType="SOLAR" - fisica real en
-			     BioSim, SolarPowerPS.calculatePowerProduced() varia con el
-			     ciclo dia/noche real del entorno, sin^2 de SimEnvironment -
-			     no es una copia disfrazada del nuclear), y un modulo Python
-			     (src/modulos/power_backup.py) que transfiere energia desde
-			     aqui hacia General_Power_Store solo cuando este cae por
-			     debajo de un umbral - mismo patron de emergency_mode que ya
-			     usan co2_capturer/filter_compressor/mezcla_biotinta.
-			     Protege de verdad contra una FUGA sostenida en
-			     General_Power_Store (repone lo que se drena); NO protege
-			     contra una PERDIDA DE CAPACIDAD en General_Power_Store (si el
-			     store destino queda con capacidad ~0, ninguna transferencia
-			     puede llenarlo) - limitacion real, documentada en
-			     docs/modules/power_backup.md. -->
+			<!-- Emergency power reserve, fed by an independent solar source -->
 			<PowerStore capacity="20000" moduleName="Backup_Power_Store" level="20000"/>
 			<PowerPS moduleName="Backup_Solar_Source" generationType="SOLAR" upperPowerGeneration="20000">
 				<powerProducer desiredFlowRates="20000" outputs="Backup_Power_Store" maxFlowRates="20000"/>
-				<!-- Mars_Atmosphere no declara maxLumens/dayLength/hourOfDayStart
-				     explicitamente, asi que usa los valores por defecto del
-				     esquema (maxLumens=50000, dayLength=24, hourOfDayStart=0) -
-				     un ciclo dia/noche completo cada 24 ticks (=24h,
-				     tickLength=1h), igual que un sol marciano en este proyecto
-				     (ver TICKS por sol en otros calculos de la mision). -->
 				<lightConsumer inputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 			</PowerPS>
 		</power>
 		<food>
+			<!-- Crew's real pantry -->
 			<FoodStore capacity="500000" level="10000" moduleName="Food_Store"/>
-			<!-- Decision de mision: sin cultivos (BiomassPS/FoodProcessor/
-			     Biomass_Store, retirados). La alimentacion viene de dos vias:
-			     ~50% Impresora3D_Injector (biotinta impresa, ver <framework>
-			     mas abajo) y ~50% comida liofilizada importada de la Tierra
-			     (este store). SIN resupply periodico: un envio Tierra-Marte
-			     tarda ~6-9 meses de transito y las ventanas de lanzamiento se
-			     abren cada ~26 meses, asi que un goteo diario/semanal no es
-			     realista - esto es un stock pre-posicionado, cargado entero al
-			     inicio de la mision (ademas, mantener un resupply continuo
-			     resta sentido a toda la cadena ISRU F1->F2->biotinta->
-			     impresora: su valor esta en reducir la dependencia de la
-			     Tierra, no en sustituirla por otro grifo permanente).
-			     Capacidad dimensionada para cubrir la mitad del consumo real
-			     de la tripulacion (medido via balance de masa, no el
-			     desiredFlowRates="75" declarado en Crew_Quarters_Group -
-			     CrewPerson tiene formulas reales muy por debajo de lo
-			     declarado, mismo patron visto con el agua: ~0.75-0.8
-			     unidades/tick en regimen estable para 15 tripulantes) durante
-			     una estancia larga de referencia (~500 soles, ~12000 ticks a
-			     tickLength=1h): ~0.4 unidades/tick x 12000 = ~4800. -->
+			<!-- Earth-imported freeze-dried food, no periodic resupply -->
 			<FoodStore capacity="5000" level="5000" moduleName="Comida_Liofilizada_Store"/>
-			<!-- Fermentador_Cupriavidus (ver framework mas abajo) produce Biomasa
-			     y PHB. ResourceMover empareja producer<->consumer del MISMO tipo
-			     (verificado contra el servidor real): un biomassProducer/foodProducer
-			     sin su correspondiente biomassConsumer/foodConsumer siempre empuja 0,
-			     pase lo que pase con su propio desiredFlowRates. Por eso hacen falta
-			     estos stores "dummy" casi infinitos como entrada (mismo truco que
-			     Insect_Input_Store/Fermented_Input_Store del proyecto anterior): el
-			     modulo de Python fija el mismo valor en consumers/X y producers/X, y
-			     lo que de verdad limita el trasvase es el consumo desde el dummy
-			     (siempre disponible) hacia el store real de salida. -->
+			<!-- Dummy biomass store pairing F1's biomass producer -->
 			<BiomassStore capacity="10000000" level="1000000" moduleName="Biomasa_Cupriavidus_Input_Store"/>
-			<!-- Biomasa producida por Fermentador_Cupriavidus: sustrato organico
-			     principal de Fermentador_Fusarium (ver <framework> mas abajo),
-			     que la consume via su biomassConsumer real - cierra el primer
-			     eslabon de la cadena F1 -> F2. -->
+			<!-- F1's harvested biomass, F2's main substrate -->
 			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Cupriavidus_Store"/>
+			<!-- Dummy food store pairing F1's PHB producer -->
 			<FoodStore capacity="10000000" level="1000000" moduleName="PHB_Input_Store"/>
-			<!-- PHB (polihidroxibutirato) producido por Fermentador_Cupriavidus:
-			     fraccion "binder" (aporta viscosidad) de la biotinta in-situ que
-			     consume ProcesadoBiotinta_Centrifugado (ver <framework> mas
-			     abajo). Tipo "Food" reutilizado como contenedor generico de
-			     masa, mismo patron que el proyecto anterior reutilizaba
-			     "PotableWater" para el fertilizante. -->
+			<!-- F1's PHB output, biotinta binder -->
 			<FoodStore capacity="50000" level="0" moduleName="PHB_Store"/>
-			<!-- Miceloproteina (micoproteina fibrosa) producida por
-			     Fermentador_Fusarium (F2): fraccion proteica in-situ de la
-			     biotinta, consumida junto con PHB_Store por
-			     ProcesadoBiotinta_Centrifugado. -->
+			<!-- F2's mycoprotein output -->
 			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Fusarium_Store"/>
-			<!-- ProcesadoBiotinta (ver <framework> mas abajo, src/modulos/
-			     procesado_biotinta.py): pipeline de dos etapas, igual que
-			     captador_CO2_marciano -> CO2_Comprimido_Store -> CompresorFiltro
-			     mas arriba en <air> - cada BiosimInitSchema Injector solo puede
-			     tener UN biomassConsumer y UN biomassProducer
-			     (maxOccurs="1" en Framework.xsd), y este intermedio necesita ser
-			     a la vez salida de la primera etapa (centrifugado+tratamiento
-			     termico) y entrada de la segunda (mezclado+homogeneizado), asi
-			     que no cabe en un unico modulo. -->
-			<!-- Biotinta in-situ concentrada (micoproteina + PHB, ya tratada
-			     termicamente) pendiente de mezclar con la fraccion terrestre -
-			     buffer real entre las dos etapas del pipeline, no solo estado
-			     Python, para dar visibilidad/backpressure igual que
-			     CO2_Comprimido_Store. -->
+			<!-- Buffer between the two biotinta-processing stages -->
 			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Insitu_Store"/>
-			<!-- Fraccion terrestre de la biotinta (suplemento nutricional +
-			     MINESA importado de la Tierra), ya food-grade. SIN resupply
-			     periodico, mismo motivo que Comida_Liofilizada_Store arriba
-			     (un envio Tierra-Marte no es un goteo diario/semanal, es un
-			     stock pre-posicionado cargado entero al inicio de la mision).
-			     Capacidad generosa (bastante por encima de lo que ha consumido
-			     MezclaBiotinta en las pruebas de esta sesion) para no
-			     convertirse en el cuello de botella mientras el resto de la
-			     cadena F1->F2->biotinta madura durante la mision. Tipo
-			     BiomassStore (no FoodStore): ver comentario en
-			     ProcesadoBiotinta_Mezclado_Insitu/_Tierra mas abajo sobre por
-			     que hizo falta retipar esto. -->
+			<!-- Earth-imported biotinta supplement, no periodic resupply -->
 			<BiomassStore capacity="20000" level="20000" moduleName="Biotinta_Tierra_Store"/>
-			<!-- Biotinta final homogeneizada y desgasificada, lista para
-			     imprimir - consumida por Impresora3D_Injector (ver <framework>
-			     mas abajo, src/modulos/impresora_3d.py), que la convierte en
-			     platos reales sobre Food_Store, la despensa real de la
-			     tripulacion. Tipo BiomassStore (no FoodStore): ver comentario
-			     en ProcesadoBiotinta_Mezclado_Insitu/_Tierra mas abajo. -->
+			<!-- Blended biotinta, ready to print -->
 			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Final_Store"/>
-			<!-- Dummy near-infinito de tipo Food para Impresora3D_Injector (ver
-			     comentario en ese Injector mas abajo): empareja con su
-			     foodProducer real (Food_Store) para que ResourceMover empuje el
-			     valor que Python calculo (food_output), no lo que se drena de
-			     Biotinta_Final_Store (que es Biomass, tipo distinto - por eso
-			     hace falta este truco, mismo patron que Biomasa_Cupriavidus_Input_Store
-			     mas arriba). -->
+			<!-- Dummy food store pairing the 3D printer's food producer -->
 			<FoodStore capacity="10000000" level="1000000" moduleName="Impresora3D_Output_Input_Store"/>
 		</food>
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
+			<!-- Dummy store pairing F1's acetate producer -->
 			<DryWasteStore capacity="10000000" level="1000000" moduleName="Acetato_Input_Store"/>
-			<!-- Acetato (subproducto) de Fermentador_Cupriavidus, consumido por
-			     Fermentador_Fusarium (F2) como fuente de carbono secundaria via
-			     el ciclo del glioxilato (ver ese Injector mas abajo en
-			     <framework>). Tipo "DryWaste" reutilizado como contenedor
-			     generico de masa. -->
+			<!-- F1's acetate byproduct, F2's secondary substrate -->
 			<DryWasteStore capacity="50000" level="0" moduleName="Acetato_Store"/>
-			<!-- Incinerator nativo de BioSim (com.traclabs...waste.Incinerator):
-			     consume DryWaste + O2 + Power, produce CO2 (1:1 con el O2
-			     realmente consumido). A diferencia de WaterRS, SI respeta el
-			     desiredFlowRates/maxFlowRates del XML - internamente pide un
-			     fijo de 10 (DRY_WASTE_NEEDED_BASE/O2_NEEDED_BASE) por tick, pero
-			     getResourceFromStores() lo recorta a min(10, maxFlowRate,
-			     desiredFlowRate) (verificado en StoreFlowRateControllable.java),
-			     asi que aqui SI sirve para dosificarlo. Ritmo real medido de
-			     Dry_Waste_Store (solo Crew_Quarters_Group produce, ya sin
-			     FoodProcessor): ~0.0145/tick - dryWasteConsumer/O2Consumer
-			     puestos un poco por encima (0.02/0.05) para mantenerlo a raya
-			     sin sobrecorregir (mismo criterio que el ajuste de
-			     Oxygen_Injector: un salto grande drena el store de golpe y lo
-			     deja escaso el resto del tiempo). El O2 que consume es
-			     insignificante frente al caudal de Oxygen_Injector (23.5/tick),
-			     no debería perturbar el balance de cabina ya afinado. -->
+			<!-- Waste incinerator, produces CO2 -->
 			<Incinerator moduleName="Incinerador_Residuos">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="100" maxFlowRates="100"/>
 				<O2Consumer inputs="O2_Store" desiredFlowRates="0.02" maxFlowRates="0.05"/>
@@ -455,7 +187,7 @@
 				<greyWaterProducer desiredFlowRates="150" outputs="Grey_Water_Store" maxFlowRates="150"/>
 				<airProducer desiredFlowRates="0" outputs="Crew_Quarters_Environment" maxFlowRates="0"/>
 				<dryWasteProducer desiredFlowRates="150" outputs="Dry_Waste_Store" maxFlowRates="150"/>
-				<!-- Comandante -->
+				<!-- Commander -->
 				<crewPerson name="Elena Vasquez" age="45" weight="64" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="7" intensity="0"/>
@@ -464,7 +196,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Piloto -->
+				<!-- Pilot -->
 				<crewPerson name="Noah Kimura" age="36" weight="79" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -473,7 +205,7 @@
 						<activity name="leisure"  length="4" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Ingeniera de sistemas -->
+				<!-- Systems engineer -->
 				<crewPerson name="Amara Okonkwo" age="33" weight="60" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -482,7 +214,7 @@
 						<activity name="leisure"  length="2" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Médico -->
+				<!-- Physician -->
 				<crewPerson name="Diego Fernandez" age="46" weight="81" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -491,7 +223,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Geóloga -->
+				<!-- Geologist -->
 				<crewPerson name="Mei Lin" age="29" weight="57" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="7" intensity="0"/>
@@ -500,7 +232,7 @@
 						<activity name="leisure"  length="2" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Biólogo agrícola -->
+				<!-- Agricultural biologist -->
 				<crewPerson name="Lucas Andersson" age="41" weight="83" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -509,7 +241,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Química -->
+				<!-- Chemist -->
 				<crewPerson name="Zara Haddad" age="31" weight="59" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -518,7 +250,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Ingeniero de soporte vital -->
+				<!-- Life support engineer -->
 				<crewPerson name="Ivan Petrenko" age="49" weight="76" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -527,7 +259,7 @@
 						<activity name="leisure"  length="4" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Psicóloga -->
+				<!-- Psychologist -->
 				<crewPerson name="Aisha Bello" age="38" weight="58" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -536,7 +268,7 @@
 						<activity name="leisure"  length="4" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Físico -->
+				<!-- Physicist -->
 				<crewPerson name="Ravi Chandran" age="27" weight="72" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="7" intensity="0"/>
@@ -545,7 +277,7 @@
 						<activity name="leisure"  length="2" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Especialista en robótica -->
+				<!-- Robotics specialist -->
 				<crewPerson name="Ingrid Solberg" age="35" weight="63" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -554,7 +286,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Astrónomo -->
+				<!-- Astronomer -->
 				<crewPerson name="Kofi Mensah" age="43" weight="78" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -563,7 +295,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Microbióloga -->
+				<!-- Microbiologist -->
 				<crewPerson name="Valentina Rossi" age="36" weight="61" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -572,7 +304,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Ingeniero eléctrico -->
+				<!-- Electrical engineer -->
 				<crewPerson name="Omar Siddiqui" age="30" weight="84" sex="MALE">
 					<schedule>
 						<activity name="sleep"    length="7" intensity="0"/>
@@ -581,7 +313,7 @@
 						<activity name="leisure"  length="3" intensity="1"/>
 					</schedule>
 				</crewPerson>
-				<!-- Especialista en nutrición -->
+				<!-- Nutrition specialist -->
 				<crewPerson name="Greta Nowak" age="47" weight="63" sex="FEMALE">
 					<schedule>
 						<activity name="sleep"    length="8" intensity="0"/>
@@ -593,76 +325,23 @@
 			</CrewGroup>
 		</crew>
 		<framework>
-			<!-- Injector: oxigeno cabina. Caudal subido de 20/25 (original, con
-			     cultivos) a 23.5/28.5: al quitar BiomassPS (que tambien
-			     intercambiaba aire con la cabina via fotosintesis - consumia
-			     CO2, devolvia O2) el O2 de cabina entro en declive lineal
-			     sostenido (~20.83% en tick 1000 -> ~19.35% en tick 12000,
-			     cruzaria el umbral watch_low de 19% hacia el tick ~14600).
-			     O2_Store se mantiene practicamente lleno todo el tiempo
-			     (~49990-50000/50000) - OGS sobra produccion de sobra, el
-			     cuello de botella era este Injector, no la fuente. Valor
-			     elegido empiricamente por bisyeccion con el conjunto completo
-			     de modulos activos, validado en tiradas de 12000 ticks:
-			     25/30 -> +0.07%/1000, 24/29 -> +0.019%/1000 (deriva positiva
-			     residual, aun perceptible en 12000 ticks: 21.0% -> 21.24%),
-			     23.5/28.5 -> +0.0015%/1000 (practicamente plano: 20.99% ->
-			     21.01% en 12000 ticks), 23/28 (probado solo con 3 modulos,
-			     sin la carga completa) -> -0.02%/1000. Un salto grande (se
-			     probo 100/120) sobrecorrige de forma brutal: O2_Store se
-			     vacia en ~1000 ticks y el O2 de cabina se dispara sin frenar
-			     (24% -> 38% en 12000 ticks). -->
+			<!-- Delivers O2 from O2_Store into the cabin -->
 			<Injector moduleName="Oxygen_Injector">
 				<O2Consumer inputs="O2_Store" desiredFlowRates="23.5" maxFlowRates="28.5"/>
 				<O2Producer outputs="Crew_Quarters_Environment" desiredFlowRates="23.5" maxFlowRates="28.5"/>
 			</Injector>
-			<!-- Filtro-compresor: limpia el CO2 crudo de CO2_Comprimido_Store
-			     (filtra polvo/impurezas, retira N2/Ar) y lo comprime hacia
-			     CO2_Store. Es un Injector generico (ResourceMover), NO un VCCR:
-			     BioSim no liga power<->CO2 automaticamente aqui (a diferencia
-			     del captador), asi que el modulo de Python
-			     (src/modulos/filter_compressor.py) controla el mismo, cada
-			     tick, los tres conectores (Power, CO2Consumer, CO2Producer)
-			     para modelar el paso de gas y sus perdidas. Un Injector,
-			     ademas, reacciona a un malfunction poniendo TODOS sus flujos a
-			     0 de golpe (no hay reduccion gradual por intensidad como en un
-			     VCCR) hasta que se limpia (clearAllMalfunctions restaura los
-			     valores iniciales del XML, ver repair_module) - por eso la
-			     tormenta de polvo se ha movido a este modulo. -->
+			<!-- Filters and compresses raw CO2 into CO2_Store -->
 			<Injector moduleName="CompresorFiltro_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="2000"/>
 				<CO2Consumer inputs="CO2_Comprimido_Store" desiredFlowRates="0" maxFlowRates="10000"/>
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="10000"/>
 			</Injector>
-			<!-- Climatizacion del biorreactor de Cupriavidus necator (optimo ~30C) -
-			     mismo patron que Entomoculture_Climate/Fermentation_Climate_*: un
-			     Injector separado solo para temperatura, controlado por
-			     src/modulos/cupriavidus_fermenter.py. -->
+			<!-- F1 bioreactor climate control -->
 			<Injector moduleName="Fermentador_Cupriavidus_Climate">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
 			</Injector>
-			<!-- Fermentador de Cupriavidus necator (bacteria "Knallgas"): fija CO2
-			     via el ciclo de Calvin usando H2 como donante de electrones y O2
-			     como aceptor final (hidrogenasa aerobia). Bajo limitacion de
-			     nutrientes acumula PHB (polihidroxibutirato, bioplastico de
-			     reserva) y excreta algo de acetato. Consume agua de proceso de
-			     Grey_Water_Store (no potable, no critica, ver charla previa).
-			     NO tiene H2Consumer aqui: verificado contra el servidor real que
-			     Injector/ResourceMover no implementa la interfaz H2Consumer de
-			     Java (ClassCastException al arrancar) - solo OGS (H2Producer) y
-			     CRS lo soportan. El H2 se consume aparte, vía el CRS
-			     Fermentador_Cupriavidus_H2 (ver <air> mas arriba). Igual que
-			     CompresorFiltro_Injector, es un Injector generico para el resto
-			     de conectores: el modulo de Python
-			     (src/modulos/cupriavidus_fermenter.py) calcula la fisica y mueve
-			     cada conector el mismo, cada tick. Produccion por batches (ver
-			     TICKS_PER_BATCH en el modulo): el biorreactor consume gases
-			     continuamente pero solo "cosecha" Biomasa/PHB/Acetato acumulados
-			     cada X ticks, como un fermentador real fed-batch. Ver
-			     Biomasa_Cupriavidus_Input_Store/PHB_Input_Store/Acetato_Input_Store
-			     (arriba, en <food>/<waste>) para el motivo del store "dummy" en
-			     cada producer. -->
+			<!-- F1: Cupriavidus necator fermenter, fixes CO2 into biomass/PHB/acetate -->
 			<Injector moduleName="Fermentador_Cupriavidus">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
@@ -675,54 +354,12 @@
 				<dryWasteConsumer inputs="Acetato_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<dryWasteProducer outputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<!-- Climatizacion del biorreactor de Fusarium venenatum (optimo
-			     25-30C) - mismo patron que Fermentador_Cupriavidus_Climate,
-			     controlado por src/modulos/fusarium_fermenter.py. -->
+			<!-- F2 bioreactor climate control -->
 			<Injector moduleName="Fermentador_Fusarium_Climate">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
 			</Injector>
-			<!-- Fermentador de Fusarium venenatum (segundo fermentador, F2):
-			     hongo filamentoso que respira aerobicamente la Biomasa producida
-			     por Fermentador_Cupriavidus (F1, ver Biomasa_Cupriavidus_Store en
-			     <food> mas arriba) como sustrato organico principal, con O2 y
-			     agua gris de proceso, y crece formando una estructura fibrosa de
-			     hifas (micoproteina, ~45% proteina en peso seco) que se exporta
-			     continuamente a Biomasa_Fusarium_Store - a diferencia de
-			     Fermentador_Cupriavidus, no hay cosecha por batches: aqui se
-			     modela como un cultivo continuo (mas fiel al proceso real tipo
-			     Quorn), asi que el conector se mueve cada tick. El CO2 de la
-			     respiracion se devuelve a CO2_Store, cerrando el ciclo con el
-			     CO2Consumer real de Fermentador_Cupriavidus (arriba) - el
-			     CO2Consumer de este modulo es puramente dummy, ver
-			     CO2_Fusarium_Input_Store en <air>, ya que este fermentador no
-			     consume CO2 como fuente de carbono. Igual que los fermentadores
-			     anteriores, es un Injector generico: src/modulos/
-			     fusarium_fermenter.py calcula la fisica y mueve cada conector el
-			     mismo, cada tick.
-
-			     dryWasteConsumer real (no dummy) sobre Acetato_Store: F2 tambien
-			     metaboliza el acetato que F1 excreta como subproducto de overflow
-			     (via el ciclo del glioxilato, real en hongos filamentosos) como
-			     fuente de carbono secundaria - antes Acetato_Store se llenaba sin
-			     que nada lo consumiera (F1 lo cosechaba pero ningun modulo lo
-			     usaba). No hace falta dryWasteProducer de vuelta: F2 solo
-			     CONSUME acetato, no produce residuo solido, y un consumer no
-			     necesita un producer del mismo tipo en el mismo modulo para
-			     poder drenar su store (verificado esta sesion con ResourceMover -
-			     esa regla solo aplica al lado productor). -->
-			<!-- foodConsumer sobre PHB_Store: tercera fuente de carbono de F2,
-			     ademas de Biomasa_F1 (principal) y Acetato_Store (secundaria) -
-			     ver src/modulos/fusarium_fermenter.py. PHB es tipo "Food" (ver
-			     el comentario junto a PHB_Store en <food>), asi que basta un
-			     foodConsumer real; no hace falta foodProducer de vuelta ni
-			     store dummy - un consumer no necesita un producer del mismo
-			     tipo en el mismo modulo para poder drenar su store (mismo
-			     precedente que dryWasteConsumer/Acetato_Store, sin
-			     dryWasteProducer, mas abajo). maxFlowRates pequeno a
-			     proposito: fuente terciaria, deliberadamente menor que la
-			     secundaria (acetato, tope 200) para no competir con lo que
-			     necesita ProcesadoBiotinta_Centrifugado del mismo PHB_Store. -->
+			<!-- F2: Fusarium venenatum fermenter, converts F1's biomass into mycoprotein -->
 			<Injector moduleName="Fermentador_Fusarium">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
@@ -734,16 +371,7 @@
 				<dryWasteConsumer inputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
-			<!-- ProcesadoBiotinta, etapa 1/2: centrifugado + tratamiento termico
-			     (ver src/modulos/procesado_biotinta.py). Concentra Biomasa_F2
-			     (micoproteina) y PHB_Store (F1) en la fraccion in-situ,
-			     consumiendo agua gris de proceso y RECUPERANDO agua gris propia
-			     durante el centrifugado (mismo store en ambos lados: consumer +
-			     producer reales del mismo tipo en este modulo, no hace falta
-			     dummy de emparejamiento - ver comentario de ResourceMover en
-			     Fermentador_Cupriavidus mas arriba). El biomassProducer hacia
-			     Biotinta_Insitu_Store tampoco necesita dummy: el biomassConsumer
-			     real de Biomasa_Fusarium_Store ya empareja el mismo tipo. -->
+			<!-- Biotinta stage 1/2: centrifuge + heat-treat -->
 			<Injector moduleName="ProcesadoBiotinta_Centrifugado">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<biomassConsumer inputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
@@ -752,33 +380,7 @@
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<biomassProducer outputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<!-- ProcesadoBiotinta, etapa 2/2: mezclado con la fraccion terrestre +
-			     homogeneizado/desgasificado - src/modulos/mezcla_biotinta.py.
-			     ANTES esto era un unico Injector (foodConsumer Tierra +
-			     biomassConsumer Insitu -> foodProducer Final), pero se verifico
-			     contra el codigo real de BioSim (ResourceMover.getAndPushResources(),
-			     servidor real) que un Injector NUNCA combina tipos: cada recurso es
-			     un canal independiente, foodProducer empuja EXACTAMENTE lo que su
-			     propio foodConsumer (incluso del mismo modulo) recogio ese tick -
-			     nunca lo que recogio el biomassConsumer. Con el diseno anterior, la
-			     fraccion in-situ (60% de la receta) se consumia de verdad de
-			     Biotinta_Insitu_Store pero se perdia sin mas, nunca llegaba a
-			     Biotinta_Final_Store (Biotinta_Final_Store solo recibia la fraccion
-			     tierra, confirmado empiricamente: el ratio final_tot/insitu_tot
-			     medido en vivo daba 0.667 = 10/15 = tierra_target/insitu_target,
-			     exactamente lo que predice este comportamiento).
-			
-			     Arreglo: dos Injectors reales en paralelo, cada uno con su propio
-			     paso Biomass->Biomass (mismo tipo, sin combinar nada), ambos
-			     vertiendo en Biotinta_Final_Store - mismo patron que ya usa
-			     Food_Store, alimentado a la vez por Comida_Liofilizada_Injector e
-			     Impresora3D_Injector sin problema (BioSim suma sin mas las
-			     aportaciones de varios producers reales al mismo store). Por eso
-			     Biotinta_Tierra_Store y Biotinta_Final_Store se retiparon de
-			     FoodStore a BiomassStore (ver <food> mas arriba): asi ambos
-			     Injectors pueden usar biomassConsumer/biomassProducer, sin
-			     necesidad de dummy en ninguno de los dos (cada uno tiene su propio
-			     par consumer/producer real del MISMO tipo). -->
+			<!-- Biotinta stage 2/2: blend the in-situ fraction with the Earth-imported one -->
 			<Injector moduleName="ProcesadoBiotinta_Mezclado_Insitu">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<biomassConsumer inputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
@@ -789,116 +391,36 @@
 				<biomassConsumer inputs="Biotinta_Tierra_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<biomassProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<!-- Impresora 3D de comida (ver src/modulos/impresora_3d.py): un
-			     unico Injector, ultima etapa de la cadena F1 -> F2 -> biotinta
-			     -> plato. Consume Biotinta_Final_Store (ahora BiomassStore, ver
-			     arriba) e imprime hacia Food_Store (la despensa real de la
-			     tripulacion, tambien alimentada por Comida_Liofilizada_Injector).
-			     Este modulo SI hace una conversion real de tipo (Biomass
-			     "biotinta cruda" -> Food "plato listo"), y ResourceMover no puede
-			     hacer eso (verificado, ver comentario en
-			     ProcesadoBiotinta_Mezclado_Insitu mas arriba): cada tipo de
-			     recurso es un canal independiente, un foodProducer solo empuja lo
-			     que su propio foodConsumer recogio, nunca lo que recogio un
-			     biomassConsumer del mismo modulo. Por eso el biomassConsumer real
-			     (Biotinta_Final_Store) va emparejado con un foodConsumer dummy
-			     (Impresora3D_Output_Input_Store, near-infinito, ver <food> mas
-			     arriba) en vez de con Food_Store directamente - el modulo Python
-			     fija el mismo valor en ambos, consumers/Food y producers/Food,
-			     para que el foodProducer real (Food_Store) empuje exactamente lo
-			     que la logica de impresion (menu, fidelidad, boquilla) calculo,
-			     no lo que se drena de Biotinta_Final_Store. Sin Injector de
-			     climatizacion aparte (a diferencia de los fermentadores): la
-			     temperatura del modulo de impresion es estado Python puro, no
-			     consume un conector dedicado. -->
+			<!-- 3D food printer: turns biotinta into meals in Food_Store -->
 			<Injector moduleName="Impresora3D_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<biomassConsumer inputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodConsumer inputs="Impresora3D_Output_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<!-- Compensa una limitacion real del motor de BioSim (verificada en
-			     CrewPerson.java, servidor real): calculateGreyWaterProduced()
-			     deriva el agua gris de cada tripulante SOLO de
-			     calculateCleanWaterNeeded() (fijo, 0.1667 L/tick/persona,
-			     independiente de la actividad - ni dormir ni hacer ejercicio lo
-			     cambia), *0.5375 -> ~0.09 L/tick/persona, ~1.34 L/tick para 15
-			     tripulantes. Esto ignora por completo el agua de higiene real
-			     (ducha, lavado de manos, colada), que en un habitat real es la
-			     mayor fuente de agua gris - y deja un deficit estructural de
-			     ~-27 L/tick frente a lo que consumen WaterRS x8 + BiomassPS +
-			     los fermentadores, ya presente ANTES de anadir ningun modulo de
-			     comida de esta sesion (confirmado comparando con una simulacion
-			     de referencia solo con captador_CO2_marciano + CompresorFiltro +
-			     Fermentador_Cupriavidus). Mismo patron de compensacion que
-			     WaterRS x8 (ver <water> mas arriba): un Injector controlado por
-			     Python que aporta el agua gris de higiene que CrewPerson no
-			     modela, consumiendo agua potable real (la higiene parte de agua
-			     limpia) y con un greyWaterConsumer dummy (ver
-			     GreyWater_Higiene_Input_Store en <water>) solo para satisfacer
-			     el emparejamiento de ResourceMover. -->
+			<!-- Hygiene grey water (showers, handwashing, laundry) -->
 			<Injector moduleName="Higiene_GreyWater_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterConsumer inputs="GreyWater_Higiene_Input_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
-			<!-- Mueve la comida liofilizada del stock pre-posicionado (ver
-			     Comida_Liofilizada_Store en <food>) hacia Food_Store, la
-			     despensa real de la tripulacion. Injector nativo con
-			     desiredFlowRates/maxFlowRates fijos y no-cero, sin control
-			     Python (mismo patron que OGS/VCCR/WaterRS): consumer y
-			     producer del MISMO tipo Food en el mismo modulo, asi que
-			     ResourceMover deja pasar sin necesidad de dummy. Tasa
-			     deliberadamente baja (~0.5/tick, por encima del ~0.4/tick
-			     objetivo con margen) para racionar el stock a lo largo de la
-			     mision de referencia (~12000 ticks) en vez de volcarlo entero
-			     de golpe - con maxFlowRates alto (se probo con 50) vaciaba
-			     los 5000 del stock en los primeros 100 ticks. -->
+			<!-- Rations the pre-positioned Earth food stock into Food_Store -->
 			<Injector moduleName="Comida_Liofilizada_Injector">
 				<foodConsumer inputs="Comida_Liofilizada_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 			</Injector>
-			<!-- Mueve energia de Backup_Power_Store a General_Power_Store bajo
-			     control de src/modulos/power_backup.py (ver el comentario junto
-			     a Backup_Power_Store/Backup_Solar_Source en <power> mas arriba
-			     para el porque de este diseno). powerConsumer/powerProducer del
-			     MISMO tipo (Power) en este modulo, sin necesitar store dummy de
-			     emparejamiento (mismo patron que
-			     ProcesadoBiotinta_Mezclado_Insitu/_Tierra). Un Injector generico
-			     no puede ir dentro de <power> (solo PowerPS/PowerStore/
-			     GenericPowerConsumer/RPCM, ver Power.xsd) - por eso vive aqui en
-			     <framework>, igual que el resto de Injectors del proyecto. -->
+			<!-- Power backup transfer into General_Power_Store -->
 			<Injector moduleName="Power_Backup_Transfer">
 				<powerConsumer inputs="Backup_Power_Store" desiredFlowRates="0" maxFlowRates="20000"/>
 				<powerProducer outputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="20000"/>
 			</Injector>
-			<!-- Mueve agua de Backup_Potable_Water_Store a Potable_Water_Store
-			     bajo control de src/modulos/potable_water_backup.py (ver el
-			     comentario junto a Backup_Potable_Water_Store en <water> mas
-			     arriba) - mismo patron que Power_Backup_Transfer, con una
-			     diferencia real: maxFlowRates dosificado (60/tick, no toda la
-			     capacidad del backup de golpe) - descubierto en vivo que
-			     volcar los 15000 enteros en el primer tick que cruza el
-			     umbral desperdicia la reserva contra un drenaje sostenido
-			     (mismos ticks totales de margen que dosificarlo, pero sin
-			     dejar nada para una segunda emergencia si la primera se
-			     autocorrige). Ver docs/modules/potable_water_backup.md. -->
+			<!-- Water backup transfer into Potable_Water_Store -->
 			<Injector moduleName="Water_Backup_Transfer">
 				<potableWaterConsumer inputs="Backup_Potable_Water_Store" desiredFlowRates="0" maxFlowRates="60"/>
 				<potableWaterProducer outputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="60"/>
 			</Injector>
-			<!-- Regenera Backup_Potable_Water_Store desde Grey_Water_Store a
-			     caudal pequeno (misma quimica que WRS, agua gris -> agua
-			     potable, en una linea dedicada) bajo control del mismo
-			     modulo. Se detiene si Grey_Water_Store esta el mismo por
-			     debajo de REGEN_SOURCE_FLOOR - no tiene sentido vaciar mas un
-			     store que ya esta en crisis para rellenar el backup de otro;
-			     consecuencia real (no un descuido): si Grey_Water_Store
-			     falla de forma permanente, este regen tambien se para, y el
-			     backup de agua potable no puede ayudar indefinidamente
-			     contra ESE fallo concreto - ver el limite documentado en
-			     docs/modules/potable_water_backup.md. -->
+			<!-- Regenerates the water backup reserve from grey water -->
 			<Injector moduleName="Water_Backup_Regen">
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="20"/>
 				<potableWaterConsumer inputs="PotableWater_Backup_Regen_Input_Store" desiredFlowRates="0" maxFlowRates="20"/>
@@ -923,10 +445,7 @@
 				</alarms>
 			</GasConcentrationSensor>
 		</environment>
-		<!-- Metrica de exito nativa de BioSim: acumula tiempo de tripulacion
-		     en tareas de mision, ponderado por bienestar (sueno, ejercicio,
-		     agua, comida, oxigeno). Usada en el resumen final como proxy de
-		     productividad cientifica de la mision. -->
+		<!-- Mission-productivity proxy: crew time on task, weighted by wellbeing -->
 		<crew>
 			<CrewGroupProductivitySensor input="Crew_Quarters_Group" moduleName="CrewProductivitySensor"/>
 		</crew>

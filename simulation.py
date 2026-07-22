@@ -64,8 +64,9 @@ def parse_arguments(module_names):
     sim.add_argument("--modules", type=str, default=None,
                       help="lista separada por comas: muestra la tabla detallada de esos modulos "
                            f"en vez del resumen de mision. Disponibles: {', '.join(module_names)}")
-    sim.add_argument("--report", type=str, default="reporte_mision.html",
-                      help="ruta del informe HTML final (con graficas); se omite en modo --modules")
+    sim.add_argument("--report", type=str, default="reports/reporte_mision.html",
+                      help="ruta del informe HTML final (con graficas, carpeta creada si no existe); "
+                           "se omite en modo --modules")
     sim.add_argument("--baseline", action="store_true",
                       help="desactiva la cadena ISRU de comida (F1/F2/biotinta/impresora); solo queda "
                            "el soporte vital + la comida pre-posicionada del XML, para comparar "

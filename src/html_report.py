@@ -17,6 +17,7 @@ reporting.py consume columns() sin conocer el modulo, para no tener que
 tocar este fichero cada vez que se anade un modulo nuevo."""
 import base64
 import io
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")  # sin display/X server - solo renderiza a PNG en memoria
@@ -357,7 +358,8 @@ def module_table(name, series):
 # apagado): aqui varias series comparten un mismo eje, asi que necesitan
 # separarse a simple vista.
 _VIVID_COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
-                  "#42d4f4", "#f032e6", "#9a6324", "#000075", "#a9a9a9"]
+                  "#42d4f4", "#f032e6", "#9a6324", "#000075", "#a9a9a9",
+                  "#469990", "#800000", "#808000"]
 
 def _condensed_module_chart(ticks, chart_series, title, figsize=(5.6, 3.2)):
     """Todas las series de un modulo en un mismo eje, colores vivos +
@@ -542,6 +544,7 @@ def render_report(meta, rows, module_series):
 
 def write_report(path, meta, rows, module_series):
     html = render_report(meta, rows, module_series)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
     return path
