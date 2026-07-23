@@ -119,11 +119,12 @@ def test_backup_reinoculates_when_viability_critical():
 
 
 def test_backup_reseeds_biomass_when_culture_has_gone_extinct():
-    # Sin esto, STARVATION_MORTALITY compuesto (culture_biomass *= 0.99 cada
-    # tick con scale=0) puede vaciar el cultivo a 0 - y el crecimiento
-    # logistico de _grow_culture() es proporcional a la biomasa actual, asi
-    # que una vez en 0 nunca podria volver a crecer, por muy sana que quede
-    # la viabilidad (extincion permanente, verificado en vivo esta sesion).
+    # Without this, compounding STARVATION_MORTALITY (culture_biomass *=
+    # 0.99 every tick with scale=0) can drain the culture to 0 - and
+    # _grow_culture()'s logistic growth is proportional to current
+    # biomass, so once at 0 it could never grow back, no matter how
+    # healthy viability got (permanent extinction, verified live this
+    # session).
     f = CupriavidusFermenter()
     f.culture_biomass = 0.0
     f.viability = REINOCULATION_THRESHOLD - 0.01
@@ -202,14 +203,14 @@ def test_repeated_contamination_back_to_back_drains_the_backup():
 
 
 def test_backup_regenerates_between_contamination_events_given_recovery_time():
-    # A diferencia del test de arriba (golpes seguidos, sin tiempo de
-    # recuperacion) - con ticks sanos de por medio SI debe regenerarse.
+    # Unlike the test above (back-to-back hits, no recovery time) - with
+    # healthy ticks in between it SHOULD regenerate.
     f = CupriavidusFermenter()
     trigger_culture_contamination(f, viability_floor=0.05)
     f._update_viability(scale=1.0)
     backup_after_rescue = f.viability_backup
     for _ in range(100):
-        f._update_viability(scale=1.0)  # viability sana, no dispara reinoculacion
+        f._update_viability(scale=1.0)  # healthy viability, doesn't trigger reinoculation
     assert f.viability_backup > backup_after_rescue
 
 
@@ -279,10 +280,10 @@ def test_h2_scarcity_limits_scale_and_throttles_real_growth(monkeypatch):
 
 
 def test_h2_tap_power_scales_with_overall_scale_not_the_unrestricted_target(monkeypatch):
-    # co2=0 fuerza scale=0 aunque H2_Store este sano - el grifo del CRS
-    # deberia pedir 0 potencia (h2_actual = h2_target*scale = 0), no la
-    # cantidad sin restringir que pediria si siguiera usando h2_target a
-    # secas (el bug que se acaba de corregir).
+    # co2=0 forces scale=0 even though H2_Store is healthy - the CRS tap
+    # should request 0 power (h2_actual = h2_target*scale = 0), not the
+    # unrestricted amount it would request if it still used h2_target
+    # alone (the bug that was just fixed).
     sent = {}
     monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))
@@ -294,7 +295,7 @@ def test_columns_expose_power_total_and_combined_martian_co2(monkeypatch):
     monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter()
     f.apply(sim_id=1, state=_state())
-    f.total_co2_consumed_by_h2_tap = 2.0  # simula lo que record_result() derivaria del Methane
+    f.total_co2_consumed_by_h2_tap = 2.0  # simulates what record_result() would derive from Methane
     columns = f.columns()
     assert columns["power_tot"] == pytest.approx(f.total_power_consumed)
     assert columns["co2_mars"] == pytest.approx(f.total_co2_consumed + 2.0)

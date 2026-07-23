@@ -39,7 +39,7 @@ def test_centrifugar_at_full_availability_hits_max_throughput():
         f2_available=10000.0, phb_available=10000.0, water_available=10000.0, power_available=100000.0)
     assert f2_actual == pytest.approx(MAX_BIOMASS_THROUGHPUT)
     assert phb_actual == pytest.approx(MAX_BIOMASS_THROUGHPUT * PHB_RATIO_TARGET)
-    assert water_recovered > water_actual  # deshidratacion neta positiva
+    assert water_recovered > water_actual  # net positive dehydration
     assert concentrated == pytest.approx(f2_actual + phb_actual)
 
 
@@ -56,7 +56,7 @@ def test_heat_treat_applies_mass_loss():
     assert p._heat_treat(100.0) == pytest.approx(100.0 * INSITU_YIELD)
 
 
-# --- control: pausa, viscosity (via apply(), sin servidor) ---
+# --- control: pause, viscosity (via apply(), no server) ---
 
 def test_processing_pauses_when_f2_below_threshold(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
@@ -76,7 +76,7 @@ def test_viscosity_rises_toward_one_when_phb_ratio_matches_recipe(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.viscosity = 0.5
-    p.apply(sim_id=1, state=_state(f2=10000.0, phb=10000.0))  # PHB abundante -> ratio de receta alcanzado
+    p.apply(sim_id=1, state=_state(f2=10000.0, phb=10000.0))  # PHB abundant -> recipe ratio reached
     assert p.viscosity > 0.5
 
 
@@ -101,7 +101,7 @@ def test_trigger_under_sterilization_starts_the_timer():
 def test_apply_caps_viscosity_while_fault_active(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
-    p.viscosity = 0.9  # ya alta, receta ideal en marcha
+    p.viscosity = 0.9  # already high, ideal recipe running
     p.trigger_under_sterilization(duration=10, ceiling=0.30)
 
     p.apply(sim_id=1, state=_state())
@@ -130,11 +130,11 @@ def test_viscosity_ceiling_lifts_after_fault_expires(monkeypatch):
     assert p._sterilization_fault.active is False
     assert p.viscosity_fault_ceiling is None
 
-    # sin techo activo, la viscosity puede volver a subir hacia la receta
-    viscosidad_after_expiry = p.viscosity
+    # with no ceiling active, viscosity can climb back toward the recipe
+    viscosity_after_expiry = p.viscosity
     for _ in range(20):
         p.apply(sim_id=1, state=_state())
-    assert p.viscosity > viscosidad_after_expiry
+    assert p.viscosity > viscosity_after_expiry
 
 
 def test_columns_report_sterilization_fault_state():
@@ -156,9 +156,9 @@ def test_record_result_accumulates_from_actual_flows():
 # --- real integration against the BioSim server ---
 
 def test_apply_and_advance_tick_reaches_insitu_store(sim_id):
-    # Cascada F1 -> F2 -> Biotinta: F1 cosecha Biomasa+PHB, F2 consume la
-    # Biomasa de F1 y produce micoproteina, y solo entonces BioinkProcessing
-    # tiene sustrato real (Biomasa_F2 + PHB) para centrifugar.
+    # F1 -> F2 -> Bioink cascade: F1 harvests Biomass+PHB, F2 consumes F1's
+    # Biomass and produces mycoprotein, and only then does BioinkProcessing
+    # have real substrate (Biomasa_F2 + PHB) to centrifuge.
     f1 = CupriavidusFermenter(ticks_per_batch=1)
     state = read_simulation_state(sim_id)
     for _ in range(5):

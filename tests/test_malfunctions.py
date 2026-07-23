@@ -107,10 +107,10 @@ def test_trigger_store_capacity_loss_rejects_store_not_in_verified_allowlist():
 
 
 def test_real_stores_is_the_verified_set():
-    # Lista fija, no derivada de una regla por tipo de store - ver el
-    # comentario extenso en malfunctions.py sobre como se obtuvo (barrido
-    # A/B en vivo de los 18 candidatos originales, mas Backup_Power_Store
-    # verificado por separado al anadir el backup de energia).
+    # Fixed list, not derived from a rule based on store type - see the
+    # extensive comment in malfunctions.py on how it was obtained (a live
+    # A/B sweep of the original 18 candidates, plus Backup_Power_Store
+    # verified separately when the power backup was added).
     assert REAL_STORES == frozenset({
         "CO2_Store", "CO2_Compressed_Store", "H2_Store", "O2_Store",
         "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
@@ -138,7 +138,7 @@ def test_end_earth_supply_cutoff_calls_repair_module(monkeypatch):
 
 
 # --- life support VCCR fault (cabin CO2 recycler, unit) ---
-# ojo: distinto de martian_CO2_capturer - ver el docstring en malfunctions.py
+# note: different from martian_CO2_capturer - see the docstring in malfunctions.py
 
 def test_trigger_life_support_vccr_fault_calls_native_malfunction(monkeypatch):
     calls = []

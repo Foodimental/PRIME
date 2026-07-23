@@ -414,12 +414,13 @@ def test_compression_resumes_after_a_full_storm_cycle_through_apply(sim_id):
         compressor.record_result(state)
 
     assert compressor.storm_active is False
-    # total_co2_compressed esta capado por el hueco real de CO2_Store (ver
-    # record_result) - con el store pequeno ya saturado a estas alturas, no
-    # sirve como senal de "ha vuelto a comprimir" (se quedaria en 0 aunque
-    # el compresor este trabajando perfectamente). read_actual_flow sobre su
-    # propio conector productor si es fiable: refleja lo que el compresor
-    # INTENTA sacar, sin depender de cuanto le quepa al destino.
+    # total_co2_compressed is capped by CO2_Store's real headroom (see
+    # record_result) - with the small store already saturated by this
+    # point, it doesn't work as a "compression resumed" signal (it would
+    # stay at 0 even if the compressor were working perfectly).
+    # read_actual_flow on its own producer connector IS reliable though: it
+    # reflects what the compressor is TRYING to push out, independent of
+    # how much room the destination has.
     assert read_actual_flow(state, MODULE, "producers", "CO2") > 0
 
 

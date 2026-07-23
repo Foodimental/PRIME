@@ -128,12 +128,12 @@ def test_backup_untouched_when_viability_healthy():
 
 
 def test_backup_reseeds_biomass_when_culture_has_gone_extinct():
-    # Sin esto, STARVATION_MORTALITY compuesto (culture_biomass *= 0.99 cada
-    # tick con scale=0) puede vaciar el cultivo a 0 - y el crecimiento
-    # logistico de _grow_culture() es proporcional a la biomasa actual, asi
-    # que una vez en 0 nunca podria volver a crecer, por muy sana que quede
-    # la viabilidad (extincion permanente, verificado en vivo esta sesion
-    # tras un fusarium-shutdown de 1500 ticks).
+    # Without this, compounding STARVATION_MORTALITY (culture_biomass *=
+    # 0.99 every tick with scale=0) can drain the culture to 0 - and
+    # _grow_culture()'s logistic growth is proportional to current
+    # biomass, so once at 0 it could never grow back, no matter how
+    # healthy viability got (permanent extinction, verified live this
+    # session after a 1500-tick fusarium-shutdown).
     f = FusariumFermenter()
     f.culture_biomass = 0.0
     f.viability = REINOCULATION_THRESHOLD - 0.01
@@ -155,9 +155,9 @@ def test_backup_does_not_shrink_a_surviving_culture_on_reinoculation():
 
 
 def test_backup_regenerates_slowly_when_not_rescuing():
-    # A diferencia de cupriavidus_fermenter, aqui el respaldo no es un
-    # recurso de un solo uso: se regenera solo, despacio, mientras no haga
-    # falta para rescatar al cultivo principal.
+    # Unlike cupriavidus_fermenter, here the backup isn't a single-use
+    # resource: it regenerates on its own, slowly, whenever it isn't
+    # needed to rescue the main culture.
     f = FusariumFermenter()
     f.viability = 0.9
     f.viability_backup = 0.5
@@ -197,29 +197,29 @@ def test_contamination_triggers_existing_reinoculation_machinery_via_update_viab
 
 
 def test_repeated_contamination_lets_f2_backup_recover_between_hits():
-    # A diferencia de F1 (backup de un solo uso, ver
-    # test_repeated_contamination_depletes_f1_single_use_backup en
-    # test_cupriavidus_fermenter.py), el respaldo de F2 se regenera solo -
-    # varios eventos de contaminacion espaciados NO deberian agotarlo
-    # monotonamente si hay ticks sanos de por medio para regenerar.
+    # Unlike F1 (a single-use backup, see
+    # test_repeated_contamination_depletes_f1_single_use_backup in
+    # test_cupriavidus_fermenter.py), F2's backup regenerates on its own -
+    # several spaced-out contamination events should NOT drain it
+    # monotonically if there are healthy ticks in between to regenerate.
     f = FusariumFermenter()
     trigger_culture_contamination(f, viability_floor=0.05)
     f._update_viability(scale=1.0)
     backup_right_after_rescue = f.viability_backup
 
-    for _ in range(50):  # ticks sanos: tiempo para que el respaldo regenere
+    for _ in range(50):  # healthy ticks: time for the backup to regenerate
         f._update_viability(scale=1.0)
 
     assert f.viability_backup > backup_right_after_rescue
 
 
-# --- averia total (Injector generico, ver malfunctions.py) ---
-# Fusarium_Fermenter es un Injector generico como FilterCompressor_Injector:
-# cualquier averia le pone TODOS los flujos a 0, y apply() DEBE evitar
-# set_flow por completo mientras dura (llamarlo corrompe initialFlowRates -
-# ver el comentario en fusarium_fermenter.py.__init__ y el bug real que
-# provoco esto: F2 crecia sin limite durante la propia averia en vez de
-# quedarse parado, porque apply() seguia mandando set_flow sin saberlo).
+# --- total shutdown (generic Injector, see malfunctions.py) ---
+# Fusarium_Fermenter is a generic Injector like FilterCompressor_Injector:
+# any malfunction zeroes ALL its flows, and apply() MUST avoid calling
+# set_flow entirely while it lasts (calling it corrupts initialFlowRates -
+# see the comment in fusarium_fermenter.py.__init__ and the real bug this
+# caused: F2 grew without limit during the shutdown itself instead of
+# staying stopped, because apply() kept sending set_flow without knowing).
 
 def test_trigger_shutdown_starts_the_timer_and_calls_native_malfunction(monkeypatch):
     calls = []
@@ -244,9 +244,9 @@ def test_apply_never_calls_set_flow_while_shutdown_active(monkeypatch):
 
     f.apply(sim_id=1, state=_state())
 
-    # Climate SI puede seguir llamando a set_flow (modulo XML distinto,
-    # Fusarium_Fermenter_Climate, no afectado por esta averia) - lo que
-    # NUNCA debe aparecer es una llamada sobre MODULE (Fusarium_Fermenter).
+    # Climate CAN still call set_flow (a different XML module,
+    # Fusarium_Fermenter_Climate, unaffected by this shutdown) - what must
+    # NEVER appear is a call on MODULE (Fusarium_Fermenter).
     assert all(module != MODULE for module, _ in calls)
 
 
@@ -316,8 +316,8 @@ def test_climate_power_still_accumulates_while_shutdown_active(monkeypatch):
     f = FusariumFermenter()
     f._shutdown_fault.start(5)
     f.apply(sim_id=1, state=_state(power=100000.0))
-    # Solo la climatizacion sigue funcionando durante el shutdown - ver el
-    # comentario en apply(); el total no debe quedarse en 0.
+    # Only climate control keeps running during the shutdown - see the
+    # comment in apply(); the total must not stay at 0.
     assert f.total_power_consumed > 0
 
 
@@ -361,9 +361,9 @@ def test_no_acetate_consumed_when_store_is_empty(monkeypatch):
 
 
 def test_acetate_uptake_independent_of_primary_substrate_scarcity(monkeypatch):
-    # Acetato es una via secundaria NO bloqueante: aunque no haya nada de
-    # Biomasa_F1 (sustrato principal escaso/vacio), F2 debe seguir pudiendo
-    # aprovechar el acetato disponible - no comparten el mismo scale.
+    # Acetate is a NON-blocking secondary path: even with no Biomasa_F1 at
+    # all (primary substrate scarce/empty), F2 should still be able to make
+    # use of available acetate - they don't share the same scale.
     monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=0.0, acetato=10000.0))
@@ -378,7 +378,7 @@ def test_acetate_capped_by_its_own_availability(monkeypatch):
     assert f.total_acetate_consumed <= tiny_acetate
 
 
-# --- PHB (fuente de carbono terciaria) ---
+# --- PHB (tertiary carbon source) ---
 
 def test_phb_consumed_when_available(monkeypatch):
     monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
@@ -395,9 +395,9 @@ def test_no_phb_consumed_when_store_is_empty(monkeypatch):
 
 
 def test_phb_uptake_independent_of_primary_substrate_scarcity(monkeypatch):
-    # PHB es una via terciaria NO bloqueante: aunque no haya nada de
-    # Biomasa_F1 (sustrato principal escaso/vacio), F2 debe seguir pudiendo
-    # aprovechar el PHB disponible - no comparten el mismo scale.
+    # PHB is a NON-blocking tertiary path: even with no Biomasa_F1 at all
+    # (primary substrate scarce/empty), F2 should still be able to make use
+    # of available PHB - they don't share the same scale.
     monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=0.0, phb=10000.0))
@@ -425,9 +425,9 @@ def test_phb_consumption_does_not_block_primary_substrate_when_empty(monkeypatch
 
 
 def test_phb_uptake_is_smaller_than_acetate_for_the_same_culture_size(monkeypatch):
-    # PHB es deliberadamente la fuente mas pequena/menos prioritaria de las
-    # tres (ver PHB_PER_KG < ACETATE_PER_KG en el modulo) - con las dos
-    # disponibles de sobra, debe tirar menos PHB que acetato.
+    # PHB is deliberately the smallest/lowest-priority of the three sources
+    # (see PHB_PER_KG < ACETATE_PER_KG in the module) - with both plentifully
+    # available, it should draw less PHB than acetate.
     monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0))
@@ -476,25 +476,24 @@ def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
     co2_actual = read_actual_flow(state_after, MODULE, "producers", "CO2")
 
     assert substrate_actual > 0
-    # biomasa/CO2 ahora combinan las tres vias (sustrato principal + acetato
-    # secundario + PHB terciario, ver ACETATE_PER_KG/YIELD_BIOMASS_ACETATE/
-    # CO2_PER_KG_ACETATE y PHB_PER_KG/YIELD_BIOMASS_PHB/CO2_PER_KG_PHB en
-    # fusarium_fermenter.py) - acetate_actual/phb_actual pueden ser 0 o muy
-    # pequenos en este test (Acetate_Store/PHB_Store solo llevan 2 cosechas
-    # de F1), pero se incluyen igualmente para que la igualdad se cumpla
-    # exactamente.
+    # biomass/CO2 now combine all three paths (primary substrate + secondary
+    # acetate + tertiary PHB, see ACETATE_PER_KG/YIELD_BIOMASS_ACETATE/
+    # CO2_PER_KG_ACETATE and PHB_PER_KG/YIELD_BIOMASS_PHB/CO2_PER_KG_PHB in
+    # fusarium_fermenter.py) - acetate_actual/phb_actual can be 0 or very
+    # small in this test (Acetate_Store/PHB_Store only carry 2 F1 harvests),
+    # but they're included anyway so the equality holds exactly.
     assert biomass_actual == pytest.approx(
         substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE
         + phb_actual * YIELD_BIOMASS_PHB, rel=1e-3)
-    # co2_actual esta topado a proposito por el maxFlowRates del XML (3.0) -
-    # solo una fraccion del CO2 real de la respiracion de F2 se conduce al
-    # tanque compartido con F1 (ver el comentario junto al conector en el
-    # XML: la respiracion en si no cambia, solo cuanto llega a CO2_Store),
-    # asi que el valor sin restringir de la formula ya no es el esperado
-    # directamente - se compara contra el minimo con ese tope.
-    co2_sin_restringir = (substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
-                           + phb_actual * CO2_PER_KG_PHB)
-    assert co2_actual == pytest.approx(min(1.0, co2_sin_restringir), rel=1e-3)
+    # co2_actual is deliberately capped by the XML's maxFlowRates (3.0) -
+    # only a fraction of F2 respiration's real CO2 is routed into the tank
+    # shared with F1 (see the comment next to the connector in the XML: the
+    # respiration itself doesn't change, only how much reaches CO2_Store),
+    # so the formula's unrestricted value is no longer the expected one
+    # directly - it's compared against the minimum with that cap.
+    co2_unrestricted = (substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
+                         + phb_actual * CO2_PER_KG_PHB)
+    assert co2_actual == pytest.approx(min(1.0, co2_unrestricted), rel=1e-3)
     assert f2.culture_biomass > culture_before
 
 
@@ -504,7 +503,7 @@ def test_shutdown_does_not_corrupt_the_module_and_resumes_after_repair(sim_id):
     (BioSim's own malfunction handling has already zeroed the current values
     by then, and the REST setter re-captures whatever it reads back as the
     new initial value - same mechanism as FilterCompressor's dust storm,
-    ver test_filter_compressor.py). Seed some F1 substrate, run a real
+    see test_filter_compressor.py). Seed some F1 substrate, run a real
     shutdown+repair cycle through apply(), and confirm production resumes
     afterwards instead of the module staying broken."""
     f1 = CupriavidusFermenter(ticks_per_batch=1)
@@ -527,7 +526,7 @@ def test_shutdown_does_not_corrupt_the_module_and_resumes_after_repair(sim_id):
     assert f2._shutdown_fault.active is False
 
     substrate_actual = read_actual_flow(state, MODULE, "consumers", "Biomass")
-    assert substrate_actual > 0  # produccion real, no un modulo corrompido a 0 para siempre
+    assert substrate_actual > 0  # real production, not a module corrupted to 0 forever
 
 
 def test_acetate_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):

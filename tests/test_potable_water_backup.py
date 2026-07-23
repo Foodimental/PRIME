@@ -56,8 +56,8 @@ def test_backup_activates_below_threshold_and_doses_instead_of_dumping(monkeypat
     recorder = _FlowRecorder()
     monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
-    # backup tiene 10000 disponibles, pero solo deberia pedir el tope
-    # dosificado (TRANSFER_RATE), no todo lo que haya en el backup.
+    # backup has 10000 available, but it should only request the metered
+    # cap (TRANSFER_RATE), not everything in the backup.
     transfer = wb.apply(sim_id=1, state=_state(main=ACTIVATION_THRESHOLD - 1.0, backup=10000.0))
     assert wb.backup_active is True
     assert transfer == pytest.approx(TRANSFER_RATE)
@@ -92,7 +92,7 @@ def test_apply_tracks_current_store_levels(monkeypatch):
     assert columns["backup_lvl"] == pytest.approx(6789.0)
 
 
-# --- regeneracion ---
+# --- regeneration ---
 
 def test_regen_active_when_backup_has_room_and_source_healthy(monkeypatch):
     recorder = _FlowRecorder()
@@ -124,7 +124,7 @@ def test_regen_never_draws_the_source_below_its_floor(monkeypatch):
     recorder = _FlowRecorder()
     monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
-    # solo 5 unidades de margen por encima del suelo - no deberia pedir REGEN_RATE completo.
+    # only 5 units of margin above the floor - shouldn't request the full REGEN_RATE.
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=0.0, backup_capacity=15000.0,
                                      grey=REGEN_SOURCE_FLOOR + 5.0))
     assert recorder.calls[(REGEN_MODULE, "producers/PotableWater")] == pytest.approx(5.0)
@@ -180,8 +180,8 @@ def test_apply_and_advance_tick_transfers_nothing_when_main_store_is_healthy(sim
 
 
 def test_apply_and_advance_tick_regenerates_backup_from_healthy_grey_water(sim_id):
-    # Backup_Potable_Water_Store arranca lleno (15000/15000, ver el XML),
-    # asi que no deberia haber margen para regenerar de entrada.
+    # Backup_Potable_Water_Store starts full (15000/15000, see the XML), so
+    # there shouldn't be any room to regenerate right from the start.
     state = read_simulation_state(sim_id)
     wb = PotableWaterBackup()
     wb.apply(sim_id, state)

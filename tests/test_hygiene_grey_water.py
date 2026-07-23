@@ -109,8 +109,8 @@ def test_apply_and_advance_tick_really_adds_grey_water(sim_id):
     # Grey_Water_Store/Potable_Water_Store also receive traffic from other
     # native XML modules (BiomassPS, WaterRS x8, Crew_Quarters_Group) that
     # this test doesn't control, so we check THIS module's real flow
-    # (read_actual_flow) instead of the store's aggregate level,
-    # que puede subir o bajar por causas ajenas en un tick suelto.
+    # (read_actual_flow) instead of the store's aggregate level, which can
+    # rise or fall from unrelated causes in any single tick.
     state = read_simulation_state(sim_id)
 
     h = HygieneGreyWater()

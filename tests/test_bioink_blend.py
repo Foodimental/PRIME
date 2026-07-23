@@ -11,83 +11,83 @@ from src.modules.cupriavidus_fermenter import CupriavidusFermenter
 from src.modules.fusarium_fermenter import FusariumFermenter
 
 
-class _StubProcesado:
+class _StubProcessing:
     """Stand-in for BioinkProcessing exposing just what BioinkBlend
     reads from it (.viscosity), so these tests don't need to run the
-    upstream centrifugado stage."""
+    upstream centrifuging stage."""
     def __init__(self, viscosity=1.0):
         self.viscosity = viscosity
 
 
-def _state(insitu=10000.0, tierra=10000.0, power=100000.0):
+def _state(insitu=10000.0, earth=10000.0, power=100000.0):
     return {
         "modules": {
             "Insitu_Bioink_Store": {"properties": {"currentLevel": insitu}},
-            "Earth_Bioink_Store": {"properties": {"currentLevel": tierra}},
+            "Earth_Bioink_Store": {"properties": {"currentLevel": earth}},
             "General_Power_Store": {"properties": {"currentLevel": power}},
         }
     }
 
 
-def _harvest_state(insitu_biotinta=0.0, tierra_biotinta=0.0):
+def _harvest_state(insitu_bioink=0.0, earth_bioink=0.0):
     return {
         "modules": {
             MODULE_INSITU: {
-                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [insitu_biotinta]}}],
+                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [insitu_bioink]}}],
             },
             MODULE_EARTH: {
-                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [tierra_biotinta]}}],
+                "producers": [{"type": "Biomass", "rates": {"actualFlowRates": [earth_bioink]}}],
             },
         }
     }
 
 
-# --- mezclado + homogeneizado (unit, no server) ---
+# --- blending + homogenizing (unit, no server) ---
 
-def test_mezclar_tierra_respects_target_ratio_when_unconstrained():
-    m = BioinkBlend(_StubProcesado())
+def test_blend_earth_respects_target_ratio_when_unconstrained():
+    m = BioinkBlend(_StubProcessing())
     insitu_actual, earth_actual, power_actual, blended = m._blend_earth(
         insitu_available=10000.0, earth_available=10000.0, power_available=100000.0,
         insitu_ratio_target=RATIO_INSITU_TARGET)
     assert insitu_actual / blended == pytest.approx(RATIO_INSITU_TARGET, rel=1e-6)
 
 
-def test_mezclar_tierra_scales_down_when_tierra_scarce():
-    m = BioinkBlend(_StubProcesado())
+def test_blend_earth_scales_down_when_earth_scarce():
+    m = BioinkBlend(_StubProcessing())
     insitu_actual, earth_actual, power_actual, blended = m._blend_earth(
         insitu_available=10000.0, earth_available=0.1, power_available=100000.0,
         insitu_ratio_target=RATIO_INSITU_TARGET)
     assert earth_actual == pytest.approx(0.1)
 
 
-def test_homogeneizar_applies_degassing_loss():
-    m = BioinkBlend(_StubProcesado())
+def test_homogenize_applies_degassing_loss():
+    m = BioinkBlend(_StubProcessing())
     assert m._homogenize(100.0) == pytest.approx(100.0 * (1 - DEGAS_LOSS_FRACTION))
 
 
-# --- control: emergencia, calidad (via apply(), sin servidor) ---
+# --- control: emergency mode, quality (via apply(), no server) ---
 
-def test_emergency_mode_when_tierra_critical(monkeypatch):
+def test_emergency_mode_when_earth_critical(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
-    m = BioinkBlend(_StubProcesado())
-    m.apply(sim_id=1, state=_state(tierra=EARTH_CRITICAL_THRESHOLD - 1, insitu=10000.0))
+    m = BioinkBlend(_StubProcessing())
+    m.apply(sim_id=1, state=_state(earth=EARTH_CRITICAL_THRESHOLD - 1, insitu=10000.0))
     assert m.emergency_mode is True
-    assert m.insitu_ratio > RATIO_INSITU_TARGET  # se prioriza in-situ sobre la fraccion terrestre escasa
+    assert m.insitu_ratio > RATIO_INSITU_TARGET  # in-situ is prioritized over the scarce Earth fraction
 
 
-def test_no_emergency_when_tierra_healthy(monkeypatch):
+def test_no_emergency_when_earth_healthy(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
-    m = BioinkBlend(_StubProcesado())
-    m.apply(sim_id=1, state=_state(tierra=EARTH_CRITICAL_THRESHOLD + 1000, insitu=10000.0))
+    m = BioinkBlend(_StubProcessing())
+    m.apply(sim_id=1, state=_state(earth=EARTH_CRITICAL_THRESHOLD + 1000, insitu=10000.0))
     assert m.emergency_mode is False
 
 
-def test_calidad_reads_viscosity_from_upstream_procesado(monkeypatch):
+def test_quality_reads_viscosity_from_upstream_processing(monkeypatch):
     monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
-    m_low = BioinkBlend(_StubProcesado(viscosity=0.1))
+    m_low = BioinkBlend(_StubProcessing(viscosity=0.1))
     m_low.apply(sim_id=1, state=_state())
 
-    m_high = BioinkBlend(_StubProcesado(viscosity=1.0))
+    m_high = BioinkBlend(_StubProcessing(viscosity=1.0))
     m_high.apply(sim_id=1, state=_state())
 
     assert m_high.bioink_quality > m_low.bioink_quality
@@ -96,8 +96,8 @@ def test_calidad_reads_viscosity_from_upstream_procesado(monkeypatch):
 # --- production metrics ---
 
 def test_record_result_accumulates_from_actual_flows():
-    m = BioinkBlend(_StubProcesado())
-    bioink = m.record_result(_harvest_state(insitu_biotinta=4.5, tierra_biotinta=3.0))
+    m = BioinkBlend(_StubProcessing())
+    bioink = m.record_result(_harvest_state(insitu_bioink=4.5, earth_bioink=3.0))
     assert bioink == pytest.approx(7.5)
     assert m.total_bioink_produced == pytest.approx(7.5)
 
@@ -105,9 +105,9 @@ def test_record_result_accumulates_from_actual_flows():
 # --- real integration against the BioSim server ---
 
 def test_full_chain_f1_f2_biotinta_reaches_final_store(sim_id):
-    # Cascada completa: F1 cosecha Biomasa+PHB, F2 consume la Biomasa de F1 y
-    # produce micoproteina, BioinkProcessing centrifuga hacia Biotinta_Insitu,
-    # y solo entonces BioinkBlend tiene algo con lo que mezclar.
+    # Full cascade: F1 harvests Biomass+PHB, F2 consumes F1's Biomass and
+    # produces mycoprotein, BioinkProcessing centrifuges it into
+    # Insitu_Bioink, and only then does BioinkBlend have anything to blend.
     f1 = CupriavidusFermenter(ticks_per_batch=1)
     state = read_simulation_state(sim_id)
     for _ in range(5):

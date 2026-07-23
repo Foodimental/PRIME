@@ -41,11 +41,11 @@
 				<powerConsumer desiredFlowRates="15000" maxFlowRates="15000" inputs="General_Power_Store"/>
 				<airConsumer desiredFlowRates="15000.0" inputs="Crew_Quarters_Environment" maxFlowRates="15000.0"/>
 				<airProducer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="Crew_Quarters_Environment"/>
-				<!-- Tope deliberadamente bajo (no la capacidad real de depuracion,
-				     que sigue intacta via airConsumer/airProducer arriba): solo
-				     una fraccion del CO2 reciclado de cabina se conduce al tanque
-				     compartido con la cadena ISRU, para que el captador marciano
-				     sea una fuente necesaria de verdad, no solo simbolica. -->
+				<!-- Cap deliberately low (not the real scrubbing capacity,
+				     which stays intact via airConsumer/airProducer above): only
+				     a fraction of the cabin's recycled CO2 is routed into the
+				     tank shared with the ISRU chain, so the martian capturer
+				     is a genuinely necessary source, not just a symbolic one. -->
 				<CO2Producer desiredFlowRates="1.0" maxFlowRates="1.0" outputs="CO2_Store"/>
 			</VCCR>
 			<!-- Oxygen generator via water electrolysis -->
@@ -372,9 +372,9 @@
 				<biomassConsumer inputs="Cupriavidus_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<biomassProducer outputs="Fusarium_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<!-- Tope deliberadamente bajo (la respiracion real de F2 no
-				     cambia, solo cuanto se conduce al tanque compartido con
-				     F1) - mismo motivo que el tope de VCCR mas arriba. -->
+				<!-- Cap deliberately low (F2's real respiration doesn't
+				     change, only how much is routed into the tank shared
+				     with F1) - same reason as VCCR's cap above. -->
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="1"/>
 				<dryWasteConsumer inputs="Acetate_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="50"/>
