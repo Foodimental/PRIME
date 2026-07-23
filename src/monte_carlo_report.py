@@ -56,10 +56,10 @@ def _survival_rate(results, scenario):
 def _success_summary_table(results):
     rows = []
     for label, key in [
-        ("Comida final (kg)", "food_final"),
-        ("Reserva Tierra protegida (%, score comparable)", "reserva_protegida_pct"),
-        ("Cobertura local de produccion (ratio_total, %)", "ratio_total"),
-        ("Comida producida (total)", "produced_total"),
+        ("Final food (kg)", "food_final"),
+        ("Protected Earth reserve (%, comparable score)", "protected_reserve_pct"),
+        ("Local production coverage (ratio_total, %)", "ratio_total"),
+        ("Food produced (total)", "produced_total"),
     ]:
         baseline_vals = [r[f"baseline_{key}"] for r in results]
         isru_vals = [r[f"isru_{key}"] for r in results]
@@ -70,12 +70,12 @@ def _success_summary_table(results):
             f"{max(baseline_vals):.1f}", f"{max(isru_vals):.1f}",
         ))
     rows.append((
-        "Tripulacion superviviente (%)",
+        "Crew survival (%)",
         f"{_survival_rate(results, 'baseline'):.1f}", f"{_survival_rate(results, 'isru'):.1f}",
         "-", "-", "-", "-",
     ))
     return _metric_table(
-        ["Metrica", "Media (baseline)", "Media (ISRU)",
+        ["Metric", "Mean (baseline)", "Mean (ISRU)",
          "Min (baseline)", "Min (ISRU)", "Max (baseline)", "Max (ISRU)"],
         rows,
     )
@@ -91,8 +91,8 @@ def _food_comparison_chart(results):
     ax.bar([i + width / 2 for i in trial_ids], [r["isru_food_final"] for r in results],
            width, label="ISRU", color=BRAND_PRIMARY)
     ax.set_xlabel("trial", fontsize=8)
-    ax.set_ylabel("comida final (kg)", fontsize=8)
-    ax.set_title("Comida final por trial", fontsize=10, fontweight="bold", loc="left")
+    ax.set_ylabel("final food (kg)", fontsize=8)
+    ax.set_title("Final food per trial", fontsize=10, fontweight="bold", loc="left")
     legend = ax.legend(**_LEGEND_KW)
     legend.get_frame().set_linewidth(0.8)
     return _fig_to_base64(fig)
@@ -103,10 +103,10 @@ def _ratio_chart(results):
     _style_axes(ax)
     trial_ids = [r["trial_id"] for r in results]
     ax.bar(trial_ids, [r["isru_ratio_total"] for r in results], color=BRAND_PRIMARY, label="ISRU")
-    ax.axhline(0.0, color=COLOR_BASELINE, linewidth=1.5, linestyle="--", label="baseline (siempre 0%)")
+    ax.axhline(0.0, color=COLOR_BASELINE, linewidth=1.5, linestyle="--", label="baseline (always 0%)")
     ax.set_xlabel("trial", fontsize=8)
-    ax.set_ylabel("autosuficiencia acumulada (%)", fontsize=8)
-    ax.set_title("Autosuficiencia por trial (ISRU vs baseline)", fontsize=10, fontweight="bold", loc="left")
+    ax.set_ylabel("accumulated self-sufficiency (%)", fontsize=8)
+    ax.set_title("Self-sufficiency per trial (ISRU vs baseline)", fontsize=10, fontweight="bold", loc="left")
     legend = ax.legend(**_LEGEND_KW)
     legend.get_frame().set_linewidth(0.8)
     return _fig_to_base64(fig)
@@ -132,8 +132,8 @@ def _fault_frequency_chart(results):
     fig, ax = plt.subplots(figsize=(7, 4), facecolor=PAGE)
     _style_axes(ax)
     ax.barh([_fault_label(t) for t in types], [counts[t] for t in types], color=BRAND_PRIMARY)
-    ax.set_xlabel("veces sorteado", fontsize=8)
-    ax.set_title("Frecuencia de cada tipo de fallo", fontsize=10, fontweight="bold", loc="left")
+    ax.set_xlabel("times drawn", fontsize=8)
+    ax.set_title("Frequency of each fault type", fontsize=10, fontweight="bold", loc="left")
     return _fig_to_base64(fig)
 
 
@@ -146,7 +146,7 @@ def _fault_frequency_table(results):
     rows = []
     for fault_type, count in sorted(counts.items(), key=lambda kv: -kv[1]):
         rows.append((_fault_label(fault_type), str(count), f"{100 * count / n:.1f}%"))
-    return _metric_table(["Fallo", "Veces sorteado", "% de trials"], rows)
+    return _metric_table(["Fault", "Times drawn", "% of trials"], rows)
 
 
 def _fmt_days(ticks_value):
@@ -478,7 +478,7 @@ def render_report(meta, results):
 </head>
 <body>
   <h1>Mars to Table &mdash; Monte Carlo: baseline vs ISRU</h1>
-  <p class="subtitle">Comparacion pareada bajo fallos aleatorios &mdash; {meta.get("trials", "?")} trials, seed base {meta.get("seed", "?")}</p>
+  <p class="subtitle">Paired comparison under random faults &mdash; {meta.get("trials", "?")} trials, base seed {meta.get("seed", "?")}</p>
   {body}
   <footer>Generado por monte_carlo.py &mdash; sin conexion a internet.</footer>
 </body>

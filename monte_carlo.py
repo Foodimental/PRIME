@@ -1,19 +1,19 @@
 # monte_carlo.py
-# Comparacion Monte Carlo pareada: misma tanda de fallos aleatorios aplicada
-# tanto al escenario --baseline (solo reserva de comida importada de la
-# Tierra) como al sistema ISRU completo (F1->F2->bioink->printer), para
-# ver si el ISRU aguanta mejor el estres que el baseline.
+# Paired Monte Carlo comparison: the same batch of random faults applied
+# both to the --baseline scenario (only the Earth-imported food reserve)
+# and to the full ISRU system (F1->F2->bioink->printer), to see whether
+# ISRU holds up better under stress than baseline.
 #
-# simulation.py no es importable como libreria (todo corre a nivel de
-# modulo, sin funcion run_mission()) - este script sigue el mismo patron que
-# ya usan varios scripts de depuracion de esta sesion: importa las clases de
-# modulo directamente y monta el bucle de ticks a mano con
+# simulation.py isn't importable as a library (everything runs at module
+# level, with no run_mission() function) - this script follows the same
+# pattern already used by several debugging scripts this session: it
+# imports the module classes directly and runs the tick loop by hand with
 # start_simulation/advance_tick/read_simulation_state.
 #
-# Diseno pareado: para cada trial se sortea UN guion de fallos (con
-# random.Random(seed) para que sea reproducible) y se aplica IDENTICO a los
-# dos escenarios - asi la diferencia de resultado se debe al sistema, no al
-# azar de que fallos le tocaron a cada uno.
+# Paired design: for each trial ONE fault schedule is drawn (with
+# random.Random(seed) so it's reproducible) and applied IDENTICALLY to both
+# scenarios - so any difference in outcome is due to the system, not to
+# which faults randomly landed on which scenario.
 #
 # Run: python3 monte_carlo.py --trials 12 --ticks 500 --workers 3
 import argparse
@@ -49,38 +49,38 @@ from src.monte_carlo_report import write_report
 
 CONFIG_PATH = Path(__file__).resolve().parent / "configuration" / "prime_simulation.biosim"
 
-# Relevantes en los dos escenarios (baseline tambien corre co2_capturer/
-# filter_compressor/hygiene/wellbeing). earth_supply_cutoff va aqui: es
-# nativo del XML, no depende de que modulos Python esten activos.
+# Relevant to both scenarios (baseline also runs co2_capturer/
+# filter_compressor/hygiene/wellbeing). earth_supply_cutoff belongs here:
+# it's native to the XML, independent of which Python modules are active.
 BOTH_RELEVANT = [
     "dust_storm", "co2_capturer_fault", "life_support_vccr_fault",
     "incinerator_shutdown", "store_leak", "store_capacity_loss",
     "earth_supply_cutoff",
 ]
-# Solo tienen efecto en ISRU (no-op inofensivo en baseline, esos modulos ni
-# se ejecutan alli) - se dejan en el catalogo a proposito: mas superficie de
-# fallo posible en el sistema mas complejo es una comparacion honesta.
+# Only have an effect on ISRU (harmless no-op in baseline, those modules
+# don't even run there) - left in the catalog on purpose: more possible
+# fault surface on the more complex system is a fair comparison.
 ISRU_ONLY = ["culture_contamination", "nozzle_jam", "under_sterilization", "fusarium_shutdown"]
 
 INTENSITIES = ["LOW_MALF", "MEDIUM_MALF", "SEVERE_MALF"]
 
 
-EARTH_SUPPLY_CUTOFF_WEIGHT = 0.8  # ver el comentario sobre por que va sobreponderado, abajo
+EARTH_SUPPLY_CUTOFF_WEIGHT = 0.8  # see the comment on why it's overweighted, below
 
 
 def build_fault_schedule(rng, ticks):
-    """Guion de fallos para UN trial: entre 3 y 6 tipos DISTINTOS (sin
-    repetir tipo), ~70% del pool "ambos escenarios" y el resto del pool
-    "solo ISRU". Cada entrada lleva su propio tick de disparo, duracion e
-    intensidad (donde aplica).
+    """Fault schedule for ONE trial: between 3 and 6 DISTINCT types (no
+    repeats), ~70% from the "both scenarios" pool and the rest from the
+    "ISRU only" pool. Each entry carries its own trigger tick, duration, and
+    intensity (where applicable).
 
-    earth_supply_cutoff va sobreponderado (80% de probabilidad de aparecer,
-    en vez del ~1/7 que le tocaria por sorteo uniforme): es el UNICO fallo
-    del catalogo que toca la comida del baseline (el resto afecta CO2/agua/
-    potencia, que el baseline no convierte en comida de ningun modo) - sin
-    esto, la comida final del baseline apenas variaba de un trial a otro en
-    el batch anterior (~7071 kg en casi todos), porque la inmensa mayoria de
-    trials no tocaban su unica fuente de comida en absoluto."""
+    earth_supply_cutoff is overweighted (80% chance of appearing, instead
+    of the ~1/7 a uniform draw would give it): it's the ONLY fault in the
+    catalog that touches baseline's food (the rest affect CO2/water/power,
+    which baseline never converts into food any way) - without this,
+    baseline's final food barely varied from trial to trial in the earlier
+    batch (~7071 kg in nearly all of them), because the vast majority of
+    trials never touched its one food source at all."""
     total = rng.randint(3, 6)
     n_both = min(len(BOTH_RELEVANT), max(1, round(total * 0.7)))
     n_isru = min(len(ISRU_ONLY), total - n_both)
@@ -111,21 +111,19 @@ def build_fault_schedule(rng, ticks):
 
 
 def instantiate_modules():
-    """Mismo juego de 9 modulos que simulation.py, siempre instanciados
-    completos (incluso en modo baseline) - asi los fallos "solo ISRU" tienen
-    un objeto real sobre el que disparar (no hacen nada util si el modulo no
-    esta en active_modules, pero no revientan). auto_maintenance=True en
-    la printer es imprescindible: es la UNICA forma de que nozzle_jam se
-    recupere solo dentro de la ventana del trial (no tiene su propio
-    end_*)."""
+    """The same set of 9 modules as simulation.py, always instantiated in
+    full (even in baseline mode) - so "ISRU only" faults have a real object
+    to trigger on (they do nothing useful if the module isn't in
+    active_modules, but they don't crash either). auto_maintenance=True on
+    the printer is essential: it's the ONLY way for nozzle_jam to recover on
+    its own within the trial window (it has no end_* of its own)."""
     capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=30)
-    # auto_storms=False a proposito: por defecto FilterCompressor puede
-    # disparar tormentas de polvo espontaneas via random.random() global, sin
-    # pasar por nuestro rng con seed - eso rompe la reproducibilidad del
-    # diseno pareado (mismo seed, mismo guion de fallos, pero el compresor de
-    # baseline y el de ISRU tirarian dados de forma independiente e
-    # incontrolada). Todas las tormentas de este Monte Carlo vienen SOLO del
-    # schedule sorteado en build_fault_schedule().
+    # auto_storms=False on purpose: by default FilterCompressor can trigger
+    # spontaneous dust storms via the global random.random(), bypassing our
+    # seeded rng - that breaks the paired design's reproducibility (same
+    # seed, same fault schedule, but baseline's compressor and ISRU's would
+    # roll dice independently and uncontrolled). All storms in this Monte
+    # Carlo come ONLY from the schedule drawn by build_fault_schedule().
     compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=30,
                                    auto_filter_cleaning=True, max_ticks_without_filter_cleaning=30,
                                    auto_storms=False)
@@ -149,14 +147,14 @@ def instantiate_modules():
 
 
 def _trigger_fault(sim_id, entry, mods, fermenters_by_target, timers):
-    """Despacha un fallo programado al objeto/funcion correspondiente.
-    Autorreparables (dust_storm/co2_capturer_fault/fusarium_shutdown/
-    under_sterilization) llevan su propio FaultTimer interno, no hace falta
-    rastrear nada aqui. Un solo golpe sin duracion (culture_contamination,
-    nozzle_jam) tampoco necesita timer. El resto son "sueltos": no tienen
-    clase Python propia (o no la usan para esto), asi que necesitan un
-    FaultTimer aqui en el driver + su end_* correspondiente cuando expire -
-    mismo patron que simulation.py."""
+    """Dispatches a scheduled fault to its corresponding object/function.
+    Self-repairing faults (dust_storm/co2_capturer_fault/fusarium_shutdown/
+    under_sterilization) carry their own internal FaultTimer, nothing to
+    track here. A one-shot fault with no duration (culture_contamination,
+    nozzle_jam) doesn't need a timer either. The rest are "loose": they have
+    no Python class of their own (or don't use it for this), so they need a
+    FaultTimer here in the driver + their matching end_* when it expires -
+    same pattern as simulation.py."""
     ftype = entry["type"]
     intensity = entry["intensity"]
     duration = entry["duration"]
@@ -194,9 +192,10 @@ def _trigger_fault(sim_id, entry, mods, fermenters_by_target, timers):
         timer.start(duration)
         timers[id(entry)] = (timer, lambda store=entry["store"]: end_store_fault(sim_id, store))
     elif ftype == "store_capacity_loss":
-        # SIEMPRE con duracion (a diferencia de simulation.py, donde es
-        # opcional) - sin esto el store se queda roto el resto del trial,
-        # un desenlace desproporcionado frente al resto de fallos.
+        # ALWAYS with a duration (unlike simulation.py, where it's
+        # optional) - without this the store stays broken for the rest of
+        # the trial, a disproportionate outcome compared to the other
+        # faults.
         trigger_store_capacity_loss(sim_id, entry["store"], intensity)
         timer = FaultTimer()
         timer.start(duration)
@@ -205,38 +204,38 @@ def _trigger_fault(sim_id, entry, mods, fermenters_by_target, timers):
         raise ValueError(f"unknown fault type: {ftype}")
 
 
-SAMPLE_POINTS = 60  # nº de muestras por trial/escenario para los graficos de stores - independiente de `ticks`
+SAMPLE_POINTS = 60  # samples per trial/scenario for the store charts - independent of `ticks`
 
-# "NOMBRE ha muerto de CAUSA en el tick N" - la unica fuente de la causa REAL
-# de muerte es este log SLF4J compartido por todo el contenedor (no esta en
-# el estado estructurado por tick), sin sim_id en la propia linea. Se
-# cruza por (nombre, tick) contra los eventos de muerte que cada trial ya
-# registra por su cuenta - ver _parse_death_causes/_annotate_death_causes.
-# " - " ancla al separador fijo que SLF4J siempre inserta entre el nombre
-# de la clase del logger y el mensaje real - sin esto, el grupo del nombre
-# (no goloso, pero sin nada mas corto a lo que enganchar antes del ' has
-# died from' literal, que solo aparece una vez por linea) termina
-# capturando toda la linea desde el nivel de log (INFO) para atras,
-# incluyendo el paquete Java completo, en vez de solo el nombre.
+# "NAME has died from CAUSE on tick N" - the only source for the REAL cause
+# of death is this SLF4J log shared by the whole container (it's not in the
+# per-tick structured state), with no sim_id on the line itself. It's
+# cross-referenced by (name, tick) against the death events each trial
+# already records on its own - see _parse_death_causes/_annotate_death_causes.
+# " - " anchors to the fixed separator SLF4J always inserts between the
+# logger's class name and the actual message - without this, the name group
+# (non-greedy, but with nothing shorter to latch onto before the literal
+# ' has died from', which only appears once per line) ends up capturing the
+# whole line back from the log level (INFO), including the full Java
+# package, instead of just the name.
 _DEATH_LOG_RE = re.compile(r" - ([A-Z][\w .'-]*?) has died from ([a-z0-9 ]+?) on tick (\d+)")
 
 
 def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
-    """Corre una simulacion fresca de `ticks` ticks, aplicando `schedule`,
-    con el juego de modulos de `scenario` ("baseline" o "isru"). Corta el
-    bucle en cuanto muere toda la tripulacion (crew_alive==0): ademas de
-    ahorrar computo en trials con extincion temprana, evita que
-    self_sufficiency_stats() se calcule sobre ticks posteriores a la muerte,
-    donde food_consumed se congela (nadie que coma) pero food_impr sigue
-    acumulando produccion "fantasma" - eso inflaba el ratio de autosuficiencia
-    justo en los trials mas graves.
+    """Runs a fresh `ticks`-tick simulation, applying `schedule`, with
+    `scenario`'s module set ("baseline" or "isru"). Cuts the loop short as
+    soon as the whole crew dies (crew_alive==0): besides saving compute on
+    trials with early extinction, this avoids computing
+    self_sufficiency_stats() over ticks after death, where food_consumed
+    freezes (no one left to eat) but food_impr keeps accumulating "phantom"
+    production - that was inflating the self-sufficiency ratio precisely in
+    the worst trials.
 
-    Devuelve un dict: rows, crew_alive/crew_total (del ultimo estado leido),
-    death_events (lista de {name, tick} en el orden en que fueron muriendo -
-    la causa se rellena despues, en run_batch, con un unico pase por los
-    logs), min_food (nivel minimo de Food_Store alcanzado) y series (~60
-    muestras por tick de food/water/power/produccion acumulada/tripulacion
-    viva, para los graficos comparativos del informe)."""
+    Returns a dict: rows, crew_alive/crew_total (from the last state read),
+    death_events (a list of {name, tick} in the order they died - the cause
+    is filled in afterward, in run_batch, with a single pass over the
+    logs), min_food (the lowest Food_Store level reached) and series (~60
+    samples per tick of food/water/power/accumulated production/crew
+    alive, for the report's comparison charts)."""
     sim_id = start_simulation(str(CONFIG_PATH))
     mods = instantiate_modules()
     active_modules = (
@@ -300,25 +299,26 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
 
     alive, total = crew_alive_count(state)
 
-    # Score de autosuficiencia comparable entre escenarios (a diferencia de
-    # ratio_total = producido/consumido, que en baseline es SIEMPRE 0% por
-    # construccion - la printer nunca corre alli, no hay nada que arreglar
-    # ahi, es un hecho, no un bug): que fraccion de la reserva Tierra (stock
-    # inicial de Food_Store + todo el liofilizado reabastecido durante la
-    # mision - la unica masa finita/no renovable de la mision) sigue intacta
-    # al final. En baseline el 100% del consumo sale de esa reserva, asi que
-    # decae de forma natural con la duracion de la mision (y mas rapido si
-    # earth_supply_cutoff corta el reabastecimiento) - nunca es 0 salvo que
-    # la reserva se agote del todo. En ISRU la comida impresa cubre el
-    # consumo primero (ver split_reserve), protegiendo la reserva Tierra, asi
-    # que decae mucho menos para la misma duracion de mision.
-    tierra_total = food_store_initial_level + food_liof_total
-    reserva_protegida_pct = (rows[-1]["food_earth"] / tierra_total * 100) if tierra_total else 0.0
+    # A self-sufficiency score comparable across scenarios (unlike
+    # ratio_total = produced/consumed, which in baseline is ALWAYS 0% by
+    # construction - the printer never runs there, there's nothing to fix
+    # about that, it's a fact, not a bug): what fraction of the Earth
+    # reserve (Food_Store's initial stock + all the freeze-dried food
+    # resupplied during the mission - the mission's only finite/
+    # non-renewable mass) is still intact at the end. In baseline, 100% of
+    # consumption comes from that reserve, so it decays naturally with
+    # mission duration (and faster if earth_supply_cutoff cuts the
+    # resupply) - it's never 0 unless the reserve runs out entirely. In
+    # ISRU, printed food covers consumption first (see split_reserve),
+    # protecting the Earth reserve, so it decays much less for the same
+    # mission duration.
+    earth_total = food_store_initial_level + food_liof_total
+    protected_reserve_pct = (rows[-1]["food_earth"] / earth_total * 100) if earth_total else 0.0
 
     return {
         "rows": rows, "crew_alive": alive, "crew_total": total,
         "death_events": death_events, "min_food": min_food, "series": series,
-        "reserva_protegida_pct": reserva_protegida_pct,
+        "protected_reserve_pct": protected_reserve_pct,
     }
 
 
@@ -337,7 +337,7 @@ def run_trial(seed, trial_id, ticks):
         "seed": seed,
         "n_faults": len(schedule),
         "fault_types": ",".join(e["type"] for e in schedule),
-        "schedule": schedule,  # detalle completo (tick/duration/intensity/store/target) - para el informe
+        "schedule": schedule,  # full detail (tick/duration/intensity/store/target) - for the report
         "crew_total": baseline["crew_total"],
         "baseline_crew_alive": baseline["crew_alive"],
         "baseline_food_final": baseline["rows"][-1]["food"],
@@ -346,7 +346,7 @@ def run_trial(seed, trial_id, ticks):
         "baseline_produced_total": baseline_stats["produced_total"],
         "baseline_buffer_ticks": baseline_stats["buffer_ticks"],
         "baseline_ticks_to_self_sufficiency": baseline_stats["ticks_to_self_sufficiency"],
-        "baseline_reserva_protegida_pct": baseline["reserva_protegida_pct"],
+        "baseline_protected_reserve_pct": baseline["protected_reserve_pct"],
         "baseline_death_events": baseline["death_events"],
         "baseline_series": baseline["series"],
         "isru_crew_alive": isru["crew_alive"],
@@ -356,24 +356,24 @@ def run_trial(seed, trial_id, ticks):
         "isru_produced_total": isru_stats["produced_total"],
         "isru_buffer_ticks": isru_stats["buffer_ticks"],
         "isru_ticks_to_self_sufficiency": isru_stats["ticks_to_self_sufficiency"],
-        "isru_reserva_protegida_pct": isru["reserva_protegida_pct"],
+        "isru_protected_reserve_pct": isru["protected_reserve_pct"],
         "isru_death_events": isru["death_events"],
         "isru_series": isru["series"],
     }
 
 
 def _parse_death_causes(container="biosim-biosim-server-1"):
-    """Un unico pase por `docker logs` (no por trial, para no releer un log
-    que solo crece durante todo el batch) que construye un lookup
-    (nombre, tick) -> {causas vistas}. Varios trials concurrentes comparten
-    este mismo stream sin sim_id en la linea, asi que una colision (mismo
-    nombre muriendo en el mismo tick en dos trials distintos, con causas
-    distintas) es posible aunque rara - se marca como ambigua en vez de
-    adivinar, ver _annotate_death_causes."""
+    """A single pass over `docker logs` (not per trial, so as not to reread
+    a log that only grows throughout the whole batch) building a lookup
+    (name, tick) -> {causes seen}. Several concurrent trials share this same
+    stream with no sim_id on the line, so a collision (same name dying on
+    the same tick in two different trials, with different causes) is
+    possible though rare - it's marked ambiguous instead of guessed, see
+    _annotate_death_causes."""
     try:
         proc = subprocess.run(["docker", "logs", container], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        print(f"      >>> aviso: no se pudo leer 'docker logs {container}' para causas de muerte: {exc}")
+        print(f"      >>> warning: could not read 'docker logs {container}' for death causes: {exc}")
         return {}
     causes = {}
     for line in proc.stdout.splitlines() + proc.stderr.splitlines():
@@ -393,16 +393,16 @@ def _annotate_death_causes(results, causes):
                 if len(matches) == 1:
                     event["cause"] = next(iter(matches))
                 elif len(matches) > 1:
-                    event["cause"] = f"ambigua ({'/'.join(sorted(matches))})"
+                    event["cause"] = f"ambiguous ({'/'.join(sorted(matches))})"
                 else:
-                    event["cause"] = "desconocida"
+                    event["cause"] = "unknown"
 
 
 def run_batch(n_trials, ticks, seed0, max_workers):
-    """Un trial que falle (p.ej. advance_tick agota sus reintentos ante un
-    corte de conexion real - ver biosim_client._request) no debe tirar todo
-    el batch: se registra y se sigue con el resto, para no perder horas de
-    computo ya hechas por un solo fallo puntual."""
+    """A trial that fails (e.g. advance_tick exhausts its retries against a
+    real connection drop - see biosim_client._request) must not take down
+    the whole batch: it's logged and the rest continue, so a single
+    one-off failure doesn't lose hours of compute already done."""
     results = []
     failed = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -413,9 +413,9 @@ def run_batch(n_trials, ticks, seed0, max_workers):
                 results.append(future.result())
             except Exception as exc:
                 failed.append(trial_id)
-                print(f"      >>> trial {trial_id} fallo y se descarta: {exc}")
+                print(f"      >>> trial {trial_id} failed and is discarded: {exc}")
     if failed:
-        print(f"AVISO: {len(failed)}/{n_trials} trials fallaron y se excluyen del informe: {sorted(failed)}")
+        print(f"WARNING: {len(failed)}/{n_trials} trials failed and are excluded from the report: {sorted(failed)}")
     results.sort(key=lambda r: r["trial_id"])
 
     if results:
@@ -426,7 +426,7 @@ def run_batch(n_trials, ticks, seed0, max_workers):
 def print_summary_table(results, ticks):
     n = len(results)
     if n == 0:
-        print("Ningun trial completado con exito - nada que resumir.")
+        print("No trial completed successfully - nothing to summarize.")
         return
     baseline_survival = sum(1 for r in results if r["baseline_crew_alive"] == r["crew_total"]) / n * 100
     isru_survival = sum(1 for r in results if r["isru_crew_alive"] == r["crew_total"]) / n * 100
@@ -437,38 +437,38 @@ def print_summary_table(results, ticks):
     isru_wins = sum(1 for r in results if r["isru_food_final"] > r["baseline_food_final"])
 
     print()
-    print(f"=== RESUMEN MONTE CARLO ({n} trials pareados, {ticks} ticks cada uno) ===")
-    print(f"{'metrica':<32}{'baseline':>14}{'ISRU':>14}")
-    print(f"{'tripulacion superviviente %':<32}{baseline_survival:>14.1f}{isru_survival:>14.1f}")
-    print(f"{'autosuficiencia media %':<32}{baseline_ratio:>14.1f}{isru_ratio:>14.1f}")
-    print(f"{'comida final media (kg)':<32}{baseline_food:>14.1f}{isru_food:>14.1f}")
-    print(f"ISRU produjo mas comida final que baseline en {isru_wins}/{n} trials ({isru_wins/n*100:.1f}%)")
+    print(f"=== MONTE CARLO SUMMARY ({n} paired trials, {ticks} ticks each) ===")
+    print(f"{'metric':<32}{'baseline':>14}{'ISRU':>14}")
+    print(f"{'crew survival %':<32}{baseline_survival:>14.1f}{isru_survival:>14.1f}")
+    print(f"{'mean self-sufficiency %':<32}{baseline_ratio:>14.1f}{isru_ratio:>14.1f}")
+    print(f"{'mean final food (kg)':<32}{baseline_food:>14.1f}{isru_food:>14.1f}")
+    print(f"ISRU produced more final food than baseline in {isru_wins}/{n} trials ({isru_wins/n*100:.1f}%)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Monte Carlo pareado baseline vs ISRU bajo fallos aleatorios.")
+    parser = argparse.ArgumentParser(description="Paired Monte Carlo comparison of baseline vs ISRU under random faults.")
     parser.add_argument("--trials", type=int, default=12)
     parser.add_argument("--ticks", type=int, default=500)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=3,
-                         help="menos presion concurrente sobre el servidor BioSim en tandas largas")
-    parser.add_argument("--report", type=str, default="reports/reporte_monte_carlo.html",
-                         help="ruta del informe HTML (metricas de exito + desglose de fallos, "
-                              "carpeta creada si no existe)")
+                         help="less concurrent pressure on the BioSim server for long batches")
+    parser.add_argument("--report", type=str, default="reports/monte_carlo_report.html",
+                         help="path for the HTML report (success metrics + fault breakdown, "
+                              "folder created if missing)")
     args = parser.parse_args()
 
-    print(f"Corriendo {args.trials} trials pareados x {args.ticks} ticks, "
-          f"seed base={args.seed}, {args.workers} hilos...")
+    print(f"Running {args.trials} paired trials x {args.ticks} ticks, "
+          f"base seed={args.seed}, {args.workers} threads...")
     t0 = time.time()
     results = run_batch(args.trials, args.ticks, args.seed, args.workers)
     elapsed = time.time() - t0
-    print(f"Terminado en {elapsed:.1f}s ({elapsed / args.trials:.1f}s/trial de media).")
+    print(f"Finished in {elapsed:.1f}s ({elapsed / args.trials:.1f}s/trial on average).")
 
     print_summary_table(results, args.ticks)
 
     meta = {"trials": args.trials, "ticks": args.ticks, "seed": args.seed}
     write_report(args.report, meta, results)
-    print(f"Informe completo (metricas de exito + desglose de fallos): {args.report}")
+    print(f"Full report (success metrics + fault breakdown): {args.report}")
 
 
 if __name__ == "__main__":
