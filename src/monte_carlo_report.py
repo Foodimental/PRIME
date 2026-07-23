@@ -1,11 +1,11 @@
 # src/monte_carlo_report.py
-"""Informe HTML del Monte Carlo baseline-vs-ISRU (ver monte_carlo.py):
-metricas de exito de mision comparadas entre los dos escenarios (tablas +
-graficas) y desglose de que fallos se sortearon en cada trial y cual fue su
-impacto. Mismo estilo visual que html_report.py (reutiliza sus constantes
-de color y helpers), pero es un informe AGREGADO sobre N trials - no una
-serie temporal de una sola mision, por eso no reusa line_chart (pensado
-para eje X = tick) ni module_table."""
+"""HTML report for the Monte Carlo baseline-vs-ISRU batch (see
+monte_carlo.py): mission success metrics compared between the two scenarios
+(tables + charts) and a breakdown of which faults were rolled per trial and
+what their impact was. Same visual style as html_report.py (reuses its color
+constants and helpers), but this is an AGGREGATE report over N trials - not
+a single mission's time series, which is why it doesn't reuse line_chart
+(built for X axis = tick) or module_table."""
 import statistics
 from collections import Counter
 from pathlib import Path
@@ -117,9 +117,9 @@ def _survival_chart(results):
     _style_axes(ax)
     rates = [_survival_rate(results, "baseline"), _survival_rate(results, "isru")]
     ax.bar(["baseline", "ISRU"], rates, color=[COLOR_BASELINE, BRAND_PRIMARY])
-    ax.set_ylabel("% trials con tripulacion 100% viva", fontsize=8)
+    ax.set_ylabel("% trials with 100% crew alive", fontsize=8)
     ax.set_ylim(0, 105)
-    ax.set_title("Supervivencia de la tripulacion", fontsize=10, fontweight="bold", loc="left")
+    ax.set_title("Crew survival", fontsize=10, fontweight="bold", loc="left")
     return _fig_to_base64(fig)
 
 
@@ -149,21 +149,20 @@ def _fault_frequency_table(results):
     return _metric_table(["Fallo", "Veces sorteado", "% de trials"], rows)
 
 
-def _fmt_dias(ticks_value):
+def _fmt_days(ticks_value):
     return f"{ticks_value / 24:.1f} d" if ticks_value is not None else "n/a"
 
 
 def _wellbeing_table(results):
-    """Metricas comparables entre baseline e ISRU (a diferencia de
-    wellbeing.risk, que lee campos de la printer que en baseline nunca
-    se actualizan y siempre da 100% de riesgo constante - ver
-    CrewWellbeing): nivel minimo de comida alcanzado, reserva de
-    emergencia en dias (buffer_ticks: cuanto aguantaria la reserva Tierra
-    si la produccion se parase hoy) y el cruce de autosuficiencia
-    (ticks_to_self_sufficiency: cuando la produccion acumulada alcanzaria
-    al consumo acumulado, al ritmo reciente). Ninguna depende de la
-    printer en si, solo de stores/consumo que existen igual en los dos
-    escenarios."""
+    """Metrics comparable between baseline and ISRU (unlike wellbeing.risk,
+    which reads printer fields that never get updated in baseline and
+    always give a constant 100% risk - see CrewWellbeing): minimum food
+    level reached, emergency reserve in days (buffer_ticks: how long the
+    Earth reserve would last if production stopped today), and the
+    self-sufficiency crossover (ticks_to_self_sufficiency: when accumulated
+    production would catch up to accumulated consumption, at the recent
+    pace). None of these depend on the printer itself, only on
+    stores/consumption that exist the same way in both scenarios."""
     baseline_min = [r["baseline_min_food"] for r in results]
     isru_min = [r["isru_min_food"] for r in results]
 
@@ -181,41 +180,41 @@ def _wellbeing_table(results):
 
     n = len(results)
     rows = [
-        ("Nivel minimo de comida alcanzado (kg)",
+        ("Minimum food level reached (kg)",
          f"{_mean(baseline_min):.1f}", f"{_mean(isru_min):.1f}",
          f"{min(baseline_min):.1f}", f"{min(isru_min):.1f}"),
-        ("Reserva de emergencia si la produccion parase hoy",
-         _fmt_dias(_mean(baseline_buf_known)) if baseline_buf_known else "n/a",
-         _fmt_dias(_mean(isru_buf_known)) if isru_buf_known else "n/a",
-         _fmt_dias(min(baseline_buf_known)) if baseline_buf_known else "n/a",
-         _fmt_dias(min(isru_buf_known)) if isru_buf_known else "n/a"),
-        ("Trials que ya alcanzaron autosuficiencia (cruce)",
+        ("Emergency reserve if production stopped today",
+         _fmt_days(_mean(baseline_buf_known)) if baseline_buf_known else "n/a",
+         _fmt_days(_mean(isru_buf_known)) if isru_buf_known else "n/a",
+         _fmt_days(min(baseline_buf_known)) if baseline_buf_known else "n/a",
+         _fmt_days(min(isru_buf_known)) if isru_buf_known else "n/a"),
+        ("Trials that already reached self-sufficiency (crossover)",
          f"{baseline_reached}/{n}", f"{isru_reached}/{n}", "-", "-"),
-        ("Cruce pendiente, ritmo reciente (dias mas)",
-         _fmt_dias(_mean(baseline_pending)) if baseline_pending else "n/a (ninguno pendiente convergente)",
-         _fmt_dias(_mean(isru_pending)) if isru_pending else "n/a (ninguno pendiente convergente)",
+        ("Pending crossover, recent pace (days more)",
+         _fmt_days(_mean(baseline_pending)) if baseline_pending else "n/a (none pending/converging)",
+         _fmt_days(_mean(isru_pending)) if isru_pending else "n/a (none pending/converging)",
          "-", "-"),
     ]
     return _metric_table(
-        ["Metrica", "Media (baseline)", "Media (ISRU)", "Peor caso (baseline)", "Peor caso (ISRU)"],
+        ["Metric", "Mean (baseline)", "Mean (ISRU)", "Worst case (baseline)", "Worst case (ISRU)"],
         rows,
     )
 
 
 def _death_causes_table(results):
-    """Desglose de causas REALES de muerte (leidas del log SLF4J de BioSim,
-    ver monte_carlo._parse_death_causes - no una inferencia a partir del
-    estado en el momento de morir)."""
+    """Breakdown of REAL causes of death (read from BioSim's SLF4J log, see
+    monte_carlo._parse_death_causes - not an inference from the state at the
+    moment of death)."""
     counts = {"baseline": Counter(), "isru": Counter()}
     for r in results:
         for scenario in ("baseline", "isru"):
             for event in r[f"{scenario}_death_events"]:
-                counts[scenario][event.get("cause", "desconocida")] += 1
+                counts[scenario][event.get("cause", "unknown")] += 1
     all_causes = sorted(set(counts["baseline"]) | set(counts["isru"]))
     if not all_causes:
-        return "<p><em>Ninguna muerte registrada en este batch.</em></p>"
+        return "<p><em>No deaths recorded in this batch.</em></p>"
     rows = [(cause, str(counts["baseline"][cause]), str(counts["isru"][cause])) for cause in all_causes]
-    return _metric_table(["Causa", "Muertes baseline", "Muertes ISRU"], rows)
+    return _metric_table(["Cause", "Baseline deaths", "ISRU deaths"], rows)
 
 
 def _death_detail_rows(results):
@@ -225,23 +224,23 @@ def _death_detail_rows(results):
             for event in r[f"{scenario}_death_events"]:
                 detail.append({
                     "trial": r["trial_id"],
-                    "escenario": label,
-                    "tripulante": event["name"],
+                    "scenario": label,
+                    "crew_member": event["name"],
                     "tick": event["tick"],
-                    "causa": event.get("cause", "desconocida"),
+                    "cause": event.get("cause", "unknown"),
                 })
     return detail
 
 
 def _mean_trajectory(results, scenario, key):
-    """Serie temporal media de `key` (food/water/power/food_impr_total/
-    crew_alive) agregando la serie muestreada (~60 puntos, ver
-    monte_carlo.run_scenario) de cada trial. Un trial con extincion total de
-    la tripulacion corta su serie antes de tiempo (ver el early-break de
-    run_scenario) - en vez de descartarlo de la media a partir de ahi (lo
-    que haria desaparecer justo a los trials mas graves de la cola de la
-    grafica), se usa forward-fill: el ultimo valor conocido de ese trial se
-    mantiene para las muestras posteriores a su fin."""
+    """Mean time series of `key` (food/water/power/food_impr_total/
+    crew_alive) aggregating each trial's sampled series (~60 points, see
+    monte_carlo.run_scenario). A trial where the crew goes fully extinct
+    cuts its series short (see run_scenario's early-break) - instead of
+    dropping it from the mean from that point on (which would make exactly
+    the worst-case trials disappear from the tail of the chart),
+    forward-fill is used: that trial's last known value is held for samples
+    past its end."""
     all_ticks = sorted({s["tick"] for r in results for s in r[f"{scenario}_series"]})
     trajectory = []
     for tick in all_ticks:
@@ -273,9 +272,9 @@ def _trajectory_chart(results, key, ylabel, title):
 
 
 def _fault_impact_table(results):
-    """Para cada tipo de fallo: autosuficiencia media de ISRU en los trials
-    QUE lo sortearon vs los que NO lo sortearon - para ver cuales pesan mas
-    sobre la produccion de comida del ISRU."""
+    """For each fault type: ISRU's mean self-sufficiency in the trials that
+    DID roll it vs the ones that DIDN'T - to see which ones weigh most on
+    ISRU's food production."""
     all_types = sorted({entry["type"] for r in results for entry in r["schedule"]})
     rows = []
     for fault_type in all_types:
@@ -290,7 +289,7 @@ def _fault_impact_table(results):
             str(len(with_fault)),
         ))
     return _metric_table(
-        ["Fallo", "Autosuf. ISRU media CON este fallo", "Autosuf. ISRU media SIN el", "N trials con el fallo"],
+        ["Fault", "Mean ISRU self-suf. WITH this fault", "Mean ISRU self-suf. WITHOUT it", "N trials with the fault"],
         rows,
     )
 
@@ -300,39 +299,40 @@ def _trial_detail_rows(results):
     for r in results:
         detail.append({
             "trial": r["trial_id"],
-            "n_fallos": r["n_faults"],
-            "fallos": ", ".join(_fault_label(e["type"]) for e in r["schedule"]),
-            "baseline_viva": f"{r['baseline_crew_alive']}/{r['crew_total']}",
-            "baseline_comida": r["baseline_food_final"],
-            "baseline_autosuf": r["baseline_ratio_total"],
-            "isru_viva": f"{r['isru_crew_alive']}/{r['crew_total']}",
-            "isru_comida": r["isru_food_final"],
-            "isru_autosuf": r["isru_ratio_total"],
+            "n_faults": r["n_faults"],
+            "faults": ", ".join(_fault_label(e["type"]) for e in r["schedule"]),
+            "baseline_alive": f"{r['baseline_crew_alive']}/{r['crew_total']}",
+            "baseline_food": r["baseline_food_final"],
+            "baseline_selfsuf": r["baseline_ratio_total"],
+            "isru_alive": f"{r['isru_crew_alive']}/{r['crew_total']}",
+            "isru_food": r["isru_food_final"],
+            "isru_selfsuf": r["isru_ratio_total"],
         })
     return detail
 
 
 def _fault_schedule_rows(results):
-    """Una fila por CADA fallo disparado en CADA trial (tick/duracion/
-    intensidad/objetivo) - el desglose fino, no solo el conteo agregado."""
+    """One row per EACH fault triggered in EACH trial (tick/duration/
+    intensity/target) - the fine-grained breakdown, not just the aggregate
+    count."""
     detail = []
     for r in results:
         for entry in r["schedule"]:
             intensity = entry.get("intensity")
             detail.append({
                 "trial": r["trial_id"],
-                "fallo": _fault_label(entry["type"]),
+                "fault": _fault_label(entry["type"]),
                 "tick": entry["tick"],
-                "duracion": entry.get("duration", "-"),
-                "intensidad": intensity.replace("_MALF", "") if intensity else "-",
-                "objetivo": entry.get("store") or entry.get("target") or "-",
+                "duration": entry.get("duration", "-"),
+                "intensity": intensity.replace("_MALF", "") if intensity else "-",
+                "target": entry.get("store") or entry.get("target") or "-",
             })
     return detail
 
 
 def render_report(meta, results):
     if not results:
-        body = "<p><em>Sin trials.</em></p>"
+        body = "<p><em>No trials.</em></p>"
     else:
         n = len(results)
         isru_food_wins = sum(1 for r in results if r["isru_food_final"] > r["baseline_food_final"])
@@ -349,96 +349,96 @@ def render_report(meta, results):
         death_causes_table = _death_causes_table(results)
         death_detail = _death_detail_rows(results)
         death_table = dict_table(
-            ["Trial", "Escenario", "Tripulante", "Tick", "Causa"],
+            ["Trial", "Scenario", "Crew member", "Tick", "Cause"],
             death_detail,
-            keys=["trial", "escenario", "tripulante", "tick", "causa"],
-        ) if death_detail else "<p><em>Ninguna muerte registrada en este batch.</em></p>"
+            keys=["trial", "scenario", "crew_member", "tick", "cause"],
+        ) if death_detail else "<p><em>No deaths recorded in this batch.</em></p>"
 
-        food_traj_chart = _trajectory_chart(results, "food", "Food_Store (kg)", "Comida en store (media, baseline vs ISRU)")
-        water_traj_chart = _trajectory_chart(results, "water", "Potable_Water_Store", "Agua potable en store (media)")
-        power_traj_chart = _trajectory_chart(results, "power", "General_Power_Store", "Energia en store (media)")
+        food_traj_chart = _trajectory_chart(results, "food", "Food_Store (kg)", "Food in store (mean, baseline vs ISRU)")
+        water_traj_chart = _trajectory_chart(results, "water", "Potable_Water_Store", "Potable water in store (mean)")
+        power_traj_chart = _trajectory_chart(results, "power", "General_Power_Store", "Power in store (mean)")
         production_traj_chart = _trajectory_chart(
-            results, "food_impr_total", "comida impresa acumulada (kg)", "Produccion acumulada por printer (media)")
-        crew_traj_chart = _trajectory_chart(results, "crew_alive", "tripulantes vivos", "Tripulacion viva a lo largo de la mision (media)")
+            results, "food_impr_total", "accumulated printed food (kg)", "Accumulated printer production (mean)")
+        crew_traj_chart = _trajectory_chart(results, "crew_alive", "crew alive", "Crew alive over the mission (mean)")
 
         trial_detail = _trial_detail_rows(results)
         trial_table = dict_table(
-            ["Trial", "N fallos", "Fallos", "Tripulacion (baseline)", "Comida (baseline)", "Autosuf. (baseline)",
-             "Tripulacion (ISRU)", "Comida (ISRU)", "Autosuf. (ISRU)"],
+            ["Trial", "N faults", "Faults", "Crew (baseline)", "Food (baseline)", "Self-suf. (baseline)",
+             "Crew (ISRU)", "Food (ISRU)", "Self-suf. (ISRU)"],
             trial_detail,
-            keys=["trial", "n_fallos", "fallos", "baseline_viva", "baseline_comida", "baseline_autosuf",
-                  "isru_viva", "isru_comida", "isru_autosuf"],
+            keys=["trial", "n_faults", "faults", "baseline_alive", "baseline_food", "baseline_selfsuf",
+                  "isru_alive", "isru_food", "isru_selfsuf"],
         )
 
         schedule_detail = _fault_schedule_rows(results)
         schedule_table = dict_table(
-            ["Trial", "Fallo", "Tick", "Duracion", "Intensidad", "Objetivo"],
+            ["Trial", "Fault", "Tick", "Duration", "Intensity", "Target"],
             schedule_detail,
-            keys=["trial", "fallo", "tick", "duracion", "intensidad", "objetivo"],
+            keys=["trial", "fault", "tick", "duration", "intensity", "target"],
         )
 
         body = f'''
   <div class="summary">
     <div class="stat"><span class="label">Trials</span><span class="value">{n}</span></div>
     <div class="stat"><span class="label">Ticks/trial</span><span class="value">{meta.get("ticks", "?")}</span></div>
-    <div class="stat"><span class="label">ISRU gana en comida final</span>
+    <div class="stat"><span class="label">ISRU wins on final food</span>
       <span class="value">{isru_food_wins}/{n} ({100 * isru_food_wins / n:.0f}%)</span></div>
-    <div class="stat"><span class="label">Supervivencia baseline</span>
+    <div class="stat"><span class="label">Baseline survival</span>
       <span class="value">{_survival_rate(results, "baseline"):.0f}%</span></div>
-    <div class="stat"><span class="label">Supervivencia ISRU</span>
+    <div class="stat"><span class="label">ISRU survival</span>
       <span class="value">{_survival_rate(results, "isru"):.0f}%</span></div>
   </div>
 
-  <h2>Metricas de exito de mision</h2>
-  <p class="subtitle">"Cobertura local de produccion" es 0% en baseline por construccion (la printer nunca corre
-    alli) - no es un fallo a corregir, es el hecho que motiva la comparacion. "Reserva Tierra protegida" es el score
-    pensado para comparar: que fraccion del stock inicial + todo lo reabastecido desde la Tierra sigue intacta al
-    final - decae con el consumo normal en los dos escenarios, y mas rapido si earth_supply_cutoff corta el
-    reabastecimiento, pero en ISRU la comida impresa cubre el consumo primero y protege esa reserva.</p>
+  <h2>Mission success metrics</h2>
+  <p class="subtitle">"Local production coverage" is 0% in baseline by construction (the printer never runs
+    there) - not a fault to fix, it's the very fact that motivates the comparison. "Earth reserve protected" is the
+    score meant for comparison: what fraction of the initial stock + everything resupplied from Earth is still
+    intact at the end - it decays under normal consumption in both scenarios, and faster if earth_supply_cutoff cuts
+    the resupply, but in ISRU printed food covers consumption first and protects that reserve.</p>
   <div class="tables-grid"><div>{summary_table}</div></div>
   <div class="chart-grid">
-    <figure class="chart"><img src="data:image/png;base64,{food_chart}" alt="Comida final por trial"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{ratio_chart}" alt="Autosuficiencia por trial"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{survival_chart}" alt="Supervivencia"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{food_chart}" alt="Final food per trial"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{ratio_chart}" alt="Self-sufficiency per trial"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{survival_chart}" alt="Survival"></figure>
   </div>
 
-  <h2>Bienestar / seguridad de la tripulacion (comparable)</h2>
-  <p class="subtitle">wellbeing.risk no entra aqui: depende de la printer, que en baseline nunca corre y da un
-    100% de riesgo constante por diseno - estas tres si son identicas en su definicion en los dos escenarios.</p>
+  <h2>Crew wellbeing / safety (comparable)</h2>
+  <p class="subtitle">wellbeing.risk doesn't factor in here: it depends on the printer, which never runs in
+    baseline and gives a constant 100% risk by design - these three are identically defined in both scenarios.</p>
   <div class="tables-grid"><div>{wellbeing_table}</div></div>
 
-  <h2>Causas de muerte</h2>
-  <p class="subtitle">Causa real, leida del log de BioSim (no inferida) - ver monte_carlo._parse_death_causes.</p>
+  <h2>Causes of death</h2>
+  <p class="subtitle">Real cause, read from BioSim's log (not inferred) - see monte_carlo._parse_death_causes.</p>
   <div class="tables-grid"><div>{death_causes_table}</div></div>
   {death_table}
 
-  <h2>Desglose de fallos</h2>
+  <h2>Fault breakdown</h2>
   <div class="chart-grid">
-    <figure class="chart"><img src="data:image/png;base64,{fault_freq_chart}" alt="Frecuencia de fallos"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{fault_freq_chart}" alt="Fault frequency"></figure>
   </div>
   <div class="tables-grid">
-    <div><h3>Frecuencia</h3>{fault_freq_table}</div>
-    <div><h3>Impacto en autosuficiencia (ISRU)</h3>{fault_impact_table}</div>
+    <div><h3>Frequency</h3>{fault_freq_table}</div>
+    <div><h3>Impact on self-sufficiency (ISRU)</h3>{fault_impact_table}</div>
   </div>
 
-  <h2>Stores y produccion a lo largo de la mision (media de todos los trials)</h2>
+  <h2>Stores and production over the mission (mean of all trials)</h2>
   <div class="chart-grid">
-    <figure class="chart"><img src="data:image/png;base64,{food_traj_chart}" alt="Comida en store"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{production_traj_chart}" alt="Produccion acumulada"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{water_traj_chart}" alt="Agua potable en store"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{power_traj_chart}" alt="Energia en store"></figure>
-    <figure class="chart"><img src="data:image/png;base64,{crew_traj_chart}" alt="Tripulacion viva"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{food_traj_chart}" alt="Food in store"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{production_traj_chart}" alt="Accumulated production"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{water_traj_chart}" alt="Potable water in store"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{power_traj_chart}" alt="Power in store"></figure>
+    <figure class="chart"><img src="data:image/png;base64,{crew_traj_chart}" alt="Crew alive"></figure>
   </div>
 
-  <h2>Detalle por trial</h2>
+  <h2>Per-trial detail</h2>
   {trial_table}
 
-  <h2>Fallos disparados (uno por fila)</h2>
+  <h2>Faults triggered (one per row)</h2>
   {schedule_table}
 '''
 
     html = f'''<!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Monte Carlo: baseline vs ISRU - Mars to Table</title>
