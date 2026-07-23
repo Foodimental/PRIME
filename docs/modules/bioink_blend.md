@@ -1,4 +1,4 @@
-# `bioink_blend` — Biotinta Processing, Stage 2/2
+# `bioink_blend` — Bioink Processing, Stage 2/2
 
 Source: [`src/modules/bioink_blend.py`](../../src/modules/bioink_blend.py)
 XML modules: `BioinkProcessing_Blend_Insitu`, `BioinkProcessing_Blend_Earth`
@@ -24,9 +24,9 @@ behavior: an Injector **never combines connector types** — each resource
 channel is independent, and a `foodProducer`/`biomassProducer` pushes
 *exactly* what its own same-type consumer collected that tick, never what a
 different-type consumer on the same module collected. An earlier single-
-Injector design (one `foodConsumer` for Tierra + one `biomassConsumer` for
+Injector design (one `foodConsumer` for Earth + one `biomassConsumer` for
 Insitu → one `foodProducer` for Final) silently dropped the entire in-situ
-fraction: `Final_Bioink_Store` only ever received the Tierra fraction
+fraction: `Final_Bioink_Store` only ever received the Earth fraction
 (confirmed live — the measured final/insitu ratio matched exactly what that
 bug predicts).
 
@@ -43,7 +43,7 @@ either side.
 ## Control strategy
 
 Blends toward `RATIO_INSITU_TARGET` (0.60) / `RATIO_EARTH_TARGET` (0.40),
-scaled by whichever of {in-situ availability, Tierra availability, power} is
+scaled by whichever of {in-situ availability, Earth availability, power} is
 tightest. **Emergency mode**: if `Earth_Bioink_Store` falls below
 `EARTH_CRITICAL_THRESHOLD` (50), the target shifts to
 `EMERGENCY_RATIO_INSITU` (0.90) — prioritize the in-situ fraction over the
@@ -55,7 +55,7 @@ cannot do).
 
 ## Derived quality
 
-`calidad_biotinta = 0.5 × bioink_processing.viscosity + 0.5 × nutritional_score`,
+`bioink_quality = 0.5 × bioink_processing.viscosity + 0.5 × nutritional_score`,
 where `nutritional_score = 1 - |ratio_insitu - RATIO_INSITU_TARGET|`. Note
 this class reads `.viscosity` from its upstream
 [`bioink_processing`](bioink_processing.md) instance rather than
@@ -67,7 +67,7 @@ centrifuged, only known at that earlier stage.
 | key | meaning |
 |---|---|
 | `insitu` | actual in-situ fraction of the blend (target 0.60) |
-| `tierra` | actual Earth fraction of the blend (target 0.40) |
-| `calidad` | blended bioink quality (viscosity + nutritional ratio) |
+| `earth` | actual Earth fraction of the blend (target 0.40) |
+| `quality` | blended bioink quality (viscosity + nutritional ratio) |
 | `bioink` | total final bioink produced (sum of both parallel Injectors) |
-| `emerg` | emergency mode active (Tierra reserve critical) |
+| `emerg` | emergency mode active (Earth reserve critical) |

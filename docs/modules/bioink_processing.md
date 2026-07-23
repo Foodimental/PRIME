@@ -1,4 +1,4 @@
-# `bioink_processing` — Biotinta Processing, Stage 1/2
+# `bioink_processing` — Bioink Processing, Stage 1/2
 
 Source: [`src/modules/bioink_processing.py`](../../src/modules/bioink_processing.py)
 XML module: `BioinkProcessing_Centrifuge` (Injector)
@@ -93,5 +93,5 @@ when the internal `FaultTimer` expires — no external call needed.
 | `visc` | current viscosity (0–1, optimal 0.70 downstream) |
 | `paused` | centrifuging paused (F2 biomass below threshold) |
 | `insitu_out` | total in-situ bioink produced |
-| `agua_rec` | total grey water recovered |
+| `water_rec` | total grey water recovered |
 | `steril` | under-sterilization fault currently active |
