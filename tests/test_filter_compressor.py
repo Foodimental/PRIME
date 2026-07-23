@@ -1,8 +1,8 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, set_flow, read_actual_flow
-from src.modulos.co2_capturer import CO2Capturer
-from src.modulos.filter_compressor import (
+from src.modules.co2_capturer import CO2Capturer
+from src.modules.filter_compressor import (
     FilterCompressor, MODULE, MIN_COMPRESSOR_EFFICIENCY, NOMINAL_TEMPERATURE,
     COMPRESSOR_DEGRADATION_PER_ACTIVE_TICK, MIN_FILTER_EFFICIENCY,
     FILTER_DEGRADATION_PER_ACTIVE_TICK,
@@ -47,8 +47,8 @@ def test_proportional_power_in_middle_range():
 # --- emergency mode ---
 
 def test_emergency_ignores_wear_and_heat(monkeypatch):
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 1.0)  # no new storm
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 1.0)  # no new storm
     c = FilterCompressor(max_power=2000.0, critical_threshold=90000.0, auto_storms=False)
     c.filter_efficiency = 0.3
     c.compressor_efficiency = 0.3
@@ -59,8 +59,8 @@ def test_emergency_ignores_wear_and_heat(monkeypatch):
 
 
 def test_without_emergency_applies_wear_and_heat(monkeypatch):
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 1.0)  # no new storm
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 1.0)  # no new storm
     c = FilterCompressor(max_power=2000.0, max_threshold=60000.0, critical_threshold=90000.0, auto_storms=False)
     c.apply(sim_id=1, state=_buffer_state(70000.0))
     assert c.emergency_mode is False
@@ -121,8 +121,8 @@ def test_without_configured_rule_never_needs_maintenance():
 
 
 def test_auto_maintenance_applies_itself_in_apply(monkeypatch):
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 1.0)  # no new storm
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 1.0)  # no new storm
 
     c = FilterCompressor(critical_threshold=1e9, max_ticks_without_maintenance=3,
                           auto_maintenance=True, auto_storms=False)
@@ -196,8 +196,8 @@ def test_without_configured_rule_never_needs_filter_cleaning():
 
 
 def test_auto_filter_cleaning_applies_itself_in_apply(monkeypatch):
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 1.0)  # no new storm
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 1.0)  # no new storm
 
     c = FilterCompressor(critical_threshold=1e9, max_ticks_without_filter_cleaning=3,
                           auto_filter_cleaning=True, auto_storms=False)
@@ -253,11 +253,11 @@ def test_temperature_derate_drops_when_overheating():
 
 def test_storm_triggers_native_malfunction(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 0.0)  # always triggers
-    monkeypatch.setattr("src.modulos.filter_compressor.random.randint", lambda a, b: 3)
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 0.0)  # always triggers
+    monkeypatch.setattr("src.modules.filter_compressor.random.randint", lambda a, b: 3)
     monkeypatch.setattr(
-        "src.modulos.filter_compressor.trigger_filter_compressor_dust_storm",
+        "src.modules.filter_compressor.trigger_filter_compressor_dust_storm",
         lambda sim_id, intensity: calls.append(("start", sim_id, intensity)),
     )
 
@@ -271,9 +271,9 @@ def test_storm_triggers_native_malfunction(monkeypatch):
 
 def test_storm_ends_and_clears_malfunction(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
     monkeypatch.setattr(
-        "src.modulos.filter_compressor.end_filter_compressor_dust_storm",
+        "src.modules.filter_compressor.end_filter_compressor_dust_storm",
         lambda sim_id: calls.append(("end", sim_id)),
     )
 
@@ -291,7 +291,7 @@ def test_storm_ends_and_clears_malfunction(monkeypatch):
 def test_trigger_storm_by_hand_with_chosen_duration(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.filter_compressor.trigger_filter_compressor_dust_storm",
+        "src.modules.filter_compressor.trigger_filter_compressor_dust_storm",
         lambda sim_id, intensity: calls.append((sim_id, intensity)),
     )
 
@@ -304,10 +304,10 @@ def test_trigger_storm_by_hand_with_chosen_duration(monkeypatch):
 
 
 def test_auto_storms_false_never_triggers_on_its_own(monkeypatch):
-    monkeypatch.setattr("src.modulos.filter_compressor.set_flow", lambda *a, **k: None)
-    monkeypatch.setattr("src.modulos.filter_compressor.random.random", lambda: 0.0)  # would always "hit"
+    monkeypatch.setattr("src.modules.filter_compressor.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.filter_compressor.random.random", lambda: 0.0)  # would always "hit"
     monkeypatch.setattr(
-        "src.modulos.filter_compressor.trigger_filter_compressor_dust_storm",
+        "src.modules.filter_compressor.trigger_filter_compressor_dust_storm",
         lambda *a, **k: pytest.fail("should not trigger on its own with auto_storms=False"),
     )
 
@@ -334,17 +334,17 @@ def test_record_result_decomposes_metrics():
 
 
 def test_record_result_caps_output_by_co2_store_headroom():
-    # CO2_Store es pequeno a proposito (ver el XML) y se satura constante-
-    # mente - BioSim reporta en actualFlowRates lo que el compresor INTENTA
-    # sacar, no lo que realmente cupo en el store (verificado en vivo esta
-    # sesion). record_result debe capar por el hueco real calculado en
-    # apply(), o total_co2_compressed crece sin limite fisico ninguno.
+    # CO2_Store is small on purpose (see the XML) and saturates constantly -
+    # BioSim reports in actualFlowRates what the compressor TRIED to push
+    # out, not what actually fit in the store (verified live this
+    # session). record_result must cap it by the real headroom computed in
+    # apply(), or total_co2_compressed grows with no physical limit at all.
     c = FilterCompressor()
     c._co2_store_headroom = 50.0
     co2 = c.record_result(_flow_state(intake=1000.0, output=800.0))
     assert co2 == 50.0
     assert c.total_co2_compressed == 50.0
-    # lo que no cupo cuenta como perdido, no como comprimido
+    # whatever didn't fit counts as lost, not compressed
     assert c.total_co2_lost == pytest.approx(1000.0 - 50.0)
 
 
@@ -428,7 +428,7 @@ def test_storm_malfunction_zeroes_flows_and_recovers_after_clearing(sim_id):
     at once (unlike the graded VCCR behaviour), and clearing it resets the
     module to its XML-declared initial values - apply() has to re-assert
     its own desired flows afterwards, which it does every tick regardless."""
-    from src.modulos.malfunctions import trigger_filter_compressor_dust_storm, end_filter_compressor_dust_storm
+    from src.modules.malfunctions import trigger_filter_compressor_dust_storm, end_filter_compressor_dust_storm
 
     set_flow(sim_id, MODULE, "consumers/Power", 500.0)
     advance_tick(sim_id)

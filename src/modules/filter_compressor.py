@@ -1,4 +1,4 @@
-# src/modulos/filter_compressor.py
+# src/modules/filter_compressor.py
 import random
 
 from ..biosim_client import set_flow, read_actual_flow
@@ -51,7 +51,7 @@ class FilterCompressor:
     and the compressor wearing out mechanically plus heat build-up - each
     with its own maintenance action and rule-based or automatic servicing,
     dust storms -random or scheduled- via a native BioSim malfunction (see
-    src/modulos/malfunctions.py; on a plain Injector any malfunction zeroes
+    src/modules/malfunctions.py; on a plain Injector any malfunction zeroes
     ALL of its flows until cleared, there's no graded severity like on the
     VCCR-based CO2Capturer), emergency mode, and accumulated production
     metrics."""

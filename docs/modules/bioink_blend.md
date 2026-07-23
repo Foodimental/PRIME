@@ -1,6 +1,6 @@
 # `bioink_blend` — Biotinta Processing, Stage 2/2
 
-Source: [`src/modulos/bioink_blend.py`](../../src/modulos/bioink_blend.py)
+Source: [`src/modules/bioink_blend.py`](../../src/modules/bioink_blend.py)
 XML modules: `BioinkProcessing_Blend_Insitu`, `BioinkProcessing_Blend_Earth`
 (two Injectors in parallel)
 

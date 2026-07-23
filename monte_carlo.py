@@ -26,17 +26,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from src.biosim_client import start_simulation, advance_tick, read_simulation_state
-from src.modulos.co2_capturer import CO2Capturer
-from src.modulos.filter_compressor import FilterCompressor
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.fusarium_fermenter import FusariumFermenter
-from src.modulos.bioink_processing import BioinkProcessing
-from src.modulos.bioink_blend import BioinkBlend
-from src.modulos.printer_3d import Printer3D
-from src.modulos.hygiene_grey_water import HygieneGreyWater
-from src.modulos.crew_wellbeing import CrewWellbeing
-from src.modulos.power_backup import PowerBackup
-from src.modulos.malfunctions import (
+from src.modules.co2_capturer import CO2Capturer
+from src.modules.filter_compressor import FilterCompressor
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.fusarium_fermenter import FusariumFermenter
+from src.modules.bioink_processing import BioinkProcessing
+from src.modules.bioink_blend import BioinkBlend
+from src.modules.printer_3d import Printer3D
+from src.modules.hygiene_grey_water import HygieneGreyWater
+from src.modules.crew_wellbeing import CrewWellbeing
+from src.modules.power_backup import PowerBackup
+from src.modules.malfunctions import (
     FaultTimer, REAL_STORES,
     trigger_store_leak, trigger_store_capacity_loss, end_store_fault,
     trigger_culture_contamination,

@@ -1,4 +1,4 @@
-# src/modulos/hygiene_grey_water.py
+# src/modules/hygiene_grey_water.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 

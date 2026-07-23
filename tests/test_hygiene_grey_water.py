@@ -1,7 +1,7 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, read_actual_flow
-from src.modulos.hygiene_grey_water import (
+from src.modules.hygiene_grey_water import (
     HygieneGreyWater, MODULE, POTABLE_WATER_TARGET, HYGIENE_GREY_WATER_TARGET,
 )
 
@@ -39,9 +39,9 @@ class _FlowRecorder:
 # --- unit (no server) ---
 
 def test_grey_output_is_unconditional_on_potable_availability(monkeypatch):
-    # El agua gris de hygiene no esta ligada 1:1 al agua potable consumida
-    # (ver modulo docstring) - se produce el objetivo completo cada tick.
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", lambda *a, **k: None)
+    # Hygiene's grey water isn't tied 1:1 to potable water consumed (see
+    # the module docstring) - the full target is produced every tick.
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", lambda *a, **k: None)
     h = HygieneGreyWater()
     actual = h.apply(sim_id=1, state=_state(potable=0.0))
     assert actual == pytest.approx(HYGIENE_GREY_WATER_TARGET)
@@ -49,7 +49,7 @@ def test_grey_output_is_unconditional_on_potable_availability(monkeypatch):
 
 def test_potable_consumption_hits_target_when_abundant(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", recorder)
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", recorder)
     h = HygieneGreyWater()
     h.apply(sim_id=1, state=_state(potable=40000.0))
     assert recorder.calls["consumers/PotableWater"] == pytest.approx(POTABLE_WATER_TARGET)
@@ -57,7 +57,7 @@ def test_potable_consumption_hits_target_when_abundant(monkeypatch):
 
 def test_potable_consumption_scales_down_when_scarce(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", recorder)
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", recorder)
     h = HygieneGreyWater()
     h.apply(sim_id=1, state=_state(potable=2.0))
     assert recorder.calls["consumers/PotableWater"] == pytest.approx(2.0)
@@ -65,7 +65,7 @@ def test_potable_consumption_scales_down_when_scarce(monkeypatch):
 
 def test_potable_consumption_zero_when_none_available(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", recorder)
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", recorder)
     h = HygieneGreyWater()
     h.apply(sim_id=1, state=_state(potable=0.0))
     assert recorder.calls["consumers/PotableWater"] == 0.0
@@ -73,7 +73,7 @@ def test_potable_consumption_zero_when_none_available(monkeypatch):
 
 def test_custom_targets_are_respected(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", recorder)
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", recorder)
     h = HygieneGreyWater(potable_target=1.0, grey_target=10.0)
     actual = h.apply(sim_id=1, state=_state(potable=40000.0))
     assert actual == pytest.approx(10.0)
@@ -83,7 +83,7 @@ def test_custom_targets_are_respected(monkeypatch):
 # --- store levels (for the report's recycling chart) ---
 
 def test_apply_tracks_current_store_levels(monkeypatch):
-    monkeypatch.setattr("src.modulos.hygiene_grey_water.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.hygiene_grey_water.set_flow", lambda *a, **k: None)
     h = HygieneGreyWater()
     h.apply(sim_id=1, state=_state(potable=12345.0, grey=6789.0))
     assert h.potable_water_level == pytest.approx(12345.0)
@@ -106,10 +106,10 @@ def test_record_result_accumulates_from_actual_flows():
 # --- real integration against the BioSim server ---
 
 def test_apply_and_advance_tick_really_adds_grey_water(sim_id):
-    # Grey_Water_Store/Potable_Water_Store tambien reciben trafico de otros
-    # modulos nativos del XML (BiomassPS, WaterRS x8, Crew_Quarters_Group)
-    # que no controla este test, asi que comprobamos el flujo real de
-    # ESTE modulo (read_actual_flow) en vez del nivel agregado del store,
+    # Grey_Water_Store/Potable_Water_Store also receive traffic from other
+    # native XML modules (BiomassPS, WaterRS x8, Crew_Quarters_Group) that
+    # this test doesn't control, so we check THIS module's real flow
+    # (read_actual_flow) instead of the store's aggregate level,
     # que puede subir o bajar por causas ajenas en un tick suelto.
     state = read_simulation_state(sim_id)
 

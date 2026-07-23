@@ -1,7 +1,7 @@
 # Food Production Characterization — Consumables & Production Variables
 
 Working draft, extracted from the current BioSim-backed simulation
-(`configuration/prime_simulation.biosim`, `src/modulos/*.py`), for whatever
+(`configuration/prime_simulation.biosim`, `src/modules/*.py`), for whatever
 submission format the challenge portal ends up requiring. Detailed
 submission guidelines aren't published yet — this is a reusable inventory
 of our model's real rates, not a final answer to a format we don't have.

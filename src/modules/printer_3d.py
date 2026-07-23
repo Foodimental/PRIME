@@ -1,4 +1,4 @@
-# src/modulos/printer_3d.py
+# src/modules/printer_3d.py
 import math
 from collections import namedtuple
 
@@ -9,7 +9,7 @@ from .malfunctions import FaultTimer
 MODULE = "Printer3D_Injector"
 
 # Final stage of the food chain: prints the homogenized bioink
-# (Final_Bioink_Store, see src/modulos/bioink_blend.py) into real dishes
+# (Final_Bioink_Store, see src/modules/bioink_blend.py) into real dishes
 # onto Food_Store, the crew's pantry. A single Injector (unlike the
 # fermenters/bioink processing, there's no separate climate-control
 # Injector - temperature is pure Python state).

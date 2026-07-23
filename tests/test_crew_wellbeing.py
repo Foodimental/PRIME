@@ -1,28 +1,28 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
-from src.modulos.crew_wellbeing import CrewWellbeing, RESERVE_WEIGHT, DIET_WEIGHT
-from src.modulos.printer_3d import Printer3D
-from src.modulos.bioink_processing import BioinkProcessing
-from src.modulos.bioink_blend import BioinkBlend
-from src.modulos.fusarium_fermenter import FusariumFermenter
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.crew_wellbeing import CrewWellbeing, RESERVE_WEIGHT, DIET_WEIGHT
+from src.modules.printer_3d import Printer3D
+from src.modules.bioink_processing import BioinkProcessing
+from src.modules.bioink_blend import BioinkBlend
+from src.modules.fusarium_fermenter import FusariumFermenter
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
 
 
-class _StubImpresora:
+class _StubPrinter:
     """Stand-in for Printer3D exposing just what CrewWellbeing
     reads from it, so these tests don't need to run the upstream chain."""
-    def __init__(self, total_food_producido=0.0, fidelidad_acumulada=0.0, diversidad=0, aceptabilidad=0.0):
-        self.total_food_produced = total_food_producido
-        self.accumulated_fidelity = fidelidad_acumulada
-        self._diversidad = diversidad
-        self._aceptabilidad = aceptabilidad
+    def __init__(self, total_food_produced=0.0, accumulated_fidelity=0.0, diversity=0, acceptability=0.0):
+        self.total_food_produced = total_food_produced
+        self.accumulated_fidelity = accumulated_fidelity
+        self._diversity = diversity
+        self._acceptability = acceptability
 
     def menu_diversity(self):
-        return self._diversidad
+        return self._diversity
 
     def crew_acceptability(self):
-        return self._aceptabilidad
+        return self._acceptability
 
 
 def _state(food_actual=0.0):
@@ -53,26 +53,26 @@ def _state(food_actual=0.0):
     }
 
 
-# --- indice de riesgo (unit, no server) ---
+# --- risk index (unit, no server) ---
 
-def test_riesgo_is_maximal_when_nothing_produced_and_no_diet_variety():
-    imp = _StubImpresora(total_food_producido=0.0, aceptabilidad=0.0)
+def test_risk_is_maximal_when_nothing_produced_and_no_diet_variety():
+    imp = _StubPrinter(total_food_produced=0.0, acceptability=0.0)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))
     assert b.self_sufficiency_ratio == 0.0
     assert b.risk == pytest.approx(100.0)
 
 
-def test_riesgo_is_zero_when_fully_self_sufficient_and_perfect_diet():
-    imp = _StubImpresora(total_food_producido=1000.0, aceptabilidad=1.0)
+def test_risk_is_zero_when_fully_self_sufficient_and_perfect_diet():
+    imp = _StubPrinter(total_food_produced=1000.0, acceptability=1.0)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))  # produced > consumed
     assert b.self_sufficiency_ratio == pytest.approx(2.0)
     assert b.risk == pytest.approx(0.0)
 
 
-def test_riesgo_combines_reserva_and_dieta_with_documented_weights():
-    imp = _StubImpresora(total_food_producido=250.0, aceptabilidad=0.5)
+def test_risk_combines_reserve_and_diet_with_documented_weights():
+    imp = _StubPrinter(total_food_produced=250.0, acceptability=0.5)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))
     ratio = 250.0 / 500.0
@@ -82,15 +82,15 @@ def test_riesgo_combines_reserva_and_dieta_with_documented_weights():
     assert b.risk == pytest.approx(expected)
 
 
-def test_riesgo_never_negative_when_surplus_is_large():
-    imp = _StubImpresora(total_food_producido=100000.0, aceptabilidad=1.0)
+def test_risk_never_negative_when_surplus_is_large():
+    imp = _StubPrinter(total_food_produced=100000.0, acceptability=1.0)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=1.0))
     assert b.risk == pytest.approx(0.0)
 
 
-def test_ratio_autosuficiencia_zero_when_nothing_consumed_yet():
-    imp = _StubImpresora(total_food_producido=0.0, aceptabilidad=0.0)
+def test_self_sufficiency_ratio_zero_when_nothing_consumed_yet():
+    imp = _StubPrinter(total_food_produced=0.0, acceptability=0.0)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=0.0))
     assert b.self_sufficiency_ratio == 0.0
@@ -99,12 +99,12 @@ def test_ratio_autosuficiencia_zero_when_nothing_consumed_yet():
 # --- columns() / apply() ---
 
 def test_apply_is_a_no_op_with_no_biosim_side_effects():
-    b = CrewWellbeing(_StubImpresora())
+    b = CrewWellbeing(_StubPrinter())
     assert b.apply(sim_id=1, state=_state()) == 0.0
 
 
-def test_columns_reuses_impresora_diet_metrics():
-    imp = _StubImpresora(total_food_producido=100.0, fidelidad_acumulada=0.8, diversidad=3, aceptabilidad=0.6)
+def test_columns_reuses_printer_diet_metrics():
+    imp = _StubPrinter(total_food_produced=100.0, accumulated_fidelity=0.8, diversity=3, acceptability=0.6)
     b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=200.0))
     cols = b.columns()
@@ -117,7 +117,7 @@ def test_columns_reuses_impresora_diet_metrics():
 
 # --- real integration against the BioSim server ---
 
-def test_riesgo_drops_as_the_full_chain_produces_and_diversifies(sim_id):
+def test_risk_drops_as_the_full_chain_produces_and_diversifies(sim_id):
     f1 = CupriavidusFermenter(ticks_per_batch=1)
     state = read_simulation_state(sim_id)
     for _ in range(5):
@@ -132,7 +132,7 @@ def test_riesgo_drops_as_the_full_chain_produces_and_diversifies(sim_id):
     imp = Printer3D(p, auto_maintenance=True, max_ticks_without_maintenance=20)
     b = CrewWellbeing(imp)
 
-    riesgo_inicial = None
+    initial_risk = None
     for i in range(500):
         for mod in (f2, p, m, imp, b):
             mod.apply(sim_id, state)
@@ -141,7 +141,7 @@ def test_riesgo_drops_as_the_full_chain_produces_and_diversifies(sim_id):
         for mod in (f2, p, m, imp, b):
             mod.record_result(state)
         if i == 0:
-            riesgo_inicial = b.risk
+            initial_risk = b.risk
 
-    assert riesgo_inicial == pytest.approx(100.0)  # nada producido/servido todavia
-    assert b.risk < riesgo_inicial  # deberia haber bajado con produccion+variedad real
+    assert initial_risk == pytest.approx(100.0)  # nothing produced/served yet
+    assert b.risk < initial_risk  # should have dropped with real production+variety

@@ -1,6 +1,6 @@
 # `fusarium_fermenter` — F2, the Second Fermenter
 
-Source: [`src/modulos/fusarium_fermenter.py`](../../src/modulos/fusarium_fermenter.py)
+Source: [`src/modules/fusarium_fermenter.py`](../../src/modules/fusarium_fermenter.py)
 XML modules: `Fusarium_Fermenter` (Injector), `Fusarium_Fermenter_Climate` (Injector)
 
 ## Role in the chain

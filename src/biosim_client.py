@@ -109,7 +109,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       IMPORTANT CAVEAT, found by live A/B testing (not just reading source):
       this only actually happens for stores whose own tick() gets invoked by
       BioSim's engine - which turns out to be a small subset of this
-      project's stores (see src/modulos/malfunctions.py's REAL_STORES,
+      project's stores (see src/modules/malfunctions.py's REAL_STORES,
       empirically verified by comparing baseline vs. triggered-fault runs
       for all 18 candidate stores - only 8 showed any real effect). The
       malfunction still registers successfully server-side (POST returns
@@ -124,7 +124,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       none of the three FoodStore-typed stores ever actually exhibit this:
       same "tick() never invoked for this store" issue as above. Don't rely
       on this override actually happening; there is no working wrapper for
-      it in src/modulos/malfunctions.py (a trigger_foodstore_wipeout was
+      it in src/modules/malfunctions.py (a trigger_foodstore_wipeout was
       tried and removed after live testing showed it never has any effect).
     - VCCR (e.g. martian_CO2_capturer): SUSTAINED and GRADED -
       VCCRLinear.performMalfunctions() re-evaluates operationalEfficiency

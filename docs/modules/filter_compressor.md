@@ -1,6 +1,6 @@
 # `filter_compressor` — CO2 Filtering & Compression
 
-Source: [`src/modulos/filter_compressor.py`](../../src/modulos/filter_compressor.py)
+Source: [`src/modules/filter_compressor.py`](../../src/modules/filter_compressor.py)
 XML module: `FilterCompressor_Injector` (a plain BioSim **Injector**)
 
 ## Role in the chain

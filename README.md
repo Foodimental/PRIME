@@ -42,7 +42,7 @@ makis... — derived from a real-world "14 Sol Meal Plan" reference document)
 by a simulated 3D food printer that models nozzle wear, print fidelity, and
 a rotating 14-sol menu.
 
-Every stage is a **stateful Python controller** (`src/modulos/`) that reads
+Every stage is a **stateful Python controller** (`src/modules/`) that reads
 BioSim's state each tick, decides flow rates, and pushes them back via
 BioSim's REST API — BioSim itself only executes the physics of whatever
 flow rates it's told, tick by tick.
@@ -92,7 +92,7 @@ mars-to-table-2/
 │   ├── reporting.py           # shared per-tick metrics, self-sufficiency stats, console tables
 │   ├── html_report.py         # single-mission HTML report (charts + tables)
 │   ├── monte_carlo_report.py  # Monte Carlo batch HTML report (baseline vs ISRU)
-│   └── modulos/                # one class per control module — see docs/modules/
+│   └── modules/                # one class per control module — see docs/modules/
 └── tests/                      # pytest; unit tests are mocked, a few integration tests need a live server
 ```
 
@@ -222,7 +222,7 @@ them.
 ## Reproducibility note
 
 `monte_carlo.py` uses a seeded `random.Random(seed)` for its fault
-schedules. One thing to be aware of if you touch `src/modulos/filter_compressor.py`:
+schedules. One thing to be aware of if you touch `src/modules/filter_compressor.py`:
 `FilterCompressor` can also roll spontaneous dust storms on its own via
 Python's **global, unseeded** `random` module (`auto_storms=True`, the
 class default). Both `monte_carlo.py` and `simulation.py` explicitly

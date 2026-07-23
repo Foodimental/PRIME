@@ -1,6 +1,6 @@
 # `potable_water_backup` — Emergency Potable Water Reserve
 
-Source: [`src/modulos/potable_water_backup.py`](../../src/modulos/potable_water_backup.py)
+Source: [`src/modules/potable_water_backup.py`](../../src/modules/potable_water_backup.py)
 XML modules: `Backup_Potable_Water_Store` (`PotableWaterStore`),
 `Water_Backup_Transfer` (Injector), `Water_Backup_Regen` (Injector),
 `PotableWater_Backup_Regen_Input_Store` (dummy `PotableWaterStore`, see below)

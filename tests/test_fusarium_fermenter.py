@@ -1,7 +1,7 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, set_flow, read_actual_flow
-from src.modulos.fusarium_fermenter import (
+from src.modules.fusarium_fermenter import (
     FusariumFermenter, MODULE,
     TEMP_SETPOINT, TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX,
     REINOCULATION_THRESHOLD, YIELD_BIOMASS, CO2_PER_KG_SUBSTRATE,
@@ -9,8 +9,8 @@ from src.modulos.fusarium_fermenter import (
     YIELD_BIOMASS_PHB, CO2_PER_KG_PHB, PHB_PER_KG,
     BACKUP_INITIAL_VIABILITY, CULTURE_INOCULUM,
 )
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.malfunctions import trigger_culture_contamination
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.malfunctions import trigger_culture_contamination
 
 
 def _state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0, o2=30000.0, grey_water=50000.0,
@@ -142,11 +142,11 @@ def test_backup_reseeds_biomass_when_culture_has_gone_extinct():
 
 
 def test_backup_does_not_shrink_a_surviving_culture_on_reinoculation():
-    # max(), no una reasignacion directa - la resiembra es solo un suelo de
-    # emergencia, no debe recortar un cultivo que todavia tiene mas biomasa
-    # que CULTURE_INOCULUM. (STARVATION_MORTALITY tambien se aplica en esta
-    # misma llamada con scale=0.0, de ahi el *0.99 - no relacionado con la
-    # resiembra en si.)
+    # max(), not a direct reassignment - reinoculation is only an emergency
+    # floor, it shouldn't cut down a culture that still has more biomass
+    # than CULTURE_INOCULUM. (STARVATION_MORTALITY also applies in this
+    # same call with scale=0.0, hence the *0.99 - unrelated to
+    # reinoculation itself.)
     f = FusariumFermenter()
     f.culture_biomass = 50.0
     f.viability = REINOCULATION_THRESHOLD - 0.01
@@ -174,7 +174,7 @@ def test_backup_regen_does_not_exceed_initial_viability():
     assert f.viability_backup == BACKUP_INITIAL_VIABILITY
 
 
-# --- contaminacion de cultivo (fallo puro Python, ver malfunctions.py) ---
+# --- culture contamination (pure Python fault, see malfunctions.py) ---
 
 def test_contamination_kills_biomass_and_craters_viability():
     f = FusariumFermenter()
@@ -224,7 +224,7 @@ def test_repeated_contamination_lets_f2_backup_recover_between_hits():
 def test_trigger_shutdown_starts_the_timer_and_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.fusarium_fermenter.trigger_fusarium_shutdown",
+        "src.modules.fusarium_fermenter.trigger_fusarium_shutdown",
         lambda sim_id, intensity: calls.append((sim_id, intensity)),
     )
     f = FusariumFermenter()
@@ -237,7 +237,7 @@ def test_trigger_shutdown_starts_the_timer_and_calls_native_malfunction(monkeypa
 
 def test_apply_never_calls_set_flow_while_shutdown_active(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow",
                          lambda sim_id, module, *a, **k: calls.append((module, a)))
     f = FusariumFermenter()
     f._shutdown_fault.start(10)
@@ -262,9 +262,9 @@ def test_culture_does_not_grow_while_shutdown_active():
 
 def test_shutdown_ends_and_clears_malfunction(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     monkeypatch.setattr(
-        "src.modulos.fusarium_fermenter.end_fusarium_shutdown",
+        "src.modules.fusarium_fermenter.end_fusarium_shutdown",
         lambda sim_id: calls.append(("end", sim_id)),
     )
     f = FusariumFermenter()
@@ -278,9 +278,9 @@ def test_shutdown_ends_and_clears_malfunction(monkeypatch):
 
 def test_apply_resumes_calling_set_flow_after_shutdown_ends(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow",
                          lambda sim_id, module, *a, **k: calls.append(module))
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.end_fusarium_shutdown", lambda sim_id: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.end_fusarium_shutdown", lambda sim_id: None)
     f = FusariumFermenter()
     f._shutdown_fault.start(1)  # ends on this very call - normal operation resumes same tick
 
@@ -300,7 +300,7 @@ def test_columns_report_shutdown_state():
 
 def test_apply_accumulates_total_power_including_climate(monkeypatch):
     sent = {}
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(power=100000.0))
@@ -312,7 +312,7 @@ def test_apply_accumulates_total_power_including_climate(monkeypatch):
 
 
 def test_climate_power_still_accumulates_while_shutdown_active(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f._shutdown_fault.start(5)
     f.apply(sim_id=1, state=_state(power=100000.0))
@@ -324,7 +324,7 @@ def test_climate_power_still_accumulates_while_shutdown_active(monkeypatch):
 # --- substrate-driven production (no batching, continuous export) ---
 
 def test_production_scales_down_when_substrate_scarce(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f_rich = FusariumFermenter()
     f_rich.apply(sim_id=1, state=_state(biomasa_f1=10000.0))
 
@@ -337,7 +337,7 @@ def test_production_scales_down_when_substrate_scarce(monkeypatch):
 def test_no_production_when_substrate_is_empty(monkeypatch):
     # scale=0 falls below STARVATION_THRESHOLD, so the culture doesn't just
     # stay flat - it takes starvation mortality, same as cupriavidus_fermenter.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     initial = f.culture_biomass
     f.apply(sim_id=1, state=_state(biomasa_f1=0.0))
@@ -347,14 +347,14 @@ def test_no_production_when_substrate_is_empty(monkeypatch):
 # --- acetate: secondary, non-blocking carbon source ---
 
 def test_acetate_consumed_when_available(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=10000.0))
     assert f.total_acetate_consumed > 0
 
 
 def test_no_acetate_consumed_when_store_is_empty(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=0.0))
     assert f.total_acetate_consumed == 0.0
@@ -364,14 +364,14 @@ def test_acetate_uptake_independent_of_primary_substrate_scarcity(monkeypatch):
     # Acetato es una via secundaria NO bloqueante: aunque no haya nada de
     # Biomasa_F1 (sustrato principal escaso/vacio), F2 debe seguir pudiendo
     # aprovechar el acetato disponible - no comparten el mismo scale.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=0.0, acetato=10000.0))
     assert f.total_acetate_consumed > 0
 
 
 def test_acetate_capped_by_its_own_availability(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     tiny_acetate = 0.001
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=tiny_acetate))
@@ -381,14 +381,14 @@ def test_acetate_capped_by_its_own_availability(monkeypatch):
 # --- PHB (fuente de carbono terciaria) ---
 
 def test_phb_consumed_when_available(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=10000.0))
     assert f.total_phb_consumed > 0
 
 
 def test_no_phb_consumed_when_store_is_empty(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=0.0))
     assert f.total_phb_consumed == 0.0
@@ -398,14 +398,14 @@ def test_phb_uptake_independent_of_primary_substrate_scarcity(monkeypatch):
     # PHB es una via terciaria NO bloqueante: aunque no haya nada de
     # Biomasa_F1 (sustrato principal escaso/vacio), F2 debe seguir pudiendo
     # aprovechar el PHB disponible - no comparten el mismo scale.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=0.0, phb=10000.0))
     assert f.total_phb_consumed > 0
 
 
 def test_phb_capped_by_its_own_availability(monkeypatch):
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     tiny_phb = 0.001
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=tiny_phb))
@@ -413,11 +413,11 @@ def test_phb_capped_by_its_own_availability(monkeypatch):
 
 
 def test_phb_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):
-    # PHB_Store puede estar bajo en una mision real (lo disputa
-    # BioinkProcessing_Centrifuge, ver modulo docstring) - no deberia
-    # estrangular la produccion principal de F2 solo porque la via terciaria
-    # todavia no tiene nada.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    # PHB_Store can run low in a real mission (BioinkProcessing_Centrifuge
+    # competes for it, see the module docstring) - it shouldn't strangle
+    # F2's primary production just because the tertiary path doesn't have
+    # anything yet.
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     culture_before = f.culture_biomass
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, phb=0.0))
@@ -428,7 +428,7 @@ def test_phb_uptake_is_smaller_than_acetate_for_the_same_culture_size(monkeypatc
     # PHB es deliberadamente la fuente mas pequena/menos prioritaria de las
     # tres (ver PHB_PER_KG < ACETATE_PER_KG en el modulo) - con las dos
     # disponibles de sobra, debe tirar menos PHB que acetato.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0))
     assert f.total_phb_consumed < f.total_acetate_consumed
@@ -531,10 +531,10 @@ def test_shutdown_does_not_corrupt_the_module_and_resumes_after_repair(sim_id):
 
 
 def test_acetate_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):
-    # Acetate_Store empieza vacio en una mision real (solo lo alimentan las
-    # cosechas de F1) - no deberia estrangular la produccion principal de F2
-    # solo porque el acetato (fuente secundaria) todavia no tiene nada.
-    monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
+    # Acetate_Store starts empty in a real mission (only F1's harvests feed
+    # it) - it shouldn't strangle F2's primary production just because
+    # acetate (the secondary source) doesn't have anything yet.
+    monkeypatch.setattr("src.modules.fusarium_fermenter.set_flow", lambda *a, **k: None)
     f = FusariumFermenter()
     culture_before = f.culture_biomass
     f.apply(sim_id=1, state=_state(biomasa_f1=10000.0, acetato=0.0))

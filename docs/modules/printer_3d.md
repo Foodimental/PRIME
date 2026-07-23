@@ -1,6 +1,6 @@
 # `printer_3d` — the 3D Food Printer
 
-Source: [`src/modulos/printer_3d.py`](../../src/modulos/printer_3d.py)
+Source: [`src/modules/printer_3d.py`](../../src/modules/printer_3d.py)
 XML module: `Printer3D_Injector` (Injector)
 
 ## Role in the chain

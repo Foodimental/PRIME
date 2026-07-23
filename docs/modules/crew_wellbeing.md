@@ -1,6 +1,6 @@
 # `crew_wellbeing` — Crew Wellbeing (derived)
 
-Source: [`src/modulos/crew_wellbeing.py`](../../src/modulos/crew_wellbeing.py)
+Source: [`src/modules/crew_wellbeing.py`](../../src/modules/crew_wellbeing.py)
 No XML module — purely derived, calls no BioSim connector.
 
 ## What it is

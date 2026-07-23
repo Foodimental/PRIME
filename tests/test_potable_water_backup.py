@@ -1,7 +1,7 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, read_actual_flow
-from src.modulos.potable_water_backup import (
+from src.modules.potable_water_backup import (
     PotableWaterBackup, MODULE, REGEN_MODULE,
     ACTIVATION_THRESHOLD, TRANSFER_RATE, REGEN_RATE, REGEN_SOURCE_FLOOR,
 )
@@ -43,7 +43,7 @@ class _FlowRecorder:
 
 def test_backup_inactive_when_main_store_healthy(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     transfer = wb.apply(sim_id=1, state=_state(main=50000.0))
     assert transfer == 0.0
@@ -54,7 +54,7 @@ def test_backup_inactive_when_main_store_healthy(monkeypatch):
 
 def test_backup_activates_below_threshold_and_doses_instead_of_dumping(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     # backup tiene 10000 disponibles, pero solo deberia pedir el tope
     # dosificado (TRANSFER_RATE), no todo lo que haya en el backup.
@@ -66,14 +66,14 @@ def test_backup_activates_below_threshold_and_doses_instead_of_dumping(monkeypat
 
 
 def test_transfer_capped_by_backup_availability_even_below_transfer_rate(monkeypatch):
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", lambda *a, **k: None)
     wb = PotableWaterBackup()
     transfer = wb.apply(sim_id=1, state=_state(main=0.0, backup=5.0))
     assert transfer == pytest.approx(5.0)
 
 
 def test_custom_activation_threshold_is_respected(monkeypatch):
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", lambda *a, **k: None)
     wb = PotableWaterBackup(activation_threshold=1000.0)
     wb.apply(sim_id=1, state=_state(main=5000.0))
     assert wb.backup_active is False
@@ -82,7 +82,7 @@ def test_custom_activation_threshold_is_respected(monkeypatch):
 
 
 def test_apply_tracks_current_store_levels(monkeypatch):
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", lambda *a, **k: None)
     wb = PotableWaterBackup()
     wb.apply(sim_id=1, state=_state(main=32000.0, backup=6789.0))
     assert wb.main_level == pytest.approx(32000.0)
@@ -96,7 +96,7 @@ def test_apply_tracks_current_store_levels(monkeypatch):
 
 def test_regen_active_when_backup_has_room_and_source_healthy(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=0.0, backup_capacity=15000.0, grey=99994.0))
     assert recorder.calls[(REGEN_MODULE, "consumers/GreyWater")] == pytest.approx(REGEN_RATE)
@@ -105,7 +105,7 @@ def test_regen_active_when_backup_has_room_and_source_healthy(monkeypatch):
 
 def test_regen_stops_when_backup_is_already_full(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=15000.0, backup_capacity=15000.0, grey=99994.0))
     assert recorder.calls[(REGEN_MODULE, "producers/PotableWater")] == pytest.approx(0.0)
@@ -113,7 +113,7 @@ def test_regen_stops_when_backup_is_already_full(monkeypatch):
 
 def test_regen_stops_when_source_below_floor(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=0.0, backup_capacity=15000.0,
                                      grey=REGEN_SOURCE_FLOOR - 1.0))
@@ -122,7 +122,7 @@ def test_regen_stops_when_source_below_floor(monkeypatch):
 
 def test_regen_never_draws_the_source_below_its_floor(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     # solo 5 unidades de margen por encima del suelo - no deberia pedir REGEN_RATE completo.
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=0.0, backup_capacity=15000.0,
@@ -132,7 +132,7 @@ def test_regen_never_draws_the_source_below_its_floor(monkeypatch):
 
 def test_regen_capped_by_remaining_room_in_backup(monkeypatch):
     recorder = _FlowRecorder()
-    monkeypatch.setattr("src.modulos.potable_water_backup.set_flow", recorder)
+    monkeypatch.setattr("src.modules.potable_water_backup.set_flow", recorder)
     wb = PotableWaterBackup()
     wb.apply(sim_id=1, state=_state(main=50000.0, backup=14990.0, backup_capacity=15000.0, grey=99994.0))
     assert recorder.calls[(REGEN_MODULE, "producers/PotableWater")] == pytest.approx(10.0)
@@ -164,9 +164,9 @@ def test_columns_include_regen_total():
 # --- real integration against the BioSim server ---
 
 def test_apply_and_advance_tick_transfers_nothing_when_main_store_is_healthy(sim_id):
-    # Potable_Water_Store arranca en 40000/50000 (ver el XML), muy por
-    # encima de ACTIVATION_THRESHOLD (30000) - el backup no deberia
-    # activarse ni transferir nada en una mision normal.
+    # Potable_Water_Store starts at 40000/50000 (see the XML), well above
+    # ACTIVATION_THRESHOLD (30000) - the backup shouldn't activate or
+    # transfer anything in a normal mission.
     state = read_simulation_state(sim_id)
     wb = PotableWaterBackup()
     wb.apply(sim_id, state)

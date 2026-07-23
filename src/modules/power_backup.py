@@ -1,4 +1,4 @@
-# src/modulos/power_backup.py
+# src/modules/power_backup.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 

@@ -1,6 +1,6 @@
 # simulation.py
 # General driver for the Mars-to-Table simulation: starts the simulation and
-# applies, tick by tick, the active control modules (src/modulos/). To add a
+# applies, tick by tick, the active control modules (src/modules/). To add a
 # new module, instantiate it and add it to ACTIVE_MODULES - it must expose
 # apply(sim_id, state), record_result(state) and columns(), same as
 # CO2Capturer/FilterCompressor/CupriavidusFermenter.
@@ -16,18 +16,18 @@ import argparse
 from pathlib import Path
 
 from src.biosim_client import start_simulation, advance_tick, read_simulation_state
-from src.modulos.co2_capturer import CO2Capturer
-from src.modulos.filter_compressor import FilterCompressor
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.fusarium_fermenter import FusariumFermenter
-from src.modulos.bioink_processing import BioinkProcessing
-from src.modulos.bioink_blend import BioinkBlend
-from src.modulos.printer_3d import Printer3D, dish_name_legend
-from src.modulos.hygiene_grey_water import HygieneGreyWater
-from src.modulos.crew_wellbeing import CrewWellbeing
-from src.modulos.power_backup import PowerBackup
-from src.modulos.potable_water_backup import PotableWaterBackup
-from src.modulos.malfunctions import (
+from src.modules.co2_capturer import CO2Capturer
+from src.modules.filter_compressor import FilterCompressor
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.fusarium_fermenter import FusariumFermenter
+from src.modules.bioink_processing import BioinkProcessing
+from src.modules.bioink_blend import BioinkBlend
+from src.modules.printer_3d import Printer3D, dish_name_legend
+from src.modules.hygiene_grey_water import HygieneGreyWater
+from src.modules.crew_wellbeing import CrewWellbeing
+from src.modules.power_backup import PowerBackup
+from src.modules.potable_water_backup import PotableWaterBackup
+from src.modules.malfunctions import (
     FaultTimer, trigger_store_leak, trigger_store_capacity_loss,
     end_store_fault, trigger_culture_contamination, REAL_STORES,
     trigger_earth_supply_cutoff, end_earth_supply_cutoff,
@@ -91,7 +91,7 @@ def parse_arguments(module_names):
     # --- faults: one per type, same flag trio pattern:
     # --<fault> enables it, --<fault>-tick when it triggers, --<fault>-duration/
     # -intensity for how it behaves while active. All either via native
-    # BioSim or direct Python-state mutation - see src/modulos/malfunctions.py.
+    # BioSim or direct Python-state mutation - see src/modules/malfunctions.py.
     storm = parser.add_argument_group("fault: dust storm (compressor)")
     storm.add_argument("--dust-storm", action="store_true",
                         help="martian storm over the filter-compressor: cuts ALL its flows "
@@ -202,7 +202,7 @@ def parse_arguments(module_names):
         "fault: resource stores",
         "only on the 8 stores where the fault was verified LIVE to have real effect "
         "(the rest of the XML's catalog registers in BioSim but never does anything - see "
-        "REAL_STORES in src/modulos/malfunctions.py)",
+        "REAL_STORES in src/modules/malfunctions.py)",
     )
     stores.add_argument("--leak-store", choices=sorted(REAL_STORES), default=None,
                          help="continuous leak: drains a %% of the level every tick (5/10/20%% "
@@ -344,7 +344,7 @@ module_series = {module.NAME: [] for module in ALL_MODULES}
 
 # The store leak doesn't belong to any specific module (it can target any
 # of REAL_STORES' 8 stores), so its FaultTimer lives here in the driver
-# instead of inside a class - see src/modulos/malfunctions.py.
+# instead of inside a class - see src/modules/malfunctions.py.
 leak_timer = FaultTimer()
 
 # Same reason: FreezeDried_Food_Injector has no Python class of its own (no

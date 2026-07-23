@@ -1,4 +1,4 @@
-# src/modulos/crew_wellbeing.py
+# src/modules/crew_wellbeing.py
 from ..biosim_client import read_metrics
 from ..reporting import format_repr
 

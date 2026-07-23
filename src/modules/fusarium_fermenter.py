@@ -1,4 +1,4 @@
-# src/modulos/fusarium_fermenter.py
+# src/modules/fusarium_fermenter.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer, trigger_fusarium_shutdown, end_fusarium_shutdown

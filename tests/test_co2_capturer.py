@@ -1,8 +1,8 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, set_flow, read_actual_flow
-from src.modulos.co2_capturer import CO2Capturer, MODULE, MIN_EFFICIENCY, DEGRADATION_PER_ACTIVE_TICK
-from src.modulos.malfunctions import trigger_co2_capturer_fault, end_co2_capturer_fault
+from src.modules.co2_capturer import CO2Capturer, MODULE, MIN_EFFICIENCY, DEGRADATION_PER_ACTIVE_TICK
+from src.modules.malfunctions import trigger_co2_capturer_fault, end_co2_capturer_fault
 
 
 def _buffer_state(level):
@@ -36,7 +36,7 @@ def test_proportional_power_in_middle_range():
 # --- emergency mode ---
 
 def test_emergency_ignores_dirty_filter(monkeypatch):
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: None)
     c = CO2Capturer(max_power=1000.0, critical_threshold=1000.0)
     c.filter_efficiency = 0.3
     power = c.apply(sim_id=1, state=_buffer_state(500.0))
@@ -45,7 +45,7 @@ def test_emergency_ignores_dirty_filter(monkeypatch):
 
 
 def test_without_emergency_applies_filter(monkeypatch):
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: None)
     c = CO2Capturer(max_power=1000.0, min_threshold=5000.0, critical_threshold=0.0)
     c.filter_efficiency = 0.5
     power = c.apply(sim_id=1, state=_buffer_state(0.0))
@@ -113,7 +113,7 @@ def test_without_configured_rule_never_needs_cleaning():
 
 
 def test_auto_cleaning_applies_itself_in_apply(monkeypatch):
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: None)
 
     c = CO2Capturer(critical_threshold=0.0, max_ticks_without_cleaning=3, auto_cleaning=True)
     for _ in range(3):
@@ -129,7 +129,7 @@ def test_auto_cleaning_applies_itself_in_apply(monkeypatch):
 
 
 def test_without_auto_cleaning_apply_does_not_clean_on_its_own(monkeypatch):
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: None)
 
     c = CO2Capturer(critical_threshold=0.0, max_ticks_without_cleaning=3, auto_cleaning=False)
     for _ in range(3):
@@ -163,7 +163,7 @@ def test_record_result_accumulates_metrics():
 def test_trigger_fault_starts_the_timer_and_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.co2_capturer.trigger_co2_capturer_fault",
+        "src.modules.co2_capturer.trigger_co2_capturer_fault",
         lambda sim_id, intensity: calls.append((sim_id, intensity)),
     )
     c = CO2Capturer()
@@ -176,9 +176,9 @@ def test_trigger_fault_starts_the_timer_and_calls_native_malfunction(monkeypatch
 
 def test_fault_ends_and_clears_malfunction(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: None)
     monkeypatch.setattr(
-        "src.modulos.co2_capturer.end_co2_capturer_fault",
+        "src.modules.co2_capturer.end_co2_capturer_fault",
         lambda sim_id: calls.append(("end", sim_id)),
     )
     c = CO2Capturer(critical_threshold=0.0)
@@ -192,7 +192,7 @@ def test_fault_ends_and_clears_malfunction(monkeypatch):
 
 def test_apply_still_calls_set_flow_while_fault_active(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.co2_capturer.set_flow", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr("src.modules.co2_capturer.set_flow", lambda *a, **k: calls.append(a))
     c = CO2Capturer(max_power=1000.0, critical_threshold=0.0)
     c._vccr_fault.start(10)
 

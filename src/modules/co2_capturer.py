@@ -1,4 +1,4 @@
-# src/modulos/co2_capturer.py
+# src/modules/co2_capturer.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer, trigger_co2_capturer_fault, end_co2_capturer_fault
@@ -13,7 +13,7 @@ MODULE = "martian_CO2_capturer"
 # class boils down to deciding, tick by tick, how much power to request.
 #
 # Output goes to CO2_Compressed_Store (a raw buffer), not directly to
-# CO2_Store - see FilterCompressor (src/modulos/filter_compressor.py) for
+# CO2_Store - see FilterCompressor (src/modules/filter_compressor.py) for
 # the filtering/compression stage downstream, which is also where dust
 # storms are modeled now (a clogged filter is a better fit than the intake
 # itself).
@@ -29,7 +29,7 @@ class CO2Capturer:
     buffer is filling up instead of overflowing it while FilterCompressor
     catches up), filter degradation from Martian dust (with manual or
     rule-based cleaning), emergency mode, a triggerable graded VCCR fault
-    (see trigger_fault/src/modulos/malfunctions.py), and accumulated
+    (see trigger_fault/src/modules/malfunctions.py), and accumulated
     production metrics."""
 
     NAME = "co2_capturer"

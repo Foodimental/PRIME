@@ -1,13 +1,13 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
-from src.modulos.bioink_processing import (
+from src.modules.bioink_processing import (
     BioinkProcessing, MODULE,
     MAX_BIOMASS_THROUGHPUT, PHB_RATIO_TARGET, INSITU_YIELD,
     PROCESSING_PAUSE_THRESHOLD,
 )
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.fusarium_fermenter import FusariumFermenter
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.fusarium_fermenter import FusariumFermenter
 
 
 def _state(f2=10000.0, phb=10000.0, water=50000.0, power=100000.0):
@@ -48,10 +48,10 @@ def test_centrifugar_scales_down_when_phb_scarce():
     f2_actual, phb_actual, *_ = p._centrifuge(
         f2_available=10000.0, phb_available=0.1, water_available=10000.0, power_available=100000.0)
     assert phb_actual == pytest.approx(0.1)
-    assert f2_actual < MAX_BIOMASS_THROUGHPUT  # el escaso PHB limita tambien el F2 procesado
+    assert f2_actual < MAX_BIOMASS_THROUGHPUT  # scarce PHB also caps the F2 processed
 
 
-def test_tratar_termicamente_applies_mass_loss():
+def test_heat_treat_applies_mass_loss():
     p = BioinkProcessing()
     assert p._heat_treat(100.0) == pytest.approx(100.0 * INSITU_YIELD)
 
@@ -59,21 +59,21 @@ def test_tratar_termicamente_applies_mass_loss():
 # --- control: pausa, viscosity (via apply(), sin servidor) ---
 
 def test_processing_pauses_when_f2_below_threshold(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.apply(sim_id=1, state=_state(f2=PROCESSING_PAUSE_THRESHOLD - 1))
     assert p.processing_paused is True
 
 
 def test_processing_runs_when_f2_above_threshold(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.apply(sim_id=1, state=_state(f2=PROCESSING_PAUSE_THRESHOLD + 1))
     assert p.processing_paused is False
 
 
 def test_viscosity_rises_toward_one_when_phb_ratio_matches_recipe(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.viscosity = 0.5
     p.apply(sim_id=1, state=_state(f2=10000.0, phb=10000.0))  # PHB abundante -> ratio de receta alcanzado
@@ -81,14 +81,14 @@ def test_viscosity_rises_toward_one_when_phb_ratio_matches_recipe(monkeypatch):
 
 
 def test_viscosity_falls_toward_zero_when_phb_scarce(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.viscosity = 1.0
     p.apply(sim_id=1, state=_state(f2=10000.0, phb=0.01))
     assert p.viscosity < 1.0
 
 
-# --- fallo de esterilizacion (fallo puro Python, techo de viscosity) ---
+# --- sterilization fault (pure Python fault, viscosity ceiling) ---
 
 def test_trigger_under_sterilization_starts_the_timer():
     p = BioinkProcessing()
@@ -99,7 +99,7 @@ def test_trigger_under_sterilization_starts_the_timer():
 
 
 def test_apply_caps_viscosity_while_fault_active(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.viscosity = 0.9  # ya alta, receta ideal en marcha
     p.trigger_under_sterilization(duration=10, ceiling=0.30)
@@ -110,7 +110,7 @@ def test_apply_caps_viscosity_while_fault_active(monkeypatch):
 
 
 def test_viscosity_ceiling_lifts_after_fault_expires(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_processing.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_processing.set_flow", lambda *a, **k: None)
     p = BioinkProcessing()
     p.viscosity = 0.9
     p.trigger_under_sterilization(duration=3, ceiling=0.30)

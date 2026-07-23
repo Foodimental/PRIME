@@ -1,6 +1,6 @@
 # `malfunctions` — the Fault Catalog
 
-Source: [`src/modulos/malfunctions.py`](../../src/modulos/malfunctions.py)
+Source: [`src/modules/malfunctions.py`](../../src/modules/malfunctions.py)
 
 Shared fault infrastructure used by every module and by both drivers
 (`simulation.py`'s CLI flags, `monte_carlo.py`'s randomized fault

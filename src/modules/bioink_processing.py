@@ -1,4 +1,4 @@
-# src/modulos/bioink_processing.py
+# src/modules/bioink_processing.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer
@@ -9,7 +9,7 @@ MODULE = "BioinkProcessing_Centrifuge"
 # fibrous mycoprotein) together with Cupriavidus's PHB (binder/viscosity) into
 # the in-situ fraction, recovering grey water during centrifuging. The second
 # stage (blending with the Earth fraction + homogenizing) is a separate
-# class, see src/modulos/bioink_blend.py - a BioSim Injector can only have
+# class, see src/modules/bioink_blend.py - a BioSim Injector can only have
 # ONE biomassConsumer and ONE biomassProducer (maxOccurs="1" in
 # Framework.xsd), and Insitu_Bioink_Store needs to be both this stage's
 # output and the next stage's input, so it didn't fit in a single module

@@ -1,6 +1,6 @@
 # `cupriavidus_fermenter` — F1, the First Fermenter
 
-Source: [`src/modulos/cupriavidus_fermenter.py`](../../src/modulos/cupriavidus_fermenter.py)
+Source: [`src/modules/cupriavidus_fermenter.py`](../../src/modules/cupriavidus_fermenter.py)
 XML modules: `Cupriavidus_Fermenter` (Injector), `Cupriavidus_Fermenter_Climate`
 (Injector), `Cupriavidus_Fermenter_H2` (a native BioSim **CRS**)
 

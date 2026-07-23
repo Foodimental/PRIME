@@ -1,4 +1,4 @@
-# src/modulos/malfunctions.py
+# src/modules/malfunctions.py
 """
 Faults/malfunctions applied via BioSim's native malfunctions API (same
 convention as the previous project: they don't touch the affected module's
@@ -233,7 +233,7 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
 # that's why this is a fixed, verified list rather than a derived rule: do
 # not add a new store here without repeating the live comparison first.
 #
-# Backup_Power_Store (the power backup, see src/modulos/power_backup.py)
+# Backup_Power_Store (the power backup, see src/modules/power_backup.py)
 # verified live this same session after adding it to the XML: a SEVERE leak
 # (TEMPORARY_MALF) drains its real level over 10 ticks, a SEVERE capacity
 # loss (PERMANENT_MALF) sets both level AND capacity to 0 - same behavior

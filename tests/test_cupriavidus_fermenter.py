@@ -1,13 +1,13 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state, set_flow, read_actual_flow
-from src.modulos.cupriavidus_fermenter import (
+from src.modules.cupriavidus_fermenter import (
     CupriavidusFermenter, MODULE, H2_TAP_MODULE,
     TEMP_SETPOINT, TEMP_MIN, TEMP_OPT_MIN, TEMP_OPT_MAX, TEMP_MAX,
     REINOCULATION_THRESHOLD, RATIO_PHB, RATIO_ACETATE, CRS_H2_PER_CO2,
     CULTURE_INOCULUM,
 )
-from src.modulos.malfunctions import trigger_culture_contamination
+from src.modules.malfunctions import trigger_culture_contamination
 
 
 def _state(co2=100000.0, o2=30000.0, grey_water=50000.0, power=100000.0, h2=10000.0, cabin_temp=23.0):
@@ -132,11 +132,11 @@ def test_backup_reseeds_biomass_when_culture_has_gone_extinct():
 
 
 def test_backup_does_not_shrink_a_surviving_culture_on_reinoculation():
-    # max(), no una reasignacion directa - la resiembra es solo un suelo de
-    # emergencia, no debe recortar un cultivo que todavia tiene mas biomasa
-    # que CULTURE_INOCULUM. (STARVATION_MORTALITY tambien se aplica en esta
-    # misma llamada con scale=0.0, de ahi el *0.99 - no relacionado con la
-    # resiembra en si, ver test_starvation_below_threshold_kills_some_culture.)
+    # max(), not a direct reassignment - reinoculation is only an emergency
+    # floor, it shouldn't cut down a culture that still has more biomass
+    # than CULTURE_INOCULUM. (STARVATION_MORTALITY also applies in this
+    # same call with scale=0.0, hence the *0.99 - unrelated to
+    # reinoculation itself, see test_starvation_below_threshold_kills_some_culture.)
     f = CupriavidusFermenter()
     f.culture_biomass = 50.0
     f.viability = REINOCULATION_THRESHOLD - 0.01
@@ -152,7 +152,7 @@ def test_backup_untouched_when_viability_healthy():
     assert f.viability_backup == backup_before
 
 
-# --- contaminacion de cultivo (fallo puro Python, ver malfunctions.py) ---
+# --- culture contamination (pure Python fault, see malfunctions.py) ---
 
 def test_contamination_kills_biomass_and_craters_viability():
     f = CupriavidusFermenter()
@@ -216,7 +216,7 @@ def test_backup_regenerates_between_contamination_events_given_recovery_time():
 # --- batch harvest ---
 
 def test_no_harvest_before_batch_completes(monkeypatch):
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter(ticks_per_batch=5)
     for _ in range(4):
         f.apply(sim_id=1, state=_state())
@@ -225,7 +225,7 @@ def test_no_harvest_before_batch_completes(monkeypatch):
 
 
 def test_harvest_on_schedule_resets_batch_pools(monkeypatch):
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter(ticks_per_batch=5)
     for _ in range(5):
         f.apply(sim_id=1, state=_state())
@@ -236,7 +236,7 @@ def test_harvest_on_schedule_resets_batch_pools(monkeypatch):
 
 
 def test_harvested_products_keep_the_configured_ratio(monkeypatch):
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter(ticks_per_batch=10)
     for _ in range(9):
         f.apply(sim_id=1, state=_state())
@@ -250,7 +250,7 @@ def test_harvested_products_keep_the_configured_ratio(monkeypatch):
 
 def test_apply_accumulates_total_power_including_climate_and_h2_tap(monkeypatch):
     sent = {}
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))
     f = CupriavidusFermenter()
     f.apply(sim_id=1, state=_state(power=100000.0))
@@ -264,12 +264,12 @@ def test_apply_accumulates_total_power_including_climate_and_h2_tap(monkeypatch)
 def test_h2_scarcity_limits_scale_and_throttles_real_growth(monkeypatch):
     sent_healthy, sent_scarce = {}, {}
 
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent_healthy.setdefault(module, {}).update({connector: value}))
     CupriavidusFermenter().apply(sim_id=1, state=_state(h2=10000.0))
     co2_actual_healthy = sent_healthy[MODULE]["consumers/CO2"]
 
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent_scarce.setdefault(module, {}).update({connector: value}))
     CupriavidusFermenter().apply(sim_id=1, state=_state(h2=0.0))
     co2_actual_scarce = sent_scarce[MODULE]["consumers/CO2"]
@@ -284,14 +284,14 @@ def test_h2_tap_power_scales_with_overall_scale_not_the_unrestricted_target(monk
     # cantidad sin restringir que pediria si siguiera usando h2_target a
     # secas (el bug que se acaba de corregir).
     sent = {}
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow",
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))
     CupriavidusFermenter().apply(sim_id=1, state=_state(co2=0.0, h2=10000.0))
     assert sent[H2_TAP_MODULE]["consumers/Power"] == pytest.approx(0.0)
 
 
 def test_columns_expose_power_total_and_combined_martian_co2(monkeypatch):
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter()
     f.apply(sim_id=1, state=_state())
     f.total_co2_consumed_by_h2_tap = 2.0  # simula lo que record_result() derivaria del Methane
@@ -301,7 +301,7 @@ def test_columns_expose_power_total_and_combined_martian_co2(monkeypatch):
 
 
 def test_columns_expose_current_h2_store_level(monkeypatch):
-    monkeypatch.setattr("src.modulos.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow", lambda *a, **k: None)
     f = CupriavidusFermenter()
     f.apply(sim_id=1, state=_state(h2=1234.5))
     assert f.columns()["h2_lvl"] == pytest.approx(1234.5)

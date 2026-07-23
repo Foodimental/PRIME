@@ -1,7 +1,7 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
-from src.modulos.malfunctions import (
+from src.modules.malfunctions import (
     FaultTimer, REAL_STORES,
     trigger_store_leak, trigger_store_capacity_loss, end_store_fault,
     trigger_culture_contamination,
@@ -10,8 +10,8 @@ from src.modulos.malfunctions import (
     trigger_fusarium_shutdown, end_fusarium_shutdown,
     trigger_incinerator_shutdown, end_incinerator_shutdown,
 )
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.fusarium_fermenter import FusariumFermenter
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.fusarium_fermenter import FusariumFermenter
 
 
 # --- FaultTimer ---
@@ -55,7 +55,7 @@ def test_fault_timer_restart_resets_the_countdown():
 def test_trigger_store_leak_calls_native_malfunction_with_temporary_length(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_store_leak(1, "O2_Store", "SEVERE_MALF")
@@ -65,7 +65,7 @@ def test_trigger_store_leak_calls_native_malfunction_with_temporary_length(monke
 def test_trigger_store_capacity_loss_calls_native_malfunction_with_permanent_length(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_store_capacity_loss(1, "General_Power_Store", "LOW_MALF")
@@ -74,7 +74,7 @@ def test_trigger_store_capacity_loss_calls_native_malfunction_with_permanent_len
 
 def test_end_store_fault_calls_repair_module(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
+    monkeypatch.setattr("src.modules.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_store_fault(1, "O2_Store")
     assert calls == [(1, "O2_Store")]
 
@@ -92,9 +92,9 @@ def test_trigger_store_leak_rejects_unknown_store():
 
 
 def test_trigger_store_leak_rejects_store_not_in_verified_allowlist():
-    # Food_Store es un store XML valido, pero no esta en REAL_STORES porque
-    # se verifico en vivo que un fallo ahi nunca tiene efecto - ver el
-    # comentario junto a REAL_STORES.
+    # Food_Store is a valid XML store, but it's not in REAL_STORES because
+    # it was verified live that a fault there never has any effect - see
+    # the comment next to REAL_STORES.
     assert "Food_Store" not in REAL_STORES
     with pytest.raises(ValueError):
         trigger_store_leak(1, "Food_Store")
@@ -123,7 +123,7 @@ def test_real_stores_is_the_verified_set():
 def test_trigger_earth_supply_cutoff_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_earth_supply_cutoff(1, "SEVERE_MALF")
@@ -132,7 +132,7 @@ def test_trigger_earth_supply_cutoff_calls_native_malfunction(monkeypatch):
 
 def test_end_earth_supply_cutoff_calls_repair_module(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
+    monkeypatch.setattr("src.modules.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_earth_supply_cutoff(1)
     assert calls == [(1, "FreezeDried_Food_Injector")]
 
@@ -143,7 +143,7 @@ def test_end_earth_supply_cutoff_calls_repair_module(monkeypatch):
 def test_trigger_life_support_vccr_fault_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_life_support_vccr_fault(1, "SEVERE_MALF")
@@ -152,7 +152,7 @@ def test_trigger_life_support_vccr_fault_calls_native_malfunction(monkeypatch):
 
 def test_end_life_support_vccr_fault_calls_repair_module(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
+    monkeypatch.setattr("src.modules.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_life_support_vccr_fault(1)
     assert calls == [(1, "VCCR")]
 
@@ -162,7 +162,7 @@ def test_end_life_support_vccr_fault_calls_repair_module(monkeypatch):
 def test_trigger_fusarium_shutdown_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_fusarium_shutdown(1, "SEVERE_MALF")
@@ -171,7 +171,7 @@ def test_trigger_fusarium_shutdown_calls_native_malfunction(monkeypatch):
 
 def test_end_fusarium_shutdown_calls_repair_module(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
+    monkeypatch.setattr("src.modules.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_fusarium_shutdown(1)
     assert calls == [(1, "Fusarium_Fermenter")]
 
@@ -179,7 +179,7 @@ def test_end_fusarium_shutdown_calls_repair_module(monkeypatch):
 def test_trigger_incinerator_shutdown_calls_native_malfunction(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "src.modulos.malfunctions.trigger_immediate_malfunction",
+        "src.modules.malfunctions.trigger_immediate_malfunction",
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_incinerator_shutdown(1, "SEVERE_MALF")
@@ -188,7 +188,7 @@ def test_trigger_incinerator_shutdown_calls_native_malfunction(monkeypatch):
 
 def test_end_incinerator_shutdown_calls_repair_module(monkeypatch):
     calls = []
-    monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
+    monkeypatch.setattr("src.modules.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_incinerator_shutdown(1)
     assert calls == [(1, "Waste_Incinerator")]
 
@@ -228,8 +228,8 @@ def test_contamination_works_on_either_fermenter_type():
 
 
 # --- real integration against the BioSim server ---
-# Solo se prueban stores de REAL_STORES (ver arriba) - son los unicos donde
-# el fallo tiene un efecto observable de verdad.
+# Only REAL_STORES' stores are tested (see above) - they're the only ones
+# where the fault has a genuinely observable effect.
 
 def test_store_leak_drains_level_and_stops_after_repair(sim_id):
     state = read_simulation_state(sim_id)

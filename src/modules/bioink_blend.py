@@ -1,11 +1,11 @@
-# src/modulos/bioink_blend.py
+# src/modules/bioink_blend.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 
 MODULE_INSITU = "BioinkProcessing_Blend_Insitu"
 MODULE_EARTH = "BioinkProcessing_Blend_Earth"
 
-# Second stage of the bioink pipeline (see src/modulos/bioink_processing.py
+# Second stage of the bioink pipeline (see src/modules/bioink_processing.py
 # for the first): takes the in-situ fraction, already concentrated and heat-
 # treated (Insitu_Bioink_Store), and blends it with the imported Earth
 # fraction (Earth_Bioink_Store, includes MINESA) - a pre-positioned stock

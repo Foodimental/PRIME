@@ -1,6 +1,6 @@
 # `bioink_processing` — Biotinta Processing, Stage 1/2
 
-Source: [`src/modulos/bioink_processing.py`](../../src/modulos/bioink_processing.py)
+Source: [`src/modules/bioink_processing.py`](../../src/modules/bioink_processing.py)
 XML module: `BioinkProcessing_Centrifuge` (Injector)
 
 ## Role in the chain

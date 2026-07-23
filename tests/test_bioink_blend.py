@@ -1,14 +1,14 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
-from src.modulos.bioink_blend import (
+from src.modules.bioink_blend import (
     BioinkBlend, MODULE_INSITU, MODULE_EARTH,
     RATIO_INSITU_TARGET, EARTH_CRITICAL_THRESHOLD, EMERGENCY_RATIO_INSITU,
     DEGAS_LOSS_FRACTION,
 )
-from src.modulos.bioink_processing import BioinkProcessing
-from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
-from src.modulos.fusarium_fermenter import FusariumFermenter
+from src.modules.bioink_processing import BioinkProcessing
+from src.modules.cupriavidus_fermenter import CupriavidusFermenter
+from src.modules.fusarium_fermenter import FusariumFermenter
 
 
 class _StubProcesado:
@@ -68,7 +68,7 @@ def test_homogeneizar_applies_degassing_loss():
 # --- control: emergencia, calidad (via apply(), sin servidor) ---
 
 def test_emergency_mode_when_tierra_critical(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_blend.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
     m = BioinkBlend(_StubProcesado())
     m.apply(sim_id=1, state=_state(tierra=EARTH_CRITICAL_THRESHOLD - 1, insitu=10000.0))
     assert m.emergency_mode is True
@@ -76,14 +76,14 @@ def test_emergency_mode_when_tierra_critical(monkeypatch):
 
 
 def test_no_emergency_when_tierra_healthy(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_blend.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
     m = BioinkBlend(_StubProcesado())
     m.apply(sim_id=1, state=_state(tierra=EARTH_CRITICAL_THRESHOLD + 1000, insitu=10000.0))
     assert m.emergency_mode is False
 
 
 def test_calidad_reads_viscosity_from_upstream_procesado(monkeypatch):
-    monkeypatch.setattr("src.modulos.bioink_blend.set_flow", lambda *a, **k: None)
+    monkeypatch.setattr("src.modules.bioink_blend.set_flow", lambda *a, **k: None)
     m_low = BioinkBlend(_StubProcesado(viscosity=0.1))
     m_low.apply(sim_id=1, state=_state())
 

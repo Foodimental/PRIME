@@ -1,6 +1,6 @@
 # `power_backup` — Solar Backup Power
 
-Source: [`src/modulos/power_backup.py`](../../src/modulos/power_backup.py)
+Source: [`src/modules/power_backup.py`](../../src/modules/power_backup.py)
 XML modules: `Backup_Power_Store` (PowerStore), `Backup_Solar_Source` (a native
 BioSim **PowerPS**, `generationType="SOLAR"`), `Power_Backup_Transfer` (Injector)
 

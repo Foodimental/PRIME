@@ -1,4 +1,4 @@
-# src/modulos/cupriavidus_fermenter.py
+# src/modules/cupriavidus_fermenter.py
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 

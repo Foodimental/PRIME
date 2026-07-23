@@ -1,6 +1,6 @@
 # `co2_capturer` — Martian CO2 Capture (VCCR)
 
-Source: [`src/modulos/co2_capturer.py`](../../src/modulos/co2_capturer.py)
+Source: [`src/modules/co2_capturer.py`](../../src/modules/co2_capturer.py)
 XML module: `martian_CO2_capturer` (a native BioSim **VCCR**)
 
 ## Role in the chain
