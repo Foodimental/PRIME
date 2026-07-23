@@ -1,13 +1,13 @@
 # `co2_capturer` — Martian CO2 Capture (VCCR)
 
 Source: [`src/modulos/co2_capturer.py`](../../src/modulos/co2_capturer.py)
-XML module: `captador_CO2_marciano` (a native BioSim **VCCR**)
+XML module: `martian_CO2_capturer` (a native BioSim **VCCR**)
 
 ## Role in the chain
 
 First stage of the CO2 supply line that feeds F1 (Cupriavidus fermenter). It
 draws Martian atmosphere from `Mars_Atmosphere`, extracts CO2, and pushes it
-into `CO2_Comprimido_Store` — a raw, uncompressed buffer. The next stage,
+into `CO2_Compressed_Store` — a raw, uncompressed buffer. The next stage,
 [`filter_compressor`](filter_compressor.md), filters and compresses that raw
 gas into the final `CO2_Store` that F1 actually consumes.
 
@@ -17,7 +17,7 @@ each stay within BioSim's one-`biomassConsumer`/one-`biomassProducer` limit.
 
 ## Why only `consumers/Power` is controlled
 
-`captador_CO2_marciano` is a BioSim **VCCR**, not a plain Injector. Its
+`martian_CO2_capturer` is a BioSim **VCCR**, not a plain Injector. Its
 `airConsumer`/`airProducer`/`CO2Producer` connectors are `EnvironmentFlowRateControllable`
 (not `Store`-backed), and BioSim's REST API cannot reconfigure those live —
 any attempt throws a server-side error. They are left permanently open at
@@ -28,7 +28,7 @@ decision per tick: how much power to request.
 
 ## Control strategy
 
-Demand-based control on the **buffer level of `CO2_Comprimido_Store`** (the
+Demand-based control on the **buffer level of `CO2_Compressed_Store`** (the
 store this module feeds directly, not the final `CO2_Store` two stages down):
 
 - Below `min_threshold` (5000): request full power (`max_power`, 1000 W).

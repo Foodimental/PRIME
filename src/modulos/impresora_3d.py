@@ -6,10 +6,10 @@ from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer
 
-MODULE = "Impresora3D_Injector"
+MODULE = "Printer3D_Injector"
 
 # Ultima etapa de la cadena de comida: imprime la biotinta homogeneizada
-# (Biotinta_Final_Store, ver src/modulos/mezcla_biotinta.py) en platos reales
+# (Final_Bioink_Store, ver src/modulos/mezcla_biotinta.py) en platos reales
 # sobre Food_Store, la despensa de la tripulacion. Un unico Injector (a
 # diferencia de los fermentadores/procesado de biotinta, no hay Injector de
 # climatizacion aparte - la temperatura es estado Python puro).
@@ -217,7 +217,7 @@ FALLBACK_ORDER = ("pear_compote_with_cinnamon", "yogurt_bowl_with_granola")
 # Cuantos ticks espera la impresora reintentando el plato programado antes
 # de rendirse y degradar a FALLBACK_ORDER. Medido empiricamente contra el
 # catalogo generico anterior (5 platos, no el real de 75): sin paciencia (0),
-# Biotinta_Final_Store nunca supera ~2.5kg de media porque la impresora se
+# Final_Bioink_Store nunca supera ~2.5kg de media porque la impresora se
 # come cualquier cosa disponible en el mismo tick que llega - los platos mas
 # grandes/complejos casi nunca llegan a ser viables, y el menu se queda
 # atascado sirviendo solo los dos de FALLBACK_ORDER (divers=2, aceptabilidad
@@ -280,7 +280,7 @@ POWER_IDLE = 100.0  # mantiene el calentador precalentando/sosteniendo el objeti
 
 
 class Impresora3D:
-    """Controla Impresora3D_Injector: sigue un menu rotativo de 14 soles,
+    """Controla Printer3D_Injector: sigue un menu rotativo de 14 soles,
     imprime cada plato a lo largo de varios ticks consumiendo Biotinta_Final
     de forma continua y liberando el plato completo a Food_Store solo al
     terminar, calcula fidelidad geometrica tick a tick (viscosidad x
@@ -389,7 +389,7 @@ class Impresora3D:
         menu o una reimpresion forzada) no es viable por biotinta
         insuficiente o viscosidad por debajo de su minimo, espera hasta
         patience_ticks reintentando el mismo candidato (dejando que
-        Biotinta_Final_Store acumule en vez de degradar de inmediato, ver
+        Final_Bioink_Store acumule en vez de degradar de inmediato, ver
         PATIENCE_TICKS) antes de rendirse y degradar al plato mas simple
         disponible (ver FALLBACK_ORDER); si tampoco hay nada viable,
         devuelve None (se queda en pausa, sin gastar paciencia)."""
@@ -536,7 +536,7 @@ class Impresora3D:
         if self._nozzle_jam_fault.tick():
             self.mantenimiento_boquilla()
 
-        biotinta_available = state["modules"]["Biotinta_Final_Store"]["properties"]["currentLevel"]
+        biotinta_available = state["modules"]["Final_Bioink_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         cabin_temp = state["modules"]["Crew_Quarters_Environment"]["properties"]["temperature"]
         viscosidad = self.procesado_biotinta.viscosidad
@@ -605,11 +605,11 @@ class Impresora3D:
 
         set_flow(sim_id, MODULE, "consumers/Power", power_actual)
         set_flow(sim_id, MODULE, "consumers/Biomass", biotinta_actual)
-        # Biotinta_Final_Store es Biomass (ver mezcla_biotinta.py), pero este
+        # Final_Bioink_Store es Biomass (ver mezcla_biotinta.py), pero este
         # modulo convierte esa masa en Food real - conversion de tipo que
         # ResourceMover no puede hacer en un solo paso (ver comentario en el
         # XML). El foodProducer real (Food_Store) empareja con este
-        # foodConsumer dummy (Impresora3D_Output_Input_Store, near-infinito)
+        # foodConsumer dummy (Printer3D_Output_Input_Store, near-infinito)
         # fijado al mismo food_output, para que BioSim empuje exactamente lo
         # que la logica de impresion calculo.
         set_flow(sim_id, MODULE, "consumers/Food", food_output)

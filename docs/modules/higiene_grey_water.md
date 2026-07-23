@@ -1,7 +1,7 @@
 # `higiene_grey_water` — Hygiene Grey Water
 
 Source: [`src/modulos/higiene_grey_water.py`](../../src/modulos/higiene_grey_water.py)
-XML module: `Higiene_GreyWater_Injector` (Injector)
+XML module: `Hygiene_GreyWater_Injector` (Injector)
 
 ## Why this module exists
 
@@ -43,7 +43,7 @@ Scales potable consumption by availability
 (`min(1.0, potable_available / potable_target)`); grey-water production is
 fixed at `grey_target` regardless of that scale — the
 `greyWaterConsumer` connector is purely a dummy pairing store
-(`GreyWater_Higiene_Input_Store`, near-infinite) needed only to satisfy
+(`GreyWater_Hygiene_Input_Store`, near-infinite) needed only to satisfy
 `ResourceMover`'s same-type-consumer requirement for a producer to push
 anything; it isn't tied to the potable side.
 

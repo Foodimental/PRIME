@@ -1,14 +1,14 @@
 # `impresora_3d` — the 3D Food Printer
 
 Source: [`src/modulos/impresora_3d.py`](../../src/modulos/impresora_3d.py)
-XML module: `Impresora3D_Injector` (Injector)
+XML module: `Printer3D_Injector` (Injector)
 
 ## Role in the chain
 
 Final link of the ISRU food chain: prints homogenized biotinta
-(`Biotinta_Final_Store`, from [`mezcla_biotinta`](mezcla_biotinta.md)) into
+(`Final_Bioink_Store`, from [`mezcla_biotinta`](mezcla_biotinta.md)) into
 real dishes on `Food_Store` — the crew's actual pantry, also fed by the
-Earth-imported freeze-dried food (`Comida_Liofilizada_Injector`, no Python
+Earth-imported freeze-dried food (`FreezeDried_Food_Injector`, no Python
 module of its own).
 
 It holds a reference to `procesado_biotinta` (not `mezcla_biotinta`) because
@@ -23,8 +23,8 @@ cannot do in a single Injector (each resource type is an independent
 channel; a `foodProducer` only pushes what its own `foodConsumer` collected,
 never what a `biomassConsumer` on the same module collected — the same
 limitation documented in [`mezcla_biotinta`](mezcla_biotinta.md)). The real
-`biomassConsumer` (draining `Biotinta_Final_Store`) is paired with a dummy,
-near-infinite `foodConsumer` (`Impresora3D_Output_Input_Store`); this class
+`biomassConsumer` (draining `Final_Bioink_Store`) is paired with a dummy,
+near-infinite `foodConsumer` (`Printer3D_Output_Input_Store`); this class
 sets the *same* value on both `consumers/Food` and `producers/Food` each
 tick, so the real `foodProducer` (`Food_Store`) pushes exactly what the
 printing logic (menu, fidelity, nozzle) computed — not whatever was drained
@@ -59,7 +59,7 @@ dinner — matching the source document's real serving order).
 
 If the scheduled dish isn't viable (insufficient biotinta, or viscosity
 below its minimum), the printer waits up to `PATIENCE_TICKS` (8) retrying
-the same candidate — letting `Biotinta_Final_Store` accumulate — before
+the same candidate — letting `Final_Bioink_Store` accumulate — before
 degrading to the simplest available fallback (`FALLBACK_ORDER`: the two
 smallest, single-component real dishes in the catalog — the first,
 `pear_compote_with_cinnamon`, has its `viscosidad_min` deliberately lowered

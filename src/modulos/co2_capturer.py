@@ -3,7 +3,7 @@ from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer, trigger_co2_capturer_fault, end_co2_capturer_fault
 
-MODULE = "captador_CO2_marciano"
+MODULE = "martian_CO2_capturer"
 
 # airConsumer/airProducer/CO2Producer are always left fully open in the XML
 # because BioSim's REST API doesn't allow reconfiguring them live (see the
@@ -12,7 +12,7 @@ MODULE = "captador_CO2_marciano"
 # processed air and captured CO2 from the power consumed, so this whole
 # class boils down to deciding, tick by tick, how much power to request.
 #
-# Output goes to CO2_Comprimido_Store (a raw buffer), not directly to
+# Output goes to CO2_Compressed_Store (a raw buffer), not directly to
 # CO2_Store - see FilterCompressor (src/modulos/filter_compressor.py) for
 # the filtering/compression stage downstream, which is also where dust
 # storms are modeled now (a clogged filter is a better fit than the intake
@@ -23,8 +23,8 @@ MIN_EFFICIENCY = 0.3
 
 
 class CO2Capturer:
-    """Stateful controller for the captador_CO2_marciano VCCR: demand-based
-    control from the CO2_Comprimido_Store buffer level (the store it feeds
+    """Stateful controller for the martian_CO2_capturer VCCR: demand-based
+    control from the CO2_Compressed_Store buffer level (the store it feeds
     directly - not the final CO2_Store, so it backs off once its own output
     buffer is filling up instead of overflowing it while FilterCompressor
     catches up), filter degradation from Martian dust (with manual or
@@ -94,7 +94,7 @@ class CO2Capturer:
             self.filter_efficiency = max(MIN_EFFICIENCY, self.filter_efficiency - DEGRADATION_PER_ACTIVE_TICK)
 
     def trigger_fault(self, sim_id, duration, intensity="MEDIUM_MALF"):
-        """Forces a VCCR fault on captador_CO2_marciano to start NOW, for
+        """Forces a VCCR fault on martian_CO2_capturer to start NOW, for
         `duration` ticks - graded efficiency loss (0.75/0.25/0.0 for
         LOW/MEDIUM/SEVERE), auto-cleared when the window closes (see
         _vccr_fault, FaultTimer). Unlike FilterCompressor.trigger_storm,
@@ -120,7 +120,7 @@ class CO2Capturer:
         if self.auto_cleaning and self.needs_cleaning():
             self.clean_filter()
 
-        buffer_level = state["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
+        buffer_level = state["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
         self.emergency_mode = buffer_level < self.critical_threshold
 
         if self.emergency_mode:

@@ -17,8 +17,8 @@ def _state(biomasa_f1=10000.0, acetato=10000.0, phb=10000.0, o2=30000.0, grey_wa
            power=100000.0, cabin_temp=23.0):
     return {
         "modules": {
-            "Biomasa_Cupriavidus_Store": {"properties": {"currentLevel": biomasa_f1}},
-            "Acetato_Store": {"properties": {"currentLevel": acetato}},
+            "Cupriavidus_Biomass_Store": {"properties": {"currentLevel": biomasa_f1}},
+            "Acetate_Store": {"properties": {"currentLevel": acetato}},
             "PHB_Store": {"properties": {"currentLevel": phb}},
             "O2_Store": {"properties": {"currentLevel": o2}},
             "Grey_Water_Store": {"properties": {"currentLevel": grey_water}},
@@ -214,7 +214,7 @@ def test_repeated_contamination_lets_f2_backup_recover_between_hits():
 
 
 # --- averia total (Injector generico, ver malfunctions.py) ---
-# Fermentador_Fusarium es un Injector generico como CompresorFiltro_Injector:
+# Fusarium_Fermenter es un Injector generico como FilterCompressor_Injector:
 # cualquier averia le pone TODOS los flujos a 0, y apply() DEBE evitar
 # set_flow por completo mientras dura (llamarlo corrompe initialFlowRates -
 # ver el comentario en fusarium_fermenter.py.__init__ y el bug real que
@@ -245,8 +245,8 @@ def test_apply_never_calls_set_flow_while_shutdown_active(monkeypatch):
     f.apply(sim_id=1, state=_state())
 
     # Climate SI puede seguir llamando a set_flow (modulo XML distinto,
-    # Fermentador_Fusarium_Climate, no afectado por esta averia) - lo que
-    # NUNCA debe aparecer es una llamada sobre MODULE (Fermentador_Fusarium).
+    # Fusarium_Fermenter_Climate, no afectado por esta averia) - lo que
+    # NUNCA debe aparecer es una llamada sobre MODULE (Fusarium_Fermenter).
     assert all(module != MODULE for module, _ in calls)
 
 
@@ -305,7 +305,7 @@ def test_apply_accumulates_total_power_including_climate(monkeypatch):
     f = FusariumFermenter()
     f.apply(sim_id=1, state=_state(power=100000.0))
     main_power = sent[MODULE]["consumers/Power"]
-    climate_power = sent["Fermentador_Fusarium_Climate"]["consumers/Power"]
+    climate_power = sent["Fusarium_Fermenter_Climate"]["consumers/Power"]
     assert f.total_power_consumed == pytest.approx(main_power + climate_power)
     assert f.total_power_consumed > 0
     assert f.columns()["power_tot"] == pytest.approx(f.total_power_consumed)
@@ -414,7 +414,7 @@ def test_phb_capped_by_its_own_availability(monkeypatch):
 
 def test_phb_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):
     # PHB_Store puede estar bajo en una mision real (lo disputa
-    # ProcesadoBiotinta_Centrifugado, ver modulo docstring) - no deberia
+    # BioinkProcessing_Centrifuge, ver modulo docstring) - no deberia
     # estrangular la produccion principal de F2 solo porque la via terciaria
     # todavia no tiene nada.
     monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)
@@ -447,7 +447,7 @@ def test_record_result_accumulates_from_actual_flows():
 # --- real integration against the BioSim server ---
 
 def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
-    # Biomasa_Cupriavidus_Store starts empty; seed it with a quick F1 harvest
+    # Cupriavidus_Biomass_Store starts empty; seed it with a quick F1 harvest
     # first so there is actually substrate for F2 to consume.
     f1 = CupriavidusFermenter(ticks_per_batch=1)
     state = read_simulation_state(sim_id)
@@ -457,7 +457,7 @@ def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
         state = read_simulation_state(sim_id)
         f1.record_result(state)
 
-    substrate_before = state["modules"]["Biomasa_Cupriavidus_Store"]["properties"]["currentLevel"]
+    substrate_before = state["modules"]["Cupriavidus_Biomass_Store"]["properties"]["currentLevel"]
     assert substrate_before > 0
 
     co2_store_before = state["modules"]["CO2_Store"]["properties"]["currentLevel"]
@@ -480,7 +480,7 @@ def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
     # secundario + PHB terciario, ver ACETATE_PER_KG/YIELD_BIOMASS_ACETATE/
     # CO2_PER_KG_ACETATE y PHB_PER_KG/YIELD_BIOMASS_PHB/CO2_PER_KG_PHB en
     # fusarium_fermenter.py) - acetate_actual/phb_actual pueden ser 0 o muy
-    # pequenos en este test (Acetato_Store/PHB_Store solo llevan 2 cosechas
+    # pequenos en este test (Acetate_Store/PHB_Store solo llevan 2 cosechas
     # de F1), pero se incluyen igualmente para que la igualdad se cumpla
     # exactamente.
     assert biomass_actual == pytest.approx(
@@ -531,7 +531,7 @@ def test_shutdown_does_not_corrupt_the_module_and_resumes_after_repair(sim_id):
 
 
 def test_acetate_consumption_does_not_block_primary_substrate_when_empty(monkeypatch):
-    # Acetato_Store empieza vacio en una mision real (solo lo alimentan las
+    # Acetate_Store empieza vacio en una mision real (solo lo alimentan las
     # cosechas de F1) - no deberia estrangular la produccion principal de F2
     # solo porque el acetato (fuente secundaria) todavia no tiene nada.
     monkeypatch.setattr("src.modulos.fusarium_fermenter.set_flow", lambda *a, **k: None)

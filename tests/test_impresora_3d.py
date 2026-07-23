@@ -29,7 +29,7 @@ class _StubProcesado:
 def _state(biotinta=10000.0, power=100000.0, cabin_temp=23.0):
     return {
         "modules": {
-            "Biotinta_Final_Store": {"properties": {"currentLevel": biotinta}},
+            "Final_Bioink_Store": {"properties": {"currentLevel": biotinta}},
             "General_Power_Store": {"properties": {"currentLevel": power}},
             "Crew_Quarters_Environment": {"properties": {"temperature": cabin_temp}},
         }
@@ -611,7 +611,7 @@ def test_full_chain_f1_f2_biotinta_impresora_reaches_food_store(sim_id):
 
     # F2 y las dos etapas de biotinta tienen que correr JUNTAS (no en fases
     # separadas) para que Biomasa_F2/PHB se sigan reponiendo mientras se
-    # procesan - y aun asi, a este ritmo de produccion Biotinta_Final_Store
+    # procesan - y aun asi, a este ritmo de produccion Final_Bioink_Store
     # tarda cientos de ticks en superar 3.0kg (el fallback mas barato del
     # catalogo real, SIMPLE, solo necesita 0.12kg - este umbral es solo un
     # margen comodo, no un requisito real) - ver la investigacion previa en
@@ -629,7 +629,7 @@ def test_full_chain_f1_f2_biotinta_impresora_reaches_food_store(sim_id):
         p.record_result(state)
         m.record_result(state)
 
-    assert state["modules"]["Biotinta_Final_Store"]["properties"]["currentLevel"] > 3.0
+    assert state["modules"]["Final_Bioink_Store"]["properties"]["currentLevel"] > 3.0
 
     # patience_ticks=0: el catalogo real tiene platos de hasta 6.3kg y solo 5
     # ticks de margen en este test - sin esto, si el plato programado del

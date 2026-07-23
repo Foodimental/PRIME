@@ -111,7 +111,7 @@ def parse_arguments(module_names):
     ls_vccr = parser.add_argument_group(
         "fallo: VCCR de soporte vital (reciclador de CO2 de cabina)",
         "El VCCR nativo que recicla el CO2 exhalado por la tripulacion hacia CO2_Store "
-        "(hasta 15000/tick) - DISTINTO de --co2-fault (que ataca captador_CO2_marciano, la via "
+        "(hasta 15000/tick) - DISTINTO de --co2-fault (que ataca martian_CO2_capturer, la via "
         "ISRU marciana). CO2_Store tiene 4 fuentes en total (este VCCR, el compresor de "
         "--dust-storm, la respiracion de F2/Fusarium y el incinerador - ver --fusarium-shutdown/ "
         "--incinerator-shutdown mas abajo); cortar solo una nunca basta para que F1 note falta "
@@ -130,13 +130,13 @@ def parse_arguments(module_names):
                           default="MEDIUM", help="severidad del fallo")
 
     fus_shut = parser.add_argument_group(
-        "fallo: parada de Fermentador_Fusarium (F2)",
+        "fallo: parada de Fusarium_Fermenter (F2)",
         "Injector generico - la averia le para TODOS los flujos a la vez (biomasa, O2, agua "
         "gris, residuo solido Y su CO2Producer), no solo la respiracion de CO2. F2 deja de "
         "fermentar del todo mientras dura, no es un fallo quirurgico solo sobre el CO2.",
     )
     fus_shut.add_argument("--fusarium-shutdown", action="store_true",
-                           help="para Fermentador_Fusarium por completo (todo o nada, como --dust-storm)")
+                           help="para Fusarium_Fermenter por completo (todo o nada, como --dust-storm)")
     fus_shut.add_argument("--fusarium-shutdown-tick", type=int, default=30, help="tick en que ocurre")
     fus_shut.add_argument("--fusarium-shutdown-duration", type=int, default=50,
                            help="ticks que dura antes de autorepararse")
@@ -149,7 +149,7 @@ def parse_arguments(module_names):
         "este fallo no cambia nada observable, solo importa combinado con los otros tres.",
     )
     inc_shut.add_argument("--incinerator-shutdown", action="store_true",
-                           help="para Incinerador_Residuos por completo")
+                           help="para Waste_Incinerator por completo")
     inc_shut.add_argument("--incinerator-shutdown-tick", type=int, default=30, help="tick en que ocurre")
     inc_shut.add_argument("--incinerator-shutdown-duration", type=int, default=50,
                            help="ticks que dura antes de autorepararse")
@@ -184,7 +184,7 @@ def parse_arguments(module_names):
 
     earth = parser.add_argument_group(
         "fallo: corte del suministro liofilizado desde la Tierra",
-        "Comida_Liofilizada_Injector no depende de ningun modulo Python (ni del ISRU F1/F2/"
+        "FreezeDried_Food_Injector no depende de ningun modulo Python (ni del ISRU F1/F2/"
         "biotinta/impresora) - es la UNICA fuente de comida que sigue funcionando en --baseline. "
         "Cortarlo es la forma de comparar inanicion: en --baseline, Food_Store se queda sin "
         "ninguna entrada; en el sistema completo, la impresora sigue produciendo comida via ISRU.",
@@ -273,7 +273,7 @@ ALL_MODULES = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impr
                power_backup, water_backup]
 MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
 # --baseline: solo soporte vital (CO2/agua), sin la cadena ISRU de comida -
-# ver el docstring del flag arriba. Comida_Liofilizada_Injector sigue
+# ver el docstring del flag arriba. FreezeDried_Food_Injector sigue
 # funcionando igual (es nativo del XML, no depende de ningun modulo Python
 # de ACTIVE_MODULES), asi que esto por si solo ya modela "sin nuestro
 # sistema": Food_Store solo recibe el nivel inicial + ese goteo fijo.
@@ -344,20 +344,20 @@ module_series = {module.NAME: [] for module in ALL_MODULES}
 # en el driver en vez de dentro de una clase - ver src/modulos/malfunctions.py.
 leak_timer = FaultTimer()
 
-# Mismo motivo: Comida_Liofilizada_Injector no tiene una clase Python propia
+# Mismo motivo: FreezeDried_Food_Injector no tiene una clase Python propia
 # (no hay ningun modulo de este proyecto que lo controle), asi que tambien
 # vive en el driver.
 earth_supply_timer = FaultTimer()
 
 # Mismo motivo otra vez: VCCR (el reciclador de CO2 de cabina, nativo, always-
 # open) tampoco tiene clase Python propia - no confundir con co2_capturer's
-# _vccr_fault, que es sobre captador_CO2_marciano.
+# _vccr_fault, que es sobre martian_CO2_capturer.
 life_support_co2_timer = FaultTimer()
 
-# Incinerador_Residuos no tiene clase Python propia (nadie llama a set_flow
+# Waste_Incinerator no tiene clase Python propia (nadie llama a set_flow
 # sobre el desde este proyecto), asi que su FaultTimer vive aqui en el
 # driver, igual que earth_supply_timer/life_support_co2_timer arriba.
-# Fermentador_Fusarium (F2) es distinto: SI tiene clase propia
+# Fusarium_Fermenter (F2) es distinto: SI tiene clase propia
 # (fusarium_fermenter.py) que llama a set_flow cada tick, asi que su
 # FaultTimer vive DENTRO de esa clase (ver FusariumFermenter._shutdown_fault)
 # - dispararlo desde fuera sin que la clase lo sepa corrompe el modulo (ver
@@ -445,7 +445,7 @@ for t in range(1, args.ticks + 1):
         print(f"      >>> fusarium shutdown: triggered at tick {t} "
               f"(duration={args.fusarium_shutdown_duration}, intensity={args.fusarium_shutdown_intensity})")
         # A diferencia de earth-supply/leak/life-support-co2 (sin clase
-        # Python propia), Fermentador_Fusarium SI tiene una - fusarium.py -
+        # Python propia), Fusarium_Fermenter SI tiene una - fusarium.py -
         # y su apply() necesita saber que esta averiado para no llamar a
         # set_flow mientras tanto (ver FusariumFermenter._shutdown_fault).
         # Por eso se dispara a traves del objeto, no de un FaultTimer suelto

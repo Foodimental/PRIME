@@ -1,18 +1,18 @@
 # `filter_compressor` — CO2 Filtering & Compression
 
 Source: [`src/modulos/filter_compressor.py`](../../src/modulos/filter_compressor.py)
-XML module: `CompresorFiltro_Injector` (a plain BioSim **Injector**)
+XML module: `FilterCompressor_Injector` (a plain BioSim **Injector**)
 
 ## Role in the chain
 
 Second stage of the CO2 supply line (after [`co2_capturer`](co2_capturer.md)):
-pulls raw CO2 from `CO2_Comprimido_Store`, filters out dust/N2/Ar impurities,
+pulls raw CO2 from `CO2_Compressed_Store`, filters out dust/N2/Ar impurities,
 compresses the clean gas, and pushes it into the final `CO2_Store` that F1
 (Cupriavidus) consumes.
 
 ## Why this class drives all three connectors itself
 
-Unlike `captador_CO2_marciano` (a VCCR), `CompresorFiltro_Injector` is a
+Unlike `martian_CO2_capturer` (a VCCR), `FilterCompressor_Injector` is a
 plain Injector (`ResourceMover`) — BioSim does **not** automatically link
 power to CO2 throughput the way `VCCRLinear` does for a VCCR. This class
 therefore computes the entire gas-processing physics itself and drives
@@ -24,7 +24,7 @@ tracked purely as Python-side metrics (`total_co2_lost`).
 
 ## Control strategy
 
-Demand-based on the buffer level of `CO2_Comprimido_Store`, **inverted**
+Demand-based on the buffer level of `CO2_Compressed_Store`, **inverted**
 relative to `co2_capturer`: the fuller the raw-gas buffer, the harder the
 compressor runs to keep up and avoid backing the capturer up.
 
@@ -54,7 +54,7 @@ temperature_derate` (all three multiplied, unless in emergency mode).
 
 Martian dust storms are modeled **here**, not on the atmospheric intake — a
 clogged filter is a better physical fit than the capture stage itself.
-`CompresorFiltro_Injector` is a plain Injector, so any malfunction intensity
+`FilterCompressor_Injector` is a plain Injector, so any malfunction intensity
 zeroes **all** of its flows at once (no graded severity like the VCCR-based
 `co2_capturer`) until explicitly cleared.
 

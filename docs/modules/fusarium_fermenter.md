@@ -1,7 +1,7 @@
 # `fusarium_fermenter` — F2, the Second Fermenter
 
 Source: [`src/modulos/fusarium_fermenter.py`](../../src/modulos/fusarium_fermenter.py)
-XML modules: `Fermentador_Fusarium` (Injector), `Fermentador_Fusarium_Climate` (Injector)
+XML modules: `Fusarium_Fermenter` (Injector), `Fusarium_Fermenter_Climate` (Injector)
 
 ## Role in the chain
 
@@ -10,7 +10,7 @@ Second link of the ISRU food chain (after [F1](cupriavidus_fermenter.md)):
 filamentous fungus behind Quorn-style mycoprotein — it respires an organic
 substrate aerobically (no CO2 fixation, unlike F1) and grows as fibrous
 hyphae whose texture mimics meat. Its main substrate is the Biomass
-harvested by F1 (`Biomasa_Cupriavidus_Store`); its own respiration CO2 is
+harvested by F1 (`Cupriavidus_Biomass_Store`); its own respiration CO2 is
 returned to `CO2_Store`, closing the loop back into F1's own `CO2Consumer`.
 
 ## Continuous, not batched
@@ -21,9 +21,9 @@ better matches real continuous mycoprotein fermentation.
 
 ## Three carbon sources
 
-- **Primary**: `Biomasa_Cupriavidus_Store` (F1's harvested Biomass),
+- **Primary**: `Cupriavidus_Biomass_Store` (F1's harvested Biomass),
   `SUBSTRATE_PER_KG` per kg of culture per tick.
-- **Secondary**: `Acetato_Store` (F1's overflow byproduct), via the
+- **Secondary**: `Acetate_Store` (F1's overflow byproduct), via the
   glyoxylate cycle — real biology for filamentous fungi, though less
   efficient than the primary route (`YIELD_BIOMASS_ACETATE` 0.3 vs
   `YIELD_BIOMASS` 0.5 kg product/kg substrate; `CO2_PER_KG_ACETATE` 8.0 vs
@@ -41,7 +41,7 @@ better matches real continuous mycoprotein fermentation.
 
 All three sources are scaled **independently**: neither the acetate nor the
 PHB path's own scale ever throttles the primary substrate path (or each
-other). `Acetato_Store`/`PHB_Store` both start empty or low and only fill
+other). `Acetate_Store`/`PHB_Store` both start empty or low and only fill
 from F1's harvests, so folding either into the main `scale` calculation
 would strangle *all* of F2's production for lack of a merely-secondary/
 tertiary resource — a bug caught while writing this module's original
@@ -68,7 +68,7 @@ substrate demand rate high enough for F2 to actually consume those spikes
 (rather than leave them stranded in the buffer) necessarily means F2 goes
 hungry between batches. Lowering `SUBSTRATE_PER_KG` to avoid the hunger was
 tried and reverted — it just moved the bottleneck: F2 stopped exploiting
-the spikes and `Biomasa_Cupriavidus_Store` piled up unused instead, for
+the spikes and `Cupriavidus_Biomass_Store` piled up unused instead, for
 **less** total production, not more.
 
 The periodic hunger itself wasn't the real problem. It was that
@@ -96,8 +96,8 @@ safety net again rather than the mechanism actually holding `viab` up.
 
 ## Fault: shutdown (`trigger_shutdown`)
 
-`Fermentador_Fusarium` is a plain Injector (same type as
-`CompresorFiltro_Injector`), so any malfunction zeroes **all** of its flows
+`Fusarium_Fermenter` is a plain Injector (same type as
+`FilterCompressor_Injector`), so any malfunction zeroes **all** of its flows
 at once — not just its CO2 respiration. This stops fermentation entirely,
 not a CO2-only fault (there is no native way to target only the CO2 side of
 one module).
@@ -156,7 +156,7 @@ not a bug.
 | `viab` | main culture viability (0–1) |
 | `viab_bk` | backup culture viability (0–1) |
 | `temp` | bioreactor temperature (°C) |
-| `biomass` | total mycoprotein exported to `Biomasa_Fusarium_Store` |
+| `biomass` | total mycoprotein exported to `Fusarium_Biomass_Store` |
 | `protein` | estimated protein content (45% of biomass, reporting only) |
 | `co2_ret` | total CO2 returned to `CO2_Store` (respiration) |
 | `acetate_in` | total acetate consumed from F1's overflow |

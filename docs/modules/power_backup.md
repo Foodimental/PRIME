@@ -37,7 +37,7 @@ producers feed it. Real protection needs a genuinely **separate** store.
   steady nuclear source, not just a duplicate.
 - **`Power_Backup_Transfer`** (a plain Injector, `Power → Power`
   pass-through, no dummy pairing store needed — same type on both sides,
-  same pattern as `ProcesadoBiotinta_Mezclado_Insitu`/`_Tierra`) moves
+  same pattern as `BioinkProcessing_Blend_Insitu`/`_Tierra`) moves
   energy from `Backup_Power_Store` into `General_Power_Store`, under this
   module's control.
 

@@ -96,7 +96,7 @@ consumes another (`higiene_grey_water`'s pattern). This module's producer
 `ResourceMover` never lets the producer fire, no error, no warning.
 
 Fixed by adding `PotableWater_Backup_Regen_Input_Store` (a near-infinite
-dummy `PotableWaterStore`, same pattern as `GreyWater_Higiene_Input_Store`)
+dummy `PotableWaterStore`, same pattern as `GreyWater_Hygiene_Input_Store`)
 and a matching dummy `potableWaterConsumer` on `Water_Backup_Regen`, paired
 with the real `potableWaterProducer`. The real, unpaired connector is the
 `greyWaterConsumer` — same shape as `higiene_grey_water`'s real

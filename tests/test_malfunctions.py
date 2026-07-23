@@ -101,9 +101,9 @@ def test_trigger_store_leak_rejects_store_not_in_verified_allowlist():
 
 
 def test_trigger_store_capacity_loss_rejects_store_not_in_verified_allowlist():
-    assert "Biotinta_Tierra_Store" not in REAL_STORES
+    assert "Earth_Bioink_Store" not in REAL_STORES
     with pytest.raises(ValueError):
-        trigger_store_capacity_loss(1, "Biotinta_Tierra_Store")
+        trigger_store_capacity_loss(1, "Earth_Bioink_Store")
 
 
 def test_real_stores_is_the_verified_set():
@@ -112,13 +112,13 @@ def test_real_stores_is_the_verified_set():
     # A/B en vivo de los 18 candidatos originales, mas Backup_Power_Store
     # verificado por separado al anadir el backup de energia).
     assert REAL_STORES == frozenset({
-        "CO2_Store", "CO2_Comprimido_Store", "H2_Store", "O2_Store",
+        "CO2_Store", "CO2_Compressed_Store", "H2_Store", "O2_Store",
         "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
         "Dry_Waste_Store", "Backup_Power_Store",
     })
 
 
-# --- earth supply cutoff (Comida_Liofilizada_Injector, unit) ---
+# --- earth supply cutoff (FreezeDried_Food_Injector, unit) ---
 
 def test_trigger_earth_supply_cutoff_calls_native_malfunction(monkeypatch):
     calls = []
@@ -127,18 +127,18 @@ def test_trigger_earth_supply_cutoff_calls_native_malfunction(monkeypatch):
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_earth_supply_cutoff(1, "SEVERE_MALF")
-    assert calls == [(1, "Comida_Liofilizada_Injector", "SEVERE_MALF", "TEMPORARY_MALF")]
+    assert calls == [(1, "FreezeDried_Food_Injector", "SEVERE_MALF", "TEMPORARY_MALF")]
 
 
 def test_end_earth_supply_cutoff_calls_repair_module(monkeypatch):
     calls = []
     monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_earth_supply_cutoff(1)
-    assert calls == [(1, "Comida_Liofilizada_Injector")]
+    assert calls == [(1, "FreezeDried_Food_Injector")]
 
 
 # --- life support VCCR fault (cabin CO2 recycler, unit) ---
-# ojo: distinto de captador_CO2_marciano - ver el docstring en malfunctions.py
+# ojo: distinto de martian_CO2_capturer - ver el docstring en malfunctions.py
 
 def test_trigger_life_support_vccr_fault_calls_native_malfunction(monkeypatch):
     calls = []
@@ -166,14 +166,14 @@ def test_trigger_fusarium_shutdown_calls_native_malfunction(monkeypatch):
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_fusarium_shutdown(1, "SEVERE_MALF")
-    assert calls == [(1, "Fermentador_Fusarium", "SEVERE_MALF", "TEMPORARY_MALF")]
+    assert calls == [(1, "Fusarium_Fermenter", "SEVERE_MALF", "TEMPORARY_MALF")]
 
 
 def test_end_fusarium_shutdown_calls_repair_module(monkeypatch):
     calls = []
     monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_fusarium_shutdown(1)
-    assert calls == [(1, "Fermentador_Fusarium")]
+    assert calls == [(1, "Fusarium_Fermenter")]
 
 
 def test_trigger_incinerator_shutdown_calls_native_malfunction(monkeypatch):
@@ -183,14 +183,14 @@ def test_trigger_incinerator_shutdown_calls_native_malfunction(monkeypatch):
         lambda sim_id, module, intensity, length: calls.append((sim_id, module, intensity, length)),
     )
     trigger_incinerator_shutdown(1, "SEVERE_MALF")
-    assert calls == [(1, "Incinerador_Residuos", "SEVERE_MALF", "TEMPORARY_MALF")]
+    assert calls == [(1, "Waste_Incinerator", "SEVERE_MALF", "TEMPORARY_MALF")]
 
 
 def test_end_incinerator_shutdown_calls_repair_module(monkeypatch):
     calls = []
     monkeypatch.setattr("src.modulos.malfunctions.repair_module", lambda sim_id, module: calls.append((sim_id, module)))
     end_incinerator_shutdown(1)
-    assert calls == [(1, "Incinerador_Residuos")]
+    assert calls == [(1, "Waste_Incinerator")]
 
 
 # --- culture contamination (unit, no server) ---

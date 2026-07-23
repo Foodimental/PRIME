@@ -67,7 +67,7 @@ COLUMN_LEGEND = {
     "o2_pct": "O2 en cabina (%)",
     "co2_pct": "CO2 en cabina (%)",
     "crew": "tripulacion viva/total",
-    "co2_cap": "CO2 total capturado (captador_CO2_marciano)",
+    "co2_cap": "CO2 total capturado (martian_CO2_capturer)",
     "filt_eff": "eficiencia del filtro (0-1)",
     "emerg": "modo emergencia activo",
     "co2_comp": "CO2 total comprimido hacia CO2_Store",
@@ -398,7 +398,7 @@ def mission_row(tick, state):
     food_liof/food_impr are the actual INSTANTANEOUS inflow into Food_Store
     THIS tick by source (freeze-dried cargo imported from Earth, no crops/
     BiomassPS/FoodProcessor in this mission's design, see the XML; vs. the
-    biotinta/Impresora3D_Injector path) - the caller (simulation.py) turns
+    biotinta/Printer3D_Injector path) - the caller (simulation.py) turns
     these into running totals before storing/printing the row, see
     CUMULATIVE_COLUMNS.
 
@@ -415,7 +415,7 @@ def mission_row(tick, state):
     co2_vccr/co2_incinerador: same "instantaneous flow, caller accumulates"
     deal as food_liof/food_impr, but for the two of CO2_Store's four real
     inflows that have no Python module of their own (the life-support VCCR
-    and Incinerador_Residuos are both native BioSim modules - see
+    and Waste_Incinerator are both native BioSim modules - see
     docs/modules/malfunctions.md on the four CO2 sources). Added
     specifically so success_metrics() can compute co2_conversion_efficiency
     against ALL FOUR sources feeding CO2_Store, not just the ISRU path
@@ -429,8 +429,8 @@ def mission_row(tick, state):
     return {
         "tick": tick,
         "food": metrics["food"],
-        "food_liof": read_actual_flow(state, "Comida_Liofilizada_Injector", "producers", "Food"),
-        "food_impr": read_actual_flow(state, "Impresora3D_Injector", "producers", "Food"),
+        "food_liof": read_actual_flow(state, "FreezeDried_Food_Injector", "producers", "Food"),
+        "food_impr": read_actual_flow(state, "Printer3D_Injector", "producers", "Food"),
         "food_consumido": metrics["food_actual"],
         "water": metrics["potable"],
         "power": metrics["power"],
@@ -446,7 +446,7 @@ def mission_row(tick, state):
         # tampoco se imprimen en la tabla mision (van a CO2_Store, no a
         # Food_Store) - solo para success_metrics(), ver arriba.
         "co2_vccr": read_actual_flow(state, "VCCR", "producers", "CO2"),
-        "co2_incinerador": read_actual_flow(state, "Incinerador_Residuos", "producers", "CO2"),
+        "co2_incinerador": read_actual_flow(state, "Waste_Incinerator", "producers", "CO2"),
     }
 
 

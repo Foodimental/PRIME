@@ -41,12 +41,12 @@ Two different kinds of number appear, labeled explicitly:
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
-| `captador_CO2_marciano` + `CompresorFiltro_Injector` (real Martian ISRU capture) | produce | ~44 mol/tick | measured avg | the only source of genuinely new, Mars-sourced carbon; demand-driven, ramps up when needed |
+| `martian_CO2_capturer` + `FilterCompressor_Injector` (real Martian ISRU capture) | produce | ~44 mol/tick | measured avg | the only source of genuinely new, Mars-sourced carbon; demand-driven, ramps up when needed |
 | `VCCR` (life-support cabin recycling) | produce | ~15 mol/tick (uncapped) | measured avg | recycles crew-exhaled CO2, not ISRU; currently capped to 1 mol/tick into the shared pool by design (see `docs/xml_configuration.md`) |
-| `Fermentador_Fusarium` (F2 respiration) | produce | 15.0 mol CO2 / kg substrate consumed (uncapped rate) | design constant | continuous, real aerobic respiration byproduct; currently capped to 1 mol/tick into the shared pool by design, same reason as VCCR above |
-| `Incinerador_Residuos` | produce | ~0.02 mol/tick | measured avg | negligible, waste-incineration byproduct |
-| `Fermentador_Cupriavidus` (F1, biological fixation) | consume | 0.05 mol CO2 / kg culture / tick | design constant | Calvin-Benson-Bassham cycle, Knallgas metabolism |
-| `Fermentador_Cupriavidus_H2` (Sabatier side-reaction) | consume | 1:4 CO2:H2 (CRS-fixed ratio) | design constant | separate from F1's biological uptake, tracked apart |
+| `Fusarium_Fermenter` (F2 respiration) | produce | 15.0 mol CO2 / kg substrate consumed (uncapped rate) | design constant | continuous, real aerobic respiration byproduct; currently capped to 1 mol/tick into the shared pool by design, same reason as VCCR above |
+| `Waste_Incinerator` | produce | ~0.02 mol/tick | measured avg | negligible, waste-incineration byproduct |
+| `Cupriavidus_Fermenter` (F1, biological fixation) | consume | 0.05 mol CO2 / kg culture / tick | design constant | Calvin-Benson-Bassham cycle, Knallgas metabolism |
+| `Cupriavidus_Fermenter_H2` (Sabatier side-reaction) | consume | 1:4 CO2:H2 (CRS-fixed ratio) | design constant | separate from F1's biological uptake, tracked apart |
 
 ## O2
 
@@ -54,16 +54,16 @@ Two different kinds of number appear, labeled explicitly:
 |---|---|---|---|---|
 | `OGS` (electrolysis) | produce | 1000 mol/tick (desired), 2000 max | design constant | water electrolysis, real byproduct is H2 too |
 | `Oxygen_Injector` (cabin delivery) | consume (from `O2_Store`) | 23.5 mol/tick (desired), 28.5 max | design constant | empirically tuned to hold cabin O2% flat over 12000 ticks |
-| `Fermentador_Cupriavidus` (F1) | consume | 2.0 mol O2 / mol CO2 fixed | design constant | terminal electron acceptor, aerobic hydrogenase |
-| `Fermentador_Fusarium` (F2) | consume | 1.0 mol O2 / kg substrate (+ acetate/PHB paths) | design constant | aerobic respiration |
-| `Incinerador_Residuos` | consume | 0.02 mol/tick (desired), 0.05 max | design constant | combustion |
+| `Cupriavidus_Fermenter` (F1) | consume | 2.0 mol O2 / mol CO2 fixed | design constant | terminal electron acceptor, aerobic hydrogenase |
+| `Fusarium_Fermenter` (F2) | consume | 1.0 mol O2 / kg substrate (+ acetate/PHB paths) | design constant | aerobic respiration |
+| `Waste_Incinerator` | consume | 0.02 mol/tick (desired), 0.05 max | design constant | combustion |
 
 ## H2
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
 | `OGS` (electrolysis byproduct) | produce | 5000 mol/tick (desired/max) | design constant | same reaction as O2 production |
-| `Fermentador_Cupriavidus_H2` (CRS/Sabatier tap) | consume | 200 mol/tick (desired/max), internally 4:1 vs its own CO2 draw | design constant | not the true 6:1 biological Knallgas ratio — a fixed native-module reaction |
+| `Cupriavidus_Fermenter_H2` (CRS/Sabatier tap) | consume | 200 mol/tick (desired/max), internally 4:1 vs its own CO2 draw | design constant | not the true 6:1 biological Knallgas ratio — a fixed native-module reaction |
 
 ## Potable water
 
@@ -72,18 +72,18 @@ Two different kinds of number appear, labeled explicitly:
 | `WaterRS` ×8 (reclamation) | produce | ~2.77 L/tick each, native-fixed | design constant | replicated 8× to cover real demand; rate not adjustable via XML |
 | `OGS` | consume | 150 L/tick (desired), 300 max | design constant | electrolysis feedstock |
 | `Crew_Quarters_Group` (drinking, direct) | consume | 45 L/tick (desired), 60 max | design constant | native crew connector, whole crew (15 people) |
-| `Fermentador_Cupriavidus_H2` (Sabatier byproduct) | produce | 50 L/tick (desired/max) | design constant | real water byproduct of CO2+4H2→CH4+2H2O |
-| `Higiene_GreyWater_Injector` | consume | 5 L/tick | design constant | small symbolic draw, decoupled from grey-water production (engine-limitation workaround) |
+| `Cupriavidus_Fermenter_H2` (Sabatier byproduct) | produce | 50 L/tick (desired/max) | design constant | real water byproduct of CO2+4H2→CH4+2H2O |
+| `Hygiene_GreyWater_Injector` | consume | 5 L/tick | design constant | small symbolic draw, decoupled from grey-water production (engine-limitation workaround) |
 
 ## Grey water
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
 | Crew (native, drink-derived only) | produce | ~0.09 L/tick/person (~1.34 L/tick for 15 crew) | design constant | BioSim's own formula badly underestimates real hygiene grey water |
-| `Higiene_GreyWater_Injector` (hygiene compensation) | produce | 30 L/tick | design constant | showers/handwashing/laundry, compensates the gap above |
-| `Fermentador_Cupriavidus` (F1) | consume | 0.02 L / kg culture / tick | design constant | bioreactor process water |
-| `ProcesadoBiotinta_Centrifugado` | consume | up to 50 L/tick | design constant | centrifuge process water |
-| `ProcesadoBiotinta_Centrifugado` | produce | 1.3 L recovered / kg biomass processed | design constant | net dehydration during centrifuging |
+| `Hygiene_GreyWater_Injector` (hygiene compensation) | produce | 30 L/tick | design constant | showers/handwashing/laundry, compensates the gap above |
+| `Cupriavidus_Fermenter` (F1) | consume | 0.02 L / kg culture / tick | design constant | bioreactor process water |
+| `BioinkProcessing_Centrifuge` | consume | up to 50 L/tick | design constant | centrifuge process water |
+| `BioinkProcessing_Centrifuge` | produce | 1.3 L recovered / kg biomass processed | design constant | net dehydration during centrifuging |
 
 ## Power
 
@@ -91,32 +91,32 @@ Two different kinds of number appear, labeled explicitly:
 |---|---|---|---|---|
 | `Nuclear_Source` | produce | 100000 W (fixed) | design constant | no fuel depletion, no thermal/startup modeling |
 | `Backup_Solar_Source` | produce | up to 20000 W, real day/night sin² cycle | design constant | genuine solar physics, 24-tick (24h) day length |
-| `Fermentador_Cupriavidus` (F1, all draws incl. climate + H2 tap) | consume | 2.0 W / kg culture / tick (+ climate 0-500W + H2-tap power) | design constant | |
-| `Fermentador_Fusarium` (F2) | consume | up to 1000 W (main) + climate | design constant | |
-| `captador_CO2_marciano` | consume | up to 5000 W, demand-driven | design constant | |
-| `CompresorFiltro_Injector` | consume | up to 2000 W, demand-driven | design constant | |
+| `Cupriavidus_Fermenter` (F1, all draws incl. climate + H2 tap) | consume | 2.0 W / kg culture / tick (+ climate 0-500W + H2-tap power) | design constant | |
+| `Fusarium_Fermenter` (F2) | consume | up to 1000 W (main) + climate | design constant | |
+| `martian_CO2_capturer` | consume | up to 5000 W, demand-driven | design constant | |
+| `FilterCompressor_Injector` | consume | up to 2000 W, demand-driven | design constant | |
 
 ## Food-chain masses (Biomass / PHB / Acetate / mycoprotein / biotinta / dishes)
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
-| `Fermentador_Cupriavidus` (F1) | produce (**batch**, not continuous) | harvested every 72 ticks (~3 days), 50% of standing culture | design constant | fed-batch PHB fermentation pattern — real interval-based production, matches the challenge's "or at a regular interval" example directly |
+| `Cupriavidus_Fermenter` (F1) | produce (**batch**, not continuous) | harvested every 72 ticks (~3 days), 50% of standing culture | design constant | fed-batch PHB fermentation pattern — real interval-based production, matches the challenge's "or at a regular interval" example directly |
 | — of each harvest | split | 25% biomass / 65% PHB / 10% acetate | design constant | product partition, consistent with real Cupriavidus PHB-heavy allocation under nutrient limitation |
-| `Fermentador_Fusarium` (F2) | consume (biomass) | 0.08 kg F1-biomass / kg culture / tick | design constant | primary carbon source |
-| `Fermentador_Fusarium` (F2) | consume (acetate, secondary) | 0.02 kg / kg culture / tick | design constant | glyoxylate cycle |
-| `Fermentador_Fusarium` (F2) | consume (PHB, tertiary) | 0.01 kg / kg culture / tick | design constant | deliberately small, doesn't compete with the biotinta binder need |
-| `Fermentador_Fusarium` (F2) | produce (mycoprotein, **continuous**) | 0.5 kg biomass / kg substrate consumed | design constant | chemostat-style, not batched — real difference from F1 |
-| `ProcesadoBiotinta_Centrifugado` | throughput | 1.0 kg F2-biomass/tick at max capacity | design constant | tuned to F2's real pace |
-| `ProcesadoBiotinta_Centrifugado` | yield | 95% mass retained after thermal treatment (5% moisture loss) | design constant | |
-| `Impresora3D_Injector` | consume (biotinta per dish) | 3-15 kg depending on dish (pure 3, barra_proteica 4, nuggets 5, hamburguesa 10, filete 15) | design constant | catalog-based, not a flat rate |
-| `Impresora3D_Injector` | throughput | 1-8 ticks per dish depending on complexity | design constant | |
+| `Fusarium_Fermenter` (F2) | consume (biomass) | 0.08 kg F1-biomass / kg culture / tick | design constant | primary carbon source |
+| `Fusarium_Fermenter` (F2) | consume (acetate, secondary) | 0.02 kg / kg culture / tick | design constant | glyoxylate cycle |
+| `Fusarium_Fermenter` (F2) | consume (PHB, tertiary) | 0.01 kg / kg culture / tick | design constant | deliberately small, doesn't compete with the biotinta binder need |
+| `Fusarium_Fermenter` (F2) | produce (mycoprotein, **continuous**) | 0.5 kg biomass / kg substrate consumed | design constant | chemostat-style, not batched — real difference from F1 |
+| `BioinkProcessing_Centrifuge` | throughput | 1.0 kg F2-biomass/tick at max capacity | design constant | tuned to F2's real pace |
+| `BioinkProcessing_Centrifuge` | yield | 95% mass retained after thermal treatment (5% moisture loss) | design constant | |
+| `Printer3D_Injector` | consume (biotinta per dish) | 3-15 kg depending on dish (pure 3, barra_proteica 4, nuggets 5, hamburguesa 10, filete 15) | design constant | catalog-based, not a flat rate |
+| `Printer3D_Injector` | throughput | 1-8 ticks per dish depending on complexity | design constant | |
 
 ## Dry waste
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
 | Crew (native) | produce | ~0.0145 kg/tick (real, far below the 150 declared in XML) | measured avg | BioSim's own crew formula underdelivers vs the declared connector cap |
-| `Incinerador_Residuos` | consume | 0.02 kg/tick (desired), 0.05 max | design constant | tuned just above the real crew rate |
+| `Waste_Incinerator` | consume | 0.02 kg/tick (desired), 0.05 max | design constant | tuned just above the real crew rate |
 
 ---
 

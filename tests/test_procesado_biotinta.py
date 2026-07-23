@@ -13,7 +13,7 @@ from src.modulos.fusarium_fermenter import FusariumFermenter
 def _state(f2=10000.0, phb=10000.0, water=50000.0, power=100000.0):
     return {
         "modules": {
-            "Biomasa_Fusarium_Store": {"properties": {"currentLevel": f2}},
+            "Fusarium_Biomass_Store": {"properties": {"currentLevel": f2}},
             "PHB_Store": {"properties": {"currentLevel": phb}},
             "Grey_Water_Store": {"properties": {"currentLevel": water}},
             "General_Power_Store": {"properties": {"currentLevel": power}},
@@ -176,10 +176,10 @@ def test_apply_and_advance_tick_reaches_insitu_store(sim_id):
         state = read_simulation_state(sim_id)
         f2.record_result(state)
 
-    assert state["modules"]["Biomasa_Fusarium_Store"]["properties"]["currentLevel"] > PROCESSING_PAUSE_THRESHOLD
+    assert state["modules"]["Fusarium_Biomass_Store"]["properties"]["currentLevel"] > PROCESSING_PAUSE_THRESHOLD
 
     p = ProcesadoBiotinta()
-    insitu_store_before = state["modules"]["Biotinta_Insitu_Store"]["properties"]["currentLevel"]
+    insitu_store_before = state["modules"]["Insitu_Bioink_Store"]["properties"]["currentLevel"]
 
     p.apply(sim_id, state)
     advance_tick(sim_id)
@@ -188,4 +188,4 @@ def test_apply_and_advance_tick_reaches_insitu_store(sim_id):
 
     assert p.processing_paused is False
     assert p.total_insitu_producida > 0
-    assert state_after["modules"]["Biotinta_Insitu_Store"]["properties"]["currentLevel"] > insitu_store_before
+    assert state_after["modules"]["Insitu_Bioink_Store"]["properties"]["currentLevel"] > insitu_store_before

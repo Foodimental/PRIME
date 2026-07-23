@@ -2,20 +2,20 @@
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 
-MODULE_INSITU = "ProcesadoBiotinta_Mezclado_Insitu"
-MODULE_TIERRA = "ProcesadoBiotinta_Mezclado_Tierra"
+MODULE_INSITU = "BioinkProcessing_Blend_Insitu"
+MODULE_TIERRA = "BioinkProcessing_Blend_Earth"
 
 # Segunda etapa del pipeline de biotinta (ver src/modulos/procesado_biotinta.py
 # para la primera): toma la fraccion in-situ ya concentrada y tratada
-# termicamente (Biotinta_Insitu_Store) y la mezcla con la fraccion terrestre
-# importada (Biotinta_Tierra_Store, incluye MINESA) - un stock pre-posicionado
+# termicamente (Insitu_Bioink_Store) y la mezcla con la fraccion terrestre
+# importada (Earth_Bioink_Store, incluye MINESA) - un stock pre-posicionado
 # cargado entero al inicio de la mision, sin resupply periodico (un envio
 # Tierra-Marte no es un goteo diario/semanal, ver comentario en el XML), luego
-# homogeneiza y desgasifica el resultado hacia Biotinta_Final_Store. Clase
+# homogeneiza y desgasifica el resultado hacia Final_Bioink_Store. Clase
 # aparte de ProcesadoBiotinta (no solo una etapa
 # XML distinta - ver comentario alli sobre el limite de un biomassConsumer/
 # biomassProducer por Injector - sino tambien un control independiente: puede
-# seguir mezclando con lo que ya haya en el buffer de Biotinta_Insitu_Store
+# seguir mezclando con lo que ya haya en el buffer de Insitu_Bioink_Store
 # incluso si la etapa de centrifugado esta pausada).
 #
 # DOS Injectors reales en paralelo (Mezclado_Insitu y Mezclado_Tierra), no
@@ -25,8 +25,8 @@ MODULE_TIERRA = "ProcesadoBiotinta_Mezclado_Tierra"
 # Injector con dos biomassConsumer (insitu + tierra) y un biomassProducer
 # solo empujaria lo recogido por UNO de los dos, no la suma. Cada Injector de
 # aqui es un pass-through Biomass->Biomass genuino (mismo tipo en ambos
-# lados), y ambos escriben en Biotinta_Final_Store, que suma sus aportes
-# igual que Food_Store ya suma Comida_Liofilizada_Injector + Impresora3D_Injector.
+# lados), y ambos escriben en Final_Bioink_Store, que suma sus aportes
+# igual que Food_Store ya suma FreezeDried_Food_Injector + Printer3D_Injector.
 #
 # `calidad_biotinta` combina la viscosidad (propiedad de COMO se centrifugo
 # la mezcla in-situ, solo conocida en esa etapa) con el ratio nutricional
@@ -45,10 +45,10 @@ DEGAS_LOSS_FRACTION = 0.03       # fraccion de masa mezclada perdida al desgasif
 
 
 class MezclaBiotinta:
-    """Controla ProcesadoBiotinta_Mezclado: combina Biotinta_Insitu_Store con
-    Biotinta_Tierra_Store respetando el ratio objetivo (60/40), entra en modo
+    """Controla ProcesadoBiotinta_Mezclado: combina Insitu_Bioink_Store con
+    Earth_Bioink_Store respetando el ratio objetivo (60/40), entra en modo
     emergencia (mas peso a la fraccion in-situ) si la reserva terrestre esta
-    critica, homogeneiza/desgasifica hacia Biotinta_Final_Store, y deriva
+    critica, homogeneiza/desgasifica hacia Final_Bioink_Store, y deriva
     calidad_biotinta combinando la viscosidad de la etapa de centrifugado
     (ver ProcesadoBiotinta) con el ratio nutricional alcanzado."""
 
@@ -65,7 +65,7 @@ class MezclaBiotinta:
         self.total_biotinta_producida = 0.0
 
     def _mezclar_tierra(self, insitu_available, tierra_available, power_available, ratio_insitu_target):
-        """Combina Biotinta_Insitu_Store con Biotinta_Tierra_Store (incluye
+        """Combina Insitu_Bioink_Store con Earth_Bioink_Store (incluye
         MINESA) respetando el ratio objetivo (ajustado en emergencia);
         escala por disponibilidad y potencia. Devuelve las cantidades reales
         de cada fraccion, la potencia usada y la masa mezclada resultante."""
@@ -92,7 +92,7 @@ class MezclaBiotinta:
 
     def _homogeneizar(self, blended_mass):
         """Desgasifica la mezcla final (perdida de volatiles); devuelve la
-        masa lista para Biotinta_Final_Store."""
+        masa lista para Final_Bioink_Store."""
         return blended_mass * (1 - DEGAS_LOSS_FRACTION)
 
     def apply(self, sim_id, state):
@@ -101,8 +101,8 @@ class MezclaBiotinta:
         MODULE_INSITU/MODULE_TIERRA arriba) y actualiza ratios/calidad. Call
         BEFORE advance_tick (y despues de ProcesadoBiotinta.apply() en el
         mismo tick, para que .viscosidad ya este actualizada)."""
-        insitu_available = state["modules"]["Biotinta_Insitu_Store"]["properties"]["currentLevel"]
-        tierra_available = state["modules"]["Biotinta_Tierra_Store"]["properties"]["currentLevel"]
+        insitu_available = state["modules"]["Insitu_Bioink_Store"]["properties"]["currentLevel"]
+        tierra_available = state["modules"]["Earth_Bioink_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
 
         self.emergency_mode = tierra_available < TIERRA_CRITICAL_THRESHOLD
@@ -140,7 +140,7 @@ class MezclaBiotinta:
         """Actualiza metricas de produccion a partir del estado leido
         DESPUES de advance_tick. Devuelve la biotinta final producida (suma
         de los dos Injectors en paralelo, ambos escriben en
-        Biotinta_Final_Store)."""
+        Final_Bioink_Store)."""
         insitu_out = read_actual_flow(state, MODULE_INSITU, "producers", "Biomass")
         tierra_out = read_actual_flow(state, MODULE_TIERRA, "producers", "Biomass")
         biotinta_out = insitu_out + tierra_out

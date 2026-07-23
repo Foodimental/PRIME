@@ -1,14 +1,14 @@
 # `procesado_biotinta` — Biotinta Processing, Stage 1/2
 
 Source: [`src/modulos/procesado_biotinta.py`](../../src/modulos/procesado_biotinta.py)
-XML module: `ProcesadoBiotinta_Centrifugado` (Injector)
+XML module: `BioinkProcessing_Centrifuge` (Injector)
 
 ## Role in the chain
 
 First of two biotinta-processing stages: concentrates F2's mycoprotein
-(`Biomasa_Fusarium_Store`) together with F1's PHB (`PHB_Store`, the
+(`Fusarium_Biomass_Store`) together with F1's PHB (`PHB_Store`, the
 binder/viscosity component) into the in-situ fraction
-(`Biotinta_Insitu_Store`), recovering grey water during centrifugation. The
+(`Insitu_Bioink_Store`), recovering grey water during centrifugation. The
 second stage — blending with the Earth-imported fraction and homogenizing —
 is a separate class, [`mezcla_biotinta`](mezcla_biotinta.md).
 
@@ -24,10 +24,10 @@ where it went.
 
 A BioSim Injector can only have **one** `biomassConsumer` and one
 `biomassProducer` (`maxOccurs="1"` in BioSim's schema), and
-`Biotinta_Insitu_Store` needs to be simultaneously the *output* of this
+`Insitu_Bioink_Store` needs to be simultaneously the *output* of this
 stage and the *input* of the next — it doesn't fit in a single module. Same
-pattern as `captador_CO2_marciano → CO2_Comprimido_Store →
-CompresorFiltro_Injector`.
+pattern as `martian_CO2_capturer → CO2_Compressed_Store →
+FilterCompressor_Injector`.
 
 ## Two internal steps
 
@@ -37,10 +37,10 @@ CompresorFiltro_Injector`.
    (`RECOVERY_WATER_FRACTION` > 1: net dehydration, real for a centrifuge).
 2. **`_tratar_termicamente`**: inactivates microorganisms and evaporates a
    moisture fraction (`MASS_LOSS_THERMAL`, 5%) from the concentrated mass.
-   Note: only the F2-biomass fraction converts to `Biotinta_Insitu_Store`
+   Note: only the F2-biomass fraction converts to `Insitu_Bioink_Store`
    output — the PHB consumed is real (drawn from `PHB_Store`, feeds the
    viscosity calculation below) but its mass doesn't carry through to the
-   output, since `Biotinta_Insitu_Store`'s producer can only push what its
+   output, since `Insitu_Bioink_Store`'s producer can only push what its
    same-type consumer (the Biomass side) actually collected.
 
 ## Throughput tuning (history)
@@ -51,7 +51,7 @@ calibrated without accounting for F2's real, measured production rate
 throughput, ~60× too fast). At that mismatch, the centrifuge would drain any
 accumulation the instant it crossed the pause threshold and immediately
 pause again — `processing_paused=True` almost permanently,
-`Biotinta_Insitu_Store` stuck at 0. This was **the** real bottleneck of the
+`Insitu_Bioink_Store` stuck at 0. This was **the** real bottleneck of the
 whole `F1 → F2 → biotinta → printer` chain. `MAX_BIOMASS_THROUGHPUT` is now
 tuned to match F2's actual pace, with enough margin to draw down a modest
 reserve without emptying it in one tick.

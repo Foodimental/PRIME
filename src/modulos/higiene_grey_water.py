@@ -2,7 +2,7 @@
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 
-MODULE = "Higiene_GreyWater_Injector"
+MODULE = "Hygiene_GreyWater_Injector"
 
 # Compensa una limitacion real del motor de BioSim (verificada en
 # CrewPerson.java, servidor real): calculateGreyWaterProduced() deriva el
@@ -14,7 +14,7 @@ MODULE = "Higiene_GreyWater_Injector"
 # estructural de ~-27 L/tick frente a lo que consumen WaterRS x8 + BiomassPS
 # + los fermentadores - ya presente ANTES de anadir ningun modulo de comida
 # de esta sesion (confirmado comparando con una simulacion de referencia
-# solo con captador_CO2_marciano + CompresorFiltro + Fermentador_Cupriavidus).
+# solo con martian_CO2_capturer + CompresorFiltro + Cupriavidus_Fermenter).
 #
 # IMPORTANTE (descubierto al validar en vivo): el agua potable tiene su
 # PROPIO deficit del mismo tipo. WaterRS x8 solo produce ~22 L/tick reales en
@@ -39,7 +39,7 @@ POWER_PER_TICK = 200.0  # W, bombas/calentador de los sistemas de higiene
 
 
 class HigieneGreyWater:
-    """Controla Higiene_GreyWater_Injector: produce agua gris de higiene de
+    """Controla Hygiene_GreyWater_Injector: produce agua gris de higiene de
     forma continua (no ligada 1:1 al agua potable que consume, ver modulo
     docstring) - compensa que CrewPerson (motor de BioSim) solo modela el
     agua gris del consumo de bebida, no de higiene."""
@@ -74,7 +74,7 @@ class HigieneGreyWater:
 
         set_flow(sim_id, MODULE, "consumers/Power", POWER_PER_TICK)
         set_flow(sim_id, MODULE, "consumers/PotableWater", potable_actual)
-        # greyWaterConsumer es puramente dummy (ver GreyWater_Higiene_Input_Store
+        # greyWaterConsumer es puramente dummy (ver GreyWater_Hygiene_Input_Store
         # en el XML) - el greyWaterProducer real es el que cierra el deficit,
         # y no esta atado al potable_actual de arriba (ver modulo docstring).
         set_flow(sim_id, MODULE, "consumers/GreyWater", self.grey_target)

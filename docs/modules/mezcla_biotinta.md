@@ -1,19 +1,19 @@
 # `mezcla_biotinta` — Biotinta Processing, Stage 2/2
 
 Source: [`src/modulos/mezcla_biotinta.py`](../../src/modulos/mezcla_biotinta.py)
-XML modules: `ProcesadoBiotinta_Mezclado_Insitu`, `ProcesadoBiotinta_Mezclado_Tierra`
+XML modules: `BioinkProcessing_Blend_Insitu`, `BioinkProcessing_Blend_Earth`
 (two Injectors in parallel)
 
 ## Role in the chain
 
 Second of two biotinta-processing stages (after
 [`procesado_biotinta`](procesado_biotinta.md)): blends the already-concentrated
-in-situ fraction (`Biotinta_Insitu_Store`) with the Earth-imported fraction
-(`Biotinta_Tierra_Store`, includes MINESA regolith supplement) at a target
-60/40 ratio, homogenizes and degasses the result into `Biotinta_Final_Store`
+in-situ fraction (`Insitu_Bioink_Store`) with the Earth-imported fraction
+(`Earth_Bioink_Store`, includes MINESA regolith supplement) at a target
+60/40 ratio, homogenizes and degasses the result into `Final_Bioink_Store`
 — the store [`impresora_3d`](impresora_3d.md) prints from.
 
-`Biotinta_Tierra_Store` is a one-time, pre-positioned stock loaded fully at
+`Earth_Bioink_Store` is a one-time, pre-positioned stock loaded fully at
 mission start, with **no periodic resupply**: an Earth–Mars cargo run isn't
 a daily/weekly drip (~6–9 month transit, launch windows every ~26 months).
 
@@ -26,16 +26,16 @@ channel is independent, and a `foodProducer`/`biomassProducer` pushes
 different-type consumer on the same module collected. An earlier single-
 Injector design (one `foodConsumer` for Tierra + one `biomassConsumer` for
 Insitu → one `foodProducer` for Final) silently dropped the entire in-situ
-fraction: `Biotinta_Final_Store` only ever received the Tierra fraction
+fraction: `Final_Bioink_Store` only ever received the Tierra fraction
 (confirmed live — the measured final/insitu ratio matched exactly what that
 bug predicts).
 
 The fix: two real Injectors running in parallel, each with its own
 `Biomass → Biomass` pass-through (same type on both sides, no combining
-needed), both writing into `Biotinta_Final_Store` — the same pattern
+needed), both writing into `Final_Bioink_Store` — the same pattern
 `Food_Store` already uses for its two independent producers
-(`Comida_Liofilizada_Injector` + `Impresora3D_Injector`). This is also why
-`Biotinta_Tierra_Store`/`Biotinta_Final_Store` are typed `BiomassStore`
+(`FreezeDried_Food_Injector` + `Printer3D_Injector`). This is also why
+`Earth_Bioink_Store`/`Final_Bioink_Store` are typed `BiomassStore`
 rather than `FoodStore` in the XML — it lets both Injectors use
 `biomassConsumer`/`biomassProducer` with no dummy pairing store needed on
 either side.
@@ -44,7 +44,7 @@ either side.
 
 Blends toward `RATIO_INSITU_TARGET` (0.60) / `RATIO_TIERRA_TARGET` (0.40),
 scaled by whichever of {in-situ availability, Tierra availability, power} is
-tightest. **Emergency mode**: if `Biotinta_Tierra_Store` falls below
+tightest. **Emergency mode**: if `Earth_Bioink_Store` falls below
 `TIERRA_CRITICAL_THRESHOLD` (50), the target shifts to
 `EMERGENCY_RATIO_INSITU` (0.90) — prioritize the in-situ fraction over the
 scarce, non-replenishing Earth stock. Each Injector applies its own share of

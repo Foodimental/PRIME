@@ -22,8 +22,8 @@ class _StubProcesado:
 def _state(insitu=10000.0, tierra=10000.0, power=100000.0):
     return {
         "modules": {
-            "Biotinta_Insitu_Store": {"properties": {"currentLevel": insitu}},
-            "Biotinta_Tierra_Store": {"properties": {"currentLevel": tierra}},
+            "Insitu_Bioink_Store": {"properties": {"currentLevel": insitu}},
+            "Earth_Bioink_Store": {"properties": {"currentLevel": tierra}},
             "General_Power_Store": {"properties": {"currentLevel": power}},
         }
     }
@@ -130,10 +130,10 @@ def test_full_chain_f1_f2_biotinta_reaches_final_store(sim_id):
         state = read_simulation_state(sim_id)
         p.record_result(state)
 
-    assert state["modules"]["Biotinta_Insitu_Store"]["properties"]["currentLevel"] > 0
+    assert state["modules"]["Insitu_Bioink_Store"]["properties"]["currentLevel"] > 0
 
     m = MezclaBiotinta(p)
-    final_before = state["modules"]["Biotinta_Final_Store"]["properties"]["currentLevel"]
+    final_before = state["modules"]["Final_Bioink_Store"]["properties"]["currentLevel"]
 
     for _ in range(3):
         m.apply(sim_id, state)
@@ -141,7 +141,7 @@ def test_full_chain_f1_f2_biotinta_reaches_final_store(sim_id):
         state = read_simulation_state(sim_id)
         m.record_result(state)
 
-    final_after = state["modules"]["Biotinta_Final_Store"]["properties"]["currentLevel"]
+    final_after = state["modules"]["Final_Bioink_Store"]["properties"]["currentLevel"]
 
     assert final_after > final_before
     assert m.total_biotinta_producida > 0

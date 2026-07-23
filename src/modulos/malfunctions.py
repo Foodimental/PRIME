@@ -46,49 +46,49 @@ class FaultTimer:
 
 
 def trigger_filter_compressor_dust_storm(sim_id, intensity="MEDIUM_MALF"):
-    """Martian dust storm over CompresorFiltro_Injector (dust clogging the
+    """Martian dust storm over FilterCompressor_Injector (dust clogging the
     filter is a better physical fit here than on the atmospheric intake).
-    CompresorFiltro_Injector is a plain Injector, not a VCCR: any malfunction
+    FilterCompressor_Injector is a plain Injector, not a VCCR: any malfunction
     intensity zeroes ALL of its flows (Power, CO2 in, CO2 out) at once -
     there is no graded 0.75/0.25/0.0 efficiency reduction like on a VCCR
     (see trigger_immediate_malfunction). It doesn't expire on its own: call
     end_filter_compressor_dust_storm() to end it."""
-    return trigger_immediate_malfunction(sim_id, "CompresorFiltro_Injector", intensity, "TEMPORARY_MALF")
+    return trigger_immediate_malfunction(sim_id, "FilterCompressor_Injector", intensity, "TEMPORARY_MALF")
 
 
 def end_filter_compressor_dust_storm(sim_id):
-    """Ends the storm over CompresorFiltro_Injector. Clearing the
+    """Ends the storm over FilterCompressor_Injector. Clearing the
     malfunction resets the module back to its XML-declared initial flow
     rates (all 0); FilterCompressor.apply() re-asserts its own desired flows
     on the very next tick regardless."""
-    return repair_module(sim_id, "CompresorFiltro_Injector")
+    return repair_module(sim_id, "FilterCompressor_Injector")
 
 
 def trigger_earth_supply_cutoff(sim_id, intensity="MEDIUM_MALF"):
     """Corta el goteo de comida liofilizada desde la Tierra
-    (Comida_Liofilizada_Injector -> Food_Store) - la unica fuente de comida
+    (FreezeDried_Food_Injector -> Food_Store) - la unica fuente de comida
     que sigue funcionando en modo --baseline (no depende de ningun modulo
     Python de este proyecto, es un Injector nativo del XML). Mismo caso que
-    CompresorFiltro_Injector: es un Injector generico, no un VCCR, asi que
+    FilterCompressor_Injector: es un Injector generico, no un VCCR, asi que
     cualquier intensidad pone TODOS sus flujos a cero de golpe mientras esta
     activo - no hay degradacion graduada. No expira sola: hay que llamar a
     end_earth_supply_cutoff(). No pertenece a ningun modulo Python de este
-    proyecto (Comida_Liofilizada_Injector no tiene una clase propia como
+    proyecto (FreezeDried_Food_Injector no tiene una clase propia como
     CO2Capturer o FilterCompressor), asi que su FaultTimer vive en el driver
     (simulation.py), igual que el de la fuga de stores."""
-    return trigger_immediate_malfunction(sim_id, "Comida_Liofilizada_Injector", intensity, "TEMPORARY_MALF")
+    return trigger_immediate_malfunction(sim_id, "FreezeDried_Food_Injector", intensity, "TEMPORARY_MALF")
 
 
 def end_earth_supply_cutoff(sim_id):
-    """Repara Comida_Liofilizada_Injector - vuelve a su flujo fijo del XML
+    """Repara FreezeDried_Food_Injector - vuelve a su flujo fijo del XML
     (0.5 kg/tick), sin necesidad de que ningun modulo Python lo reafirme
     (a diferencia de FilterCompressor.apply(), no hay una clase que lo
     reafirme por si sola cada tick porque no hay clase en absoluto)."""
-    return repair_module(sim_id, "Comida_Liofilizada_Injector")
+    return repair_module(sim_id, "FreezeDried_Food_Injector")
 
 
 def trigger_co2_capturer_fault(sim_id, intensity="MEDIUM_MALF"):
-    """Fault on captador_CO2_marciano (a VCCR, NOT a plain Injector like the
+    """Fault on martian_CO2_capturer (a VCCR, NOT a plain Injector like the
     filter-compressor above): verified against BioSim's own Java source
     (VCCRLinear.performMalfunctions()/gatherPower()) that a VCCR malfunction
     only sets an internal operationalEfficiency (0.75/0.25/0.0 for LOW/
@@ -101,21 +101,21 @@ def trigger_co2_capturer_fault(sim_id, intensity="MEDIUM_MALF"):
     the resulting CO2 output by efficiency. Doesn't expire on its own: call
     end_co2_capturer_fault() to end it (or let CO2Capturer's own FaultTimer
     do it automatically after a duration)."""
-    return trigger_immediate_malfunction(sim_id, "captador_CO2_marciano", intensity, "TEMPORARY_MALF")
+    return trigger_immediate_malfunction(sim_id, "martian_CO2_capturer", intensity, "TEMPORARY_MALF")
 
 
 def end_co2_capturer_fault(sim_id):
-    """Ends the fault on captador_CO2_marciano."""
-    return repair_module(sim_id, "captador_CO2_marciano")
+    """Ends the fault on martian_CO2_capturer."""
+    return repair_module(sim_id, "martian_CO2_capturer")
 
 
 def trigger_life_support_vccr_fault(sim_id, intensity="MEDIUM_MALF"):
-    """Fault on VCCR (moduleName="VCCR" in the XML) - NOT captador_CO2_marciano:
+    """Fault on VCCR (moduleName="VCCR" in the XML) - NOT martian_CO2_capturer:
     this is the native cabin-air CO2 scrubber (recycles crew-exhaled CO2 from
     Crew_Quarters_Environment into CO2_Store, up to 15000/tick, always open,
     no Python module controls it). Turns out to be the store F1/Cupriavidus
     actually depends on in practice - verified live that a 3000-tick outage
-    of the OTHER CO2 path (captador_CO2_marciano -> CompresorFiltro_Injector)
+    of the OTHER CO2 path (martian_CO2_capturer -> FilterCompressor_Injector)
     never dents CO2_Store or F1's biomass growth at all, because this VCCR's
     15000/tick cabin recycling dwarfs it. Same VCCR mechanism as
     trigger_co2_capturer_fault (graded operationalEfficiency 0.75/0.25/0.0,
@@ -131,8 +131,8 @@ def end_life_support_vccr_fault(sim_id):
 
 
 def trigger_fusarium_shutdown(sim_id, intensity="MEDIUM_MALF"):
-    """Fault on Fermentador_Fusarium (F2) - a plain Injector, same all-or-
-    nothing behaviour as CompresorFiltro_Injector (any intensity zeroes
+    """Fault on Fusarium_Fermenter (F2) - a plain Injector, same all-or-
+    nothing behaviour as FilterCompressor_Injector (any intensity zeroes
     EVERY connector at once: biomass, O2, grey water, dry waste AND its
     CO2Producer). Not a CO2-only fault - this stops F2's fermentation
     entirely, not just its CO2 respiration back into CO2_Store (there's no
@@ -143,30 +143,30 @@ def trigger_fusarium_shutdown(sim_id, intensity="MEDIUM_MALF"):
     CO2_Store topped up regardless of the other two sources, so this is the
     only way to actually take it out of the equation. Doesn't expire on its
     own: call end_fusarium_shutdown() to end it."""
-    return trigger_immediate_malfunction(sim_id, "Fermentador_Fusarium", intensity, "TEMPORARY_MALF")
+    return trigger_immediate_malfunction(sim_id, "Fusarium_Fermenter", intensity, "TEMPORARY_MALF")
 
 
 def end_fusarium_shutdown(sim_id):
-    """Ends the fault on Fermentador_Fusarium (F2 resumes fermenting)."""
-    return repair_module(sim_id, "Fermentador_Fusarium")
+    """Ends the fault on Fusarium_Fermenter (F2 resumes fermenting)."""
+    return repair_module(sim_id, "Fusarium_Fermenter")
 
 
 def trigger_incinerator_shutdown(sim_id, intensity="MEDIUM_MALF"):
-    """Fault on Incinerador_Residuos - a plain Injector (Power/O2/DryWaste
+    """Fault on Waste_Incinerator - a plain Injector (Power/O2/DryWaste
     consumers + CO2Producer, all zeroed together). Its contribution to
     CO2_Store is deliberately tiny (~0.0145-0.02/tick measured, see the
-    comment on Incinerador_Residuos in the XML), so on its own this fault
+    comment on Waste_Incinerator in the XML), so on its own this fault
     changes nothing observable - it only matters combined with the other
     three CO2-source faults (trigger_co2_capturer_fault/
     trigger_life_support_vccr_fault/trigger_fusarium_shutdown), to remove
     every single inflow into CO2_Store at once. Doesn't expire on its own:
     call end_incinerator_shutdown() to end it."""
-    return trigger_immediate_malfunction(sim_id, "Incinerador_Residuos", intensity, "TEMPORARY_MALF")
+    return trigger_immediate_malfunction(sim_id, "Waste_Incinerator", intensity, "TEMPORARY_MALF")
 
 
 def end_incinerator_shutdown(sim_id):
-    """Ends the fault on Incinerador_Residuos."""
-    return repair_module(sim_id, "Incinerador_Residuos")
+    """Ends the fault on Waste_Incinerator."""
+    return repair_module(sim_id, "Waste_Incinerator")
 
 
 def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_fraction=0.5):
@@ -211,14 +211,14 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
 # SEVERE sobre ese store) y se comparo el nivel resultante. Solo estos 8
 # mostraron una diferencia real y consistente:
 #
-#   CO2_Store, CO2_Comprimido_Store, H2_Store, O2_Store,
+#   CO2_Store, CO2_Compressed_Store, H2_Store, O2_Store,
 #   Potable_Water_Store, Grey_Water_Store, General_Power_Store,
 #   Dry_Waste_Store
 #
-# Los otros 10 (Food_Store, Comida_Liofilizada_Store, PHB_Store,
-# Biomasa_Cupriavidus_Store, Biomasa_Fusarium_Store, Biotinta_Insitu_Store,
-# Biotinta_Tierra_Store, Biotinta_Final_Store, Dirty_Water_Store,
-# Acetato_Store) NO mostraron ningun efecto pese a que
+# Los otros 10 (Food_Store, FreezeDried_Food_Store, PHB_Store,
+# Cupriavidus_Biomass_Store, Fusarium_Biomass_Store, Insitu_Bioink_Store,
+# Earth_Bioink_Store, Final_Bioink_Store, Dirty_Water_Store,
+# Acetate_Store) NO mostraron ningun efecto pese a que
 # trigger_immediate_malfunction() se registra correctamente en el servidor
 # (respuesta 200, aparece en el campo "malfunctions" del modulo) - la misma
 # familia de limitacion ya descubierta esta sesion con el resupply nativo
@@ -230,8 +230,8 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
 # FoodStore.java) esta ahi en el codigo pero JAMAS se ejecuta en la practica
 # en ninguno de los tres stores de tipo FoodStore de esta mision. No se
 # encontro una regla limpia por tipo de store XML que explique la diferencia
-# (Biotinta_Final_Store es un BiomassStore que NO funciona, pero
-# CO2_Comprimido_Store, tambien un store "intermedio" simple, SI funciona) -
+# (Final_Bioink_Store es un BiomassStore que NO funciona, pero
+# CO2_Compressed_Store, tambien un store "intermedio" simple, SI funciona) -
 # por eso esto es una lista fija verificada, no una regla derivada: no
 # anadir un store nuevo aqui sin repetir la comparacion en vivo primero.
 #
@@ -241,7 +241,7 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
 # (PERMANENT_MALF) le pone nivel Y capacidad a 0 - mismo comportamiento que
 # el resto de esta lista.
 REAL_STORES = frozenset({
-    "CO2_Store", "CO2_Comprimido_Store", "H2_Store", "O2_Store",
+    "CO2_Store", "CO2_Compressed_Store", "H2_Store", "O2_Store",
     "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
     "Dry_Waste_Store", "Backup_Power_Store",
 })

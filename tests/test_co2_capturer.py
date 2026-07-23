@@ -6,7 +6,7 @@ from src.modulos.malfunctions import trigger_co2_capturer_fault, end_co2_capture
 
 
 def _buffer_state(level):
-    return {"modules": {"CO2_Comprimido_Store": {"properties": {"currentLevel": level}}}}
+    return {"modules": {"CO2_Compressed_Store": {"properties": {"currentLevel": level}}}}
 
 
 def _co2_flow_state(value):
@@ -14,7 +14,7 @@ def _co2_flow_state(value):
 
 
 # --- demand-based control (unit, no server) ---
-# note: CO2Capturer's demand control looks at CO2_Comprimido_Store, the
+# note: CO2Capturer's demand control looks at CO2_Compressed_Store, the
 # buffer it directly feeds - not the final CO2_Store (see FilterCompressor).
 
 def test_max_power_when_buffer_low():
@@ -216,13 +216,13 @@ def test_apply_and_advance_tick_increases_buffer(sim_id):
     # deterministic regardless of the buffer's starting level
     capturer = CO2Capturer(max_power=1000.0, critical_threshold=-1.0)
     state = read_simulation_state(sim_id)
-    buffer_before = state["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
+    buffer_before = state["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
 
     power = capturer.apply(sim_id, state)
     advance_tick(sim_id)
     state_after = read_simulation_state(sim_id)
     co2_tick = capturer.record_result(state_after)
-    buffer_after = state_after["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
+    buffer_after = state_after["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
 
     assert power == 1000.0
     assert co2_tick > 0

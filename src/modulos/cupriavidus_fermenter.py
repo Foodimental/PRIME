@@ -2,9 +2,9 @@
 from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 
-MODULE = "Fermentador_Cupriavidus"
-CLIMATE_MODULE = "Fermentador_Cupriavidus_Climate"
-H2_TAP_MODULE = "Fermentador_Cupriavidus_H2"
+MODULE = "Cupriavidus_Fermenter"
+CLIMATE_MODULE = "Cupriavidus_Fermenter_Climate"
+H2_TAP_MODULE = "Cupriavidus_Fermenter_H2"
 
 # Cupriavidus necator (formerly Ralstonia eutropha / Alcaligenes eutrophus) is
 # a chemolithoautotrophic "Knallgas" bacterium: it fixes CO2 via the Calvin-
@@ -19,7 +19,7 @@ H2_TAP_MODULE = "Fermentador_Cupriavidus_H2"
 # H2 IS NOT a connector Injector/ResourceMover can have (verified against the
 # real server: ClassCastException, Injector does not implement Java's
 # H2Consumer interface - only OGS and CRS do). H2 is drawn instead via a
-# dedicated CRS module (Fermentador_Cupriavidus_H2, see the XML), controlled
+# dedicated CRS module (Cupriavidus_Fermenter_H2, see the XML), controlled
 # only by consumers/Power exactly like the VCCR-based CO2Capturer: CRS derives
 # CO2Needed=power/36 and H2Needed=CO2Needed*4 internally (fixed Sabatier
 # reaction, CO2 + 4H2 -> CH4 + 2H2O) and self-balances by refunding whichever
@@ -78,7 +78,7 @@ HARVEST_FRACTION = 0.5   # fraction of culture biomass harvested as product; res
 
 
 class CupriavidusFermenter:
-    """Stateful controller for the Fermentador_Cupriavidus bioreactor:
+    """Stateful controller for the Cupriavidus_Fermenter bioreactor:
     logistic culture growth gated by temperature efficiency and viability,
     demand for CO2/O2/water/power scaled to the current culture size, H2 drawn
     via a separate CRS "tap" (see module docstring), a backup culture used to

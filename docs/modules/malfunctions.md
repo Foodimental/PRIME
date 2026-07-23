@@ -31,7 +31,7 @@ Two usage shapes appear throughout the codebase:
   `trigger_X(sim_id, duration, intensity)` is called once, the module's own
   `apply()` calls `tick()` every tick and repairs itself automatically.
 - **"Loose" faults**: no dedicated Python class owns the affected module
-  (e.g. `Comida_Liofilizada_Injector`, or any of the 9 `REAL_STORES`) — the
+  (e.g. `FreezeDried_Food_Injector`, or any of the 9 `REAL_STORES`) — the
   caller (`simulation.py`'s main loop, or `monte_carlo.py`'s
   `_trigger_fault`) owns a `FaultTimer` itself and calls the matching
   `end_*` function when it expires.
@@ -45,8 +45,8 @@ behavior — see `trigger_immediate_malfunction`'s docstring in
 | Module type | `TEMPORARY_MALF` | `PERMANENT_MALF` |
 |---|---|---|
 | Plain `Store` (one of the 9 `REAL_STORES`) | continuous leak (`currentLevel -= currentLevel × rate`, rate 5/10/20% for LOW/MEDIUM/SEVERE), never expires on its own | one-off capacity cut (→ ×0/×0.25/×0.5 for SEVERE/MEDIUM/LOW), level rescaled to preserve fill % |
-| VCCR (`captador_CO2_marciano`, `VCCR`) | sustained, **graded** efficiency loss (0.75/0.25/0.0 for LOW/MEDIUM/SEVERE), connector flows never zeroed | same mechanism |
-| Plain Injector (fermenters, biotinta stages, printer, `CompresorFiltro_Injector`) | **all-or-nothing** — every connector's flow zeroed each tick while active | same mechanism |
+| VCCR (`martian_CO2_capturer`, `VCCR`) | sustained, **graded** efficiency loss (0.75/0.25/0.0 for LOW/MEDIUM/SEVERE), connector flows never zeroed | same mechanism |
+| Plain Injector (fermenters, biotinta stages, printer, `FilterCompressor_Injector`) | **all-or-nothing** — every connector's flow zeroed each tick while active | same mechanism |
 
 None of these expire on their own — `repair_module()` must be called
 explicitly, and it resets the module to its **original XML-declared**
@@ -55,14 +55,14 @@ values (not to whatever was accumulated right before the fault).
 **FoodStore caveat**: `FoodStore.java` has a complete override that should
 instantly zero both level and capacity — but empirically, none of this
 project's three FoodStore-typed stores (`Food_Store`,
-`Comida_Liofilizada_Store`, `PHB_Store`) ever actually exhibit it. There is
+`FreezeDried_Food_Store`, `PHB_Store`) ever actually exhibit it. There is
 no working wrapper for it here; one was tried and removed after live
 testing showed no effect.
 
 ## `REAL_STORES` — the 9 stores where a fault actually does something
 
 ```python
-{"CO2_Store", "CO2_Comprimido_Store", "H2_Store", "O2_Store",
+{"CO2_Store", "CO2_Compressed_Store", "H2_Store", "O2_Store",
  "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
  "Dry_Waste_Store", "Backup_Power_Store"}
 ```
@@ -79,8 +79,8 @@ after the same live comparison. The other 10 (including, surprisingly,
 response, appears in the module's `malfunctions` list) but **silently
 never fire** — the same root cause as a separate finding this session that
 `Store.tick()` is never invoked for passive stores. No clean rule by XML
-store type explains the split (e.g. `Biotinta_Final_Store` is a
-`BiomassStore` that doesn't work, but `CO2_Comprimido_Store` — also a
+store type explains the split (e.g. `Final_Bioink_Store` is a
+`BiomassStore` that doesn't work, but `CO2_Compressed_Store` — also a
 simple intermediate store — does) — **don't add a new store here without
 repeating the live comparison first.** (`Backup_Potable_Water_Store` has
 **not** been through this comparison — don't assume it belongs here.)
@@ -90,16 +90,16 @@ verified-live examples of the fault-testing plan turning up faults that
 land somewhere real but don't threaten the mission the way they first
 seem to:
 
-- `CO2_Comprimido_Store` — the raw buffer *before* `filter_compressor` —
+- `CO2_Compressed_Store` — the raw buffer *before* `filter_compressor` —
   **used to** be a dead end: a SEVERE cut genuinely drove it to 0/0
   capacity, but `CO2_Store` downstream never noticed, because VCCR's cabin
   recycling and F2's own respiration alone kept it topped up regardless.
   As of this session that's no longer true (see below) — VCCR and F2 are
   now deliberately throttled on their way into `CO2_Store`, so cutting off
-  this buffer (which starves the same `captador_CO2_marciano` →
+  this buffer (which starves the same `martian_CO2_capturer` →
   `filter_compressor` path `--co2-fault` attacks) should land a real hit on
   F1 too. Verified live for `--co2-fault` specifically; not yet
-  independently re-verified for a direct `CO2_Comprimido_Store` cut, but
+  independently re-verified for a direct `CO2_Compressed_Store` cut, but
   the mechanism is the same pathway.
 - `H2_Store` **used to** be the same story (its only consumer, F1's H2
   "tap", didn't feed growth at all) — but as of this session it's a real,
@@ -117,12 +117,12 @@ schedules).
 
 | Function | Target | Shape | Notes |
 |---|---|---|---|
-| `trigger_filter_compressor_dust_storm` | `CompresorFiltro_Injector` | all-or-nothing, timed | see [`filter_compressor`](filter_compressor.md) |
-| `trigger_co2_capturer_fault` | `captador_CO2_marciano` (VCCR) | graded, timed | see [`co2_capturer`](co2_capturer.md) |
+| `trigger_filter_compressor_dust_storm` | `FilterCompressor_Injector` | all-or-nothing, timed | see [`filter_compressor`](filter_compressor.md) |
+| `trigger_co2_capturer_fault` | `martian_CO2_capturer` (VCCR) | graded, timed | see [`co2_capturer`](co2_capturer.md) |
 | `trigger_life_support_vccr_fault` | `VCCR` (cabin CO2 scrubber, native, no Python class) | graded, timed | its `CO2_Store` output is capped low by design now (see below) — degrading it further has little extra effect on F1 |
-| `trigger_fusarium_shutdown` | `Fermentador_Fusarium` | all-or-nothing, timed | see [`fusarium_fermenter`](fusarium_fermenter.md) |
-| `trigger_incinerator_shutdown` | `Incinerador_Residuos` | all-or-nothing, timed | tiny effect alone (~0.0145–0.02/tick CO2 contribution) |
-| `trigger_earth_supply_cutoff` | `Comida_Liofilizada_Injector` | all-or-nothing, timed | the **only** fault that touches `--baseline`'s food supply at all |
+| `trigger_fusarium_shutdown` | `Fusarium_Fermenter` | all-or-nothing, timed | see [`fusarium_fermenter`](fusarium_fermenter.md) |
+| `trigger_incinerator_shutdown` | `Waste_Incinerator` | all-or-nothing, timed | tiny effect alone (~0.0145–0.02/tick CO2 contribution) |
+| `trigger_earth_supply_cutoff` | `FreezeDried_Food_Injector` | all-or-nothing, timed | the **only** fault that touches `--baseline`'s food supply at all |
 | `trigger_store_leak` | any of `REAL_STORES` | continuous drain, timed | never expires without `end_store_fault` |
 | `trigger_store_capacity_loss` | any of `REAL_STORES` | one-shot capacity cut | the *reliable* way to force real scarcity (see below) |
 | `trigger_culture_contamination` | F1 or F2 (Python object, not BioSim) | one-shot | kills half the standing biomass, craters viability; deliberately doesn't touch `viability_backup` |
@@ -130,7 +130,7 @@ schedules).
 ## Why CO2 faults used to barely move F1 — and why that changed
 
 `CO2_Store` has **four independent inflows**: the life-support `VCCR`
-(cabin CO2 recycling), `captador_CO2_marciano` → `filter_compressor` (the
+(cabin CO2 recycling), `martian_CO2_capturer` → `filter_compressor` (the
 real Martian ISRU path), F2's own respiration, and the incinerator
 (negligible, ~0.02/tick).
 

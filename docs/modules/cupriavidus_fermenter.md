@@ -1,8 +1,8 @@
 # `cupriavidus_fermenter` — F1, the First Fermenter
 
 Source: [`src/modulos/cupriavidus_fermenter.py`](../../src/modulos/cupriavidus_fermenter.py)
-XML modules: `Fermentador_Cupriavidus` (Injector), `Fermentador_Cupriavidus_Climate`
-(Injector), `Fermentador_Cupriavidus_H2` (a native BioSim **CRS**)
+XML modules: `Cupriavidus_Fermenter` (Injector), `Cupriavidus_Fermenter_Climate`
+(Injector), `Cupriavidus_Fermenter_H2` (a native BioSim **CRS**)
 
 ## Role in the chain
 
@@ -30,7 +30,7 @@ cannot have an `H2Consumer` — verified against the live server
 (`ClassCastException`: `Injector`/`ResourceMover` doesn't implement that
 Java interface; only `OGS` and `CRS` do). So the *physical* withdrawal from
 `H2_Store` still happens through a dedicated CRS module,
-`Fermentador_Cupriavidus_H2`, controlled the same way as a VCCR: only via
+`Cupriavidus_Fermenter_H2`, controlled the same way as a VCCR: only via
 `consumers/Power`. CRS internally computes `CO2Needed = power/36` and
 `H2Needed = CO2Needed × 4` (a fixed Sabatier reaction,
 `CO2 + 4H2 → CH4 + 2H2O`) and self-balances by refunding whichever reagent
@@ -146,7 +146,7 @@ anything else inside this module.
 | `viab_bk` | backup culture viability (0–1) |
 | `temp` | bioreactor temperature (°C) |
 | `batches` | batches harvested so far |
-| `biomass` | total Biomass exported to `Biomasa_Cupriavidus_Store` |
+| `biomass` | total Biomass exported to `Cupriavidus_Biomass_Store` |
 | `phb` | total PHB produced |
 | `acetate` | total acetate produced |
 | `power_tot` | total power consumed by this stage (main + climate + H2 tap) |

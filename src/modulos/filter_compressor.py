@@ -5,9 +5,9 @@ from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import trigger_filter_compressor_dust_storm, end_filter_compressor_dust_storm
 
-MODULE = "CompresorFiltro_Injector"
+MODULE = "FilterCompressor_Injector"
 
-# CompresorFiltro_Injector is a plain Injector (ResourceMover), NOT a VCCR:
+# FilterCompressor_Injector is a plain Injector (ResourceMover), NOT a VCCR:
 # BioSim does not link power<->CO2 automatically here the way VCCRLinear does
 # for the captador. Its CO2Consumer/CO2Producer pass through whatever was
 # actually gathered on the consumer side, capped independently by each
@@ -43,8 +43,8 @@ STORM_INTENSITY = "MEDIUM_MALF"  # irrelevant for an Injector: ANY intensity zer
 
 
 class FilterCompressor:
-    """Stateful controller for the CompresorFiltro_Injector: pulls raw CO2
-    from CO2_Comprimido_Store, filters out dust/N2/Ar and compresses the
+    """Stateful controller for the FilterCompressor_Injector: pulls raw CO2
+    from CO2_Compressed_Store, filters out dust/N2/Ar and compresses the
     clean gas into CO2_Store. Demand-based control from the buffer level
     (inverted vs. CO2Capturer: the fuller the buffer, the harder it runs),
     two independent wear subsystems - the filter clogging with Martian dust
@@ -198,7 +198,7 @@ class FilterCompressor:
         the requested power (a dust storm, if active, is applied by BioSim
         on its own by zeroing every flow on this module - see
         record_result)."""
-        buffer_level = state["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
+        buffer_level = state["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
         self.emergency_mode = buffer_level > self.critical_threshold
 
         # CO2_Store es pequeno a proposito (ver el comentario junto a su

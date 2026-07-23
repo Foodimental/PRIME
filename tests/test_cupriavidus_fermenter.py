@@ -255,7 +255,7 @@ def test_apply_accumulates_total_power_including_climate_and_h2_tap(monkeypatch)
     f = CupriavidusFermenter()
     f.apply(sim_id=1, state=_state(power=100000.0))
     main_power = sent[MODULE]["consumers/Power"]
-    climate_power = sent["Fermentador_Cupriavidus_Climate"]["consumers/Power"]
+    climate_power = sent["Cupriavidus_Fermenter_Climate"]["consumers/Power"]
     h2_power = sent[H2_TAP_MODULE]["consumers/Power"]
     assert f.total_power_consumed == pytest.approx(main_power + climate_power + h2_power)
     assert f.total_power_consumed > 0
@@ -335,8 +335,8 @@ def test_h2_tap_metrics_derived_from_methane_not_h2_actual():
 def test_apply_and_advance_tick_grows_culture_and_consumes_gas(sim_id):
     # CO2_Store starts empty in a fresh simulation; seed it via the capture
     # pipeline first so there is actually something for the fermenter to fix.
-    set_flow(sim_id, "captador_CO2_marciano", "consumers/Power", 1000.0)
-    set_flow(sim_id, "CompresorFiltro_Injector", "consumers/Power", 2000.0)
+    set_flow(sim_id, "martian_CO2_capturer", "consumers/Power", 1000.0)
+    set_flow(sim_id, "FilterCompressor_Injector", "consumers/Power", 2000.0)
     advance_tick(sim_id)
 
     fermenter = CupriavidusFermenter()
@@ -361,7 +361,7 @@ def test_batch_harvest_reaches_real_output_stores(sim_id):
     fermenter = CupriavidusFermenter(ticks_per_batch=3)
     state = read_simulation_state(sim_id)
 
-    biomass_store_before = state["modules"]["Biomasa_Cupriavidus_Store"]["properties"]["currentLevel"]
+    biomass_store_before = state["modules"]["Cupriavidus_Biomass_Store"]["properties"]["currentLevel"]
     phb_store_before = state["modules"]["PHB_Store"]["properties"]["currentLevel"]
 
     for _ in range(3):
@@ -371,7 +371,7 @@ def test_batch_harvest_reaches_real_output_stores(sim_id):
         fermenter.record_result(state)
 
     assert fermenter.batches_harvested == 1
-    assert state["modules"]["Biomasa_Cupriavidus_Store"]["properties"]["currentLevel"] > biomass_store_before
+    assert state["modules"]["Cupriavidus_Biomass_Store"]["properties"]["currentLevel"] > biomass_store_before
     assert state["modules"]["PHB_Store"]["properties"]["currentLevel"] > phb_store_before
 
 

@@ -10,7 +10,7 @@ from src.modulos.filter_compressor import (
 
 
 def _buffer_state(level):
-    return {"modules": {"CO2_Comprimido_Store": {"properties": {"currentLevel": level}}}}
+    return {"modules": {"CO2_Compressed_Store": {"properties": {"currentLevel": level}}}}
 
 
 def _flow_state(intake, output):
@@ -362,10 +362,10 @@ def test_record_result_accumulates_across_ticks():
 
 def test_apply_and_advance_tick_compresses_co2(sim_id):
     # fill the raw buffer first via the capturer's own module
-    set_flow(sim_id, "captador_CO2_marciano", "consumers/Power", 1000.0)
+    set_flow(sim_id, "martian_CO2_capturer", "consumers/Power", 1000.0)
     advance_tick(sim_id)
     state = read_simulation_state(sim_id)
-    buffer_level = state["modules"]["CO2_Comprimido_Store"]["properties"]["currentLevel"]
+    buffer_level = state["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
     assert buffer_level > 0
 
     co2_before = state["modules"]["CO2_Store"]["properties"]["currentLevel"]

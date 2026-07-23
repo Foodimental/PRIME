@@ -3,7 +3,7 @@ from ..biosim_client import set_flow, read_actual_flow
 from ..reporting import format_repr
 from .malfunctions import FaultTimer
 
-MODULE = "ProcesadoBiotinta_Centrifugado"
+MODULE = "BioinkProcessing_Centrifuge"
 
 # Primera etapa del pipeline de biotinta: concentra la Biomasa_F2 (micoproteina
 # fibrosa de Fusarium) junto con el PHB de Cupriavidus (binder/viscosidad) en
@@ -11,25 +11,25 @@ MODULE = "ProcesadoBiotinta_Centrifugado"
 # etapa (mezclado con la fraccion terrestre + homogeneizado) es una clase
 # aparte, ver src/modulos/mezcla_biotinta.py - un Injector de BioSim solo
 # puede tener UN biomassConsumer y UN biomassProducer (maxOccurs="1" en
-# Framework.xsd) y Biotinta_Insitu_Store necesita ser a la vez salida de esta
+# Framework.xsd) y Insitu_Bioink_Store necesita ser a la vez salida de esta
 # etapa y entrada de la siguiente, asi que no cabia en un unico modulo (mismo
-# patron que captador_CO2_marciano -> CO2_Comprimido_Store ->
-# CompresorFiltro_Injector).
+# patron que martian_CO2_capturer -> CO2_Compressed_Store ->
+# FilterCompressor_Injector).
 #
 # Los "4 pasos internos" del diseño se reparten 2+2: _centrifugar/
-# _tratar_termicamente viven aqui (producen Biotinta_Insitu_Store);
+# _tratar_termicamente viven aqui (producen Insitu_Bioink_Store);
 # _mezclar_tierra/_homogeneizar viven en MezclaBiotinta (producen
-# Biotinta_Final_Store).
+# Final_Bioink_Store).
 
 # MAX_BIOMASS_THROUGHPUT y PROCESSING_PAUSE_THRESHOLD estaban calibrados sin
 # tener en cuenta el ritmo real de produccion de Fusarium (F2): medido en una
-# tirada larga con el resto de la cadena, Biomasa_Fusarium_Store crece de
+# tirada larga con el resto de la cadena, Fusarium_Biomass_Store crece de
 # forma sostenida a solo ~0.33 kg/tick. Con el THROUGHPUT original (20/tick,
 # ~60x mas rapido) el centrifugado vaciaba de un golpe cualquier acumulacion
 # que superase el umbral de pausa (5kg) y volvia a quedarse pausado - mismo
-# patron "todo o nada" que Comida_Liofilizada_Injector con maxFlowRates=50
+# patron "todo o nada" que FreezeDried_Food_Injector con maxFlowRates=50
 # (ver XML). Resultado observado: processing_paused=True practicamente todo
-# el tiempo, Biotinta_Insitu_Store siempre en 0 - el cuello de botella real
+# el tiempo, Insitu_Bioink_Store siempre en 0 - el cuello de botella real
 # de toda la cadena F1->F2->biotinta->impresora. Bajados a un ritmo que case
 # con la produccion real de F2, con margen para procesar cuando haya algo de
 # reserva sin volver a vaciarla de un tick.
@@ -48,8 +48,8 @@ VISCOSITY_SMOOTHING = 0.2                       # suavizado exponencial, mismo e
 
 
 class ProcesadoBiotinta:
-    """Controla ProcesadoBiotinta_Centrifugado: concentra Biomasa_F2 + PHB en
-    la fraccion in-situ (Biotinta_Insitu_Store), recuperando agua gris.
+    """Controla BioinkProcessing_Centrifuge: concentra Biomasa_F2 + PHB en
+    la fraccion in-situ (Insitu_Bioink_Store), recuperando agua gris.
     Pausa el procesado si Biomasa_F2_Store esta por debajo de un umbral, y
     deriva `viscosidad` del ratio PHB/(PHB+proteina) realmente incorporado
     cada tick - MezclaBiotinta (etapa siguiente) lee esta propiedad para
@@ -120,25 +120,25 @@ class ProcesadoBiotinta:
     def _tratar_termicamente(self, f2_actual):
         """Inactiva microorganismos y evapora una fraccion de humedad de la
         Biomasa_F2 concentrada; devuelve la masa lista para
-        Biotinta_Insitu_Store.
+        Insitu_Bioink_Store.
 
         Recibe solo f2_actual, no concentrated_mass (f2_actual+phb_actual):
-        Biotinta_Insitu_Store es Biomass y su biomassProducer solo empareja
+        Insitu_Bioink_Store es Biomass y su biomassProducer solo empareja
         con el biomassConsumer real del modulo (consumers/Biomass ->
-        Biomasa_Fusarium_Store, mismo tipo) - ResourceMover empuja
+        Fusarium_Biomass_Store, mismo tipo) - ResourceMover empuja
         exactamente lo que ese consumer recogio (f2_actual), nunca la suma
         con el PHB recogido via consumers/Food (verificado, mismo limite que
         forzo separar ProcesadoBiotinta_Mezclado en dos Injectors, ver ese
         modulo). El PHB consumido (phb_actual) sigue siendo real - reduce
         PHB_Store y alimenta el calculo de viscosidad de mas abajo - pero su
-        masa no contribuye a Biotinta_Insitu_Store; se pierde como el resto
+        masa no contribuye a Insitu_Bioink_Store; se pierde como el resto
         del binder durante el centrifugado."""
         return f2_actual * INSITU_YIELD
 
     def apply(self, sim_id, state):
         """Decide el flujo de esta etapa a partir del estado actual, lo
         envia a BioSim y actualiza viscosidad. Call BEFORE advance_tick."""
-        f2_available = state["modules"]["Biomasa_Fusarium_Store"]["properties"]["currentLevel"]
+        f2_available = state["modules"]["Fusarium_Biomass_Store"]["properties"]["currentLevel"]
         phb_available = state["modules"]["PHB_Store"]["properties"]["currentLevel"]
         water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]

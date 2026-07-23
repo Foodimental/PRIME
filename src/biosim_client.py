@@ -118,7 +118,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       where it silently never fires - the REST layer gives no indication of
       this. Same root cause as this session's earlier finding that a
       Store's native resupply logic never fires for passive stores.
-    - FoodStore (Food_Store, Comida_Liofilizada_Store, PHB_Store): source
+    - FoodStore (Food_Store, FreezeDried_Food_Store, PHB_Store): source
       code (FoodStore.java) has a COMPLETE OVERRIDE that should ignore
       intensity/duration entirely and instantly zero BOTH currentLevel AND
       currentCapacity - but empirically, on THIS project's build/config,
@@ -127,7 +127,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       on this override actually happening; there is no working wrapper for
       it in src/modulos/malfunctions.py (a trigger_foodstore_wipeout was
       tried and removed after live testing showed it never has any effect).
-    - VCCR (e.g. captador_CO2_marciano): SUSTAINED and GRADED -
+    - VCCR (e.g. martian_CO2_capturer): SUSTAINED and GRADED -
       VCCRLinear.performMalfunctions() re-evaluates operationalEfficiency
       (0.75/0.25/0.0 for LOW/MEDIUM/SEVERE) every tick while active,
       continuously reducing power (and therefore CO2 captured) - but it
@@ -135,7 +135,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       Injector does, so calling set_flow on it while active is safe (in
       fact required for the degradation to be observable at all).
     - Plain Injector/ResourceMover (every other module - fermenters,
-      biotinta processing, the 3D printer, CompresorFiltro_Injector): ALL-
+      biotinta processing, the 3D printer, FilterCompressor_Injector): ALL-
       OR-NOTHING - any intensity zeroes every connector's flow rates each
       tick while active, regardless of `duration`. Calling set_flow on such
       a module while a malfunction is active corrupts its post-repair reset

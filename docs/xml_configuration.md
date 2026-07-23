@@ -56,8 +56,8 @@ just inferred):
    irrelevant. This is solved throughout the XML with **dummy pairing
    stores** — near-infinite stores that exist only to satisfy this
    requirement (e.g. `CO2_Fusarium_Input_Store`,
-   `Biomasa_Cupriavidus_Input_Store`, `GreyWater_Higiene_Input_Store`,
-   `Impresora3D_Output_Input_Store`, `PotableWater_Backup_Regen_Input_Store`).
+   `Cupriavidus_Biomass_Input_Store`, `GreyWater_Hygiene_Input_Store`,
+   `Printer3D_Output_Input_Store`, `PotableWater_Backup_Regen_Input_Store`).
    Look for the `*_Input_Store` naming convention — every one of them exists
    for this reason alone. Found the hard way with the last one: without it,
    `Water_Backup_Regen`'s real `potableWaterProducer` requested its flow
@@ -67,7 +67,7 @@ just inferred):
    no warning. See [`potable_water_backup`](modules/potable_water_backup.md).
 3. **A consumer does *not* need a matching producer to drain its store** —
    this pairing rule only applies to the producer side. F2's real
-   `dryWasteConsumer` on `Acetato_Store` (see
+   `dryWasteConsumer` on `Acetate_Store` (see
    [`fusarium_fermenter`](modules/fusarium_fermenter.md)) has no matching
    `dryWasteProducer` because F2 only consumes acetate, never produces any.
 
@@ -84,8 +84,8 @@ their XML maximum, and only the `Power` connector (which *is*
 |---|---|---|
 | `SimEnvironment` | An atmosphere (`Crew_Quarters_Environment`, `Mars_Atmosphere`) | native only |
 | `*Store` (`CO2Store`, `O2Store`, `FoodStore`, `BiomassStore`, `PowerStore`, `PotableWaterStore`, `GreyWaterStore`, `DirtyWaterStore`, `DryWasteStore`) | A simple resource reservoir (`capacity`, `level`) | native (faults via `malfunctions.py`, see [`malfunctions.md`](modules/malfunctions.md)) |
-| `VCCR` | CO2 scrubber — power in, air/CO2 out, physics computed internally from power alone | `captador_CO2_marciano` by [`co2_capturer`](modules/co2_capturer.md); `VCCR` (life support) is native-only, only touched via faults |
-| `CRS` | Sabatier reactor (`CO2 + 4H2 → CH4 + 2H2O`), power-driven like a VCCR | `Fermentador_Cupriavidus_H2` by [`cupriavidus_fermenter`](modules/cupriavidus_fermenter.md) |
+| `VCCR` | CO2 scrubber — power in, air/CO2 out, physics computed internally from power alone | `martian_CO2_capturer` by [`co2_capturer`](modules/co2_capturer.md); `VCCR` (life support) is native-only, only touched via faults |
+| `CRS` | Sabatier reactor (`CO2 + 4H2 → CH4 + 2H2O`), power-driven like a VCCR | `Cupriavidus_Fermenter_H2` by [`cupriavidus_fermenter`](modules/cupriavidus_fermenter.md) |
 | `OGS` | Oxygen generator (water electrolysis) | native only, fixed rates |
 | `WaterRS` (×8) | Water reclamation — BioSim's own rates are fixed internally, don't respond to the XML or `set_flow` at all | native only, replicated 8× to cover real demand (see comment at line ~143 in the XML) |
 | `PowerPS` | Power source (`Nuclear_Source`; also `Backup_Solar_Source`, `generationType="SOLAR"`, real day/night physics) | native only |
@@ -100,15 +100,15 @@ have **one** consumer and **one** producer per resource type
 (`maxOccurs="1"` in the schema) — an intermediate store is needed whenever
 one processing step's output must simultaneously be the next step's input:
 
-- **CO2**: `captador_CO2_marciano` (VCCR) → `CO2_Comprimido_Store` (raw
-  buffer) → `CompresorFiltro_Injector` → `CO2_Store` (final). See
+- **CO2**: `martian_CO2_capturer` (VCCR) → `CO2_Compressed_Store` (raw
+  buffer) → `FilterCompressor_Injector` → `CO2_Store` (final). See
   [`co2_capturer`](modules/co2_capturer.md) and
   [`filter_compressor`](modules/filter_compressor.md).
-- **Biotinta**: `ProcesadoBiotinta_Centrifugado` → `Biotinta_Insitu_Store`
-  (buffer) → `ProcesadoBiotinta_Mezclado_Insitu` +
-  `ProcesadoBiotinta_Mezclado_Tierra` (two parallel Injectors, see
-  [`mezcla_biotinta`](modules/mezcla_biotinta.md)) → `Biotinta_Final_Store`
-  (final) → `Impresora3D_Injector` → `Food_Store`.
+- **Biotinta**: `BioinkProcessing_Centrifuge` → `Insitu_Bioink_Store`
+  (buffer) → `BioinkProcessing_Blend_Insitu` +
+  `BioinkProcessing_Blend_Earth` (two parallel Injectors, see
+  [`mezcla_biotinta`](modules/mezcla_biotinta.md)) → `Final_Bioink_Store`
+  (final) → `Printer3D_Injector` → `Food_Store`.
 
 ## Backup/contingency stores
 
@@ -138,7 +138,7 @@ backup — the `ResourceMover` dummy-consumer requirement mentioned above.
 ## Throttled CO2 inflows: making the Martian capture path matter
 
 `CO2_Store` (F1's real CO2 supply) has four independent producers: the
-life-support `VCCR` (cabin recycling), `captador_CO2_marciano` →
+life-support `VCCR` (cabin recycling), `martian_CO2_capturer` →
 `filter_compressor` (the real ISRU capture path), F2's own respiration, and
 the incinerator. Left at their native/uncapped rates, VCCR and F2 alone
 vastly exceed F1's real biological demand (`co2_target`, ~1.4-2.55 mol/tick
@@ -164,9 +164,9 @@ for the full rate inventory this was derived from.
 
 | Store | Capacity | Notes |
 |---|---|---|
-| `Food_Store` | 500000, starts at 10000 | the crew's real pantry — fed by both `Comida_Liofilizada_Injector` and `Impresora3D_Injector` |
-| `Comida_Liofilizada_Store` | 5000, starts full | Earth-imported freeze-dried food, **no periodic resupply** (a single pre-positioned stock, drip-fed to `Food_Store` at 0.5/tick) |
-| `Biotinta_Tierra_Store` | 20000, starts full | Earth-imported biotinta supplement (incl. MINESA), also no resupply |
+| `Food_Store` | 500000, starts at 10000 | the crew's real pantry — fed by both `FreezeDried_Food_Injector` and `Printer3D_Injector` |
+| `FreezeDried_Food_Store` | 5000, starts full | Earth-imported freeze-dried food, **no periodic resupply** (a single pre-positioned stock, drip-fed to `Food_Store` at 0.5/tick) |
+| `Earth_Bioink_Store` | 20000, starts full | Earth-imported biotinta supplement (incl. MINESA), also no resupply |
 | `CO2_Store` | 1000 (deliberately small — see the XML comment at line ~24) | the only store where cutting all 4 CO2 inflows at once is actually observable within a normal mission length |
 | the 9 `REAL_STORES` | varies | see [`malfunctions.md`](modules/malfunctions.md) — the only stores where a fault actually has a measurable effect |
 

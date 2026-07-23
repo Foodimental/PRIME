@@ -33,7 +33,7 @@
 			<!-- Compressed CO2 buffer, F1's main CO2 source -->
 			<CO2Store capacity="1000" moduleName="CO2_Store" level="0"/>
 			<!-- Raw CO2 buffer, before filtering/compression -->
-			<CO2Store capacity="100000" moduleName="CO2_Comprimido_Store" level="0"/>
+			<CO2Store capacity="100000" moduleName="CO2_Compressed_Store" level="0"/>
 			<H2Store capacity="10000" moduleName="H2_Store" level="0"/>
 			<O2Store capacity="50000" moduleName="O2_Store" level="30000"/>
 			<!-- Cabin CO2 scrubber (life support) -->
@@ -56,14 +56,14 @@
 				<H2Producer desiredFlowRates="5000" outputs="H2_Store" maxFlowRates="5000"/>
 			</OGS>
 			<!-- Captures atmospheric CO2 from Mars -->
-			<VCCR moduleName="captador_CO2_marciano">
+			<VCCR moduleName="martian_CO2_capturer">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="5000"/>
 				<airConsumer inputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
 				<airProducer outputs="Mars_Atmosphere" desiredFlowRates="50000" maxFlowRates="50000"/>
-				<CO2Producer outputs="CO2_Comprimido_Store" desiredFlowRates="50000" maxFlowRates="50000"/>
+				<CO2Producer outputs="CO2_Compressed_Store" desiredFlowRates="50000" maxFlowRates="50000"/>
 			</VCCR>
 			<!-- H2 tap for F1 (Sabatier reaction: CO2 + 4H2 -> CH4 + 2H2O) -->
-			<CRS moduleName="Fermentador_Cupriavidus_H2">
+			<CRS moduleName="Cupriavidus_Fermenter_H2">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Store" desiredFlowRates="100" maxFlowRates="100"/>
 				<H2Consumer inputs="H2_Store" desiredFlowRates="200" maxFlowRates="200"/>
@@ -78,7 +78,7 @@
 			<GreyWaterStore capacity="100000" moduleName="Grey_Water_Store" level="50000"/>
 			<DirtyWaterStore capacity="100000" moduleName="Dirty_Water_Store" level="0"/>
 			<!-- Dummy grey water store pairing the hygiene module's producer -->
-			<GreyWaterStore capacity="10000000" level="1000000" moduleName="GreyWater_Higiene_Input_Store"/>
+			<GreyWaterStore capacity="10000000" level="1000000" moduleName="GreyWater_Hygiene_Input_Store"/>
 			<!-- Dummy potable water store pairing the water-backup regen producer -->
 			<PotableWaterStore capacity="10000000" level="1000000" moduleName="PotableWater_Backup_Regen_Input_Store"/>
 			<!-- Water reclamation, replicated x8 to match real crew demand -->
@@ -149,34 +149,34 @@
 			<!-- Crew's real pantry -->
 			<FoodStore capacity="500000" level="10000" moduleName="Food_Store"/>
 			<!-- Earth-imported freeze-dried food, no periodic resupply -->
-			<FoodStore capacity="5000" level="5000" moduleName="Comida_Liofilizada_Store"/>
+			<FoodStore capacity="5000" level="5000" moduleName="FreezeDried_Food_Store"/>
 			<!-- Dummy biomass store pairing F1's biomass producer -->
-			<BiomassStore capacity="10000000" level="1000000" moduleName="Biomasa_Cupriavidus_Input_Store"/>
+			<BiomassStore capacity="10000000" level="1000000" moduleName="Cupriavidus_Biomass_Input_Store"/>
 			<!-- F1's harvested biomass, F2's main substrate -->
-			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Cupriavidus_Store"/>
+			<BiomassStore capacity="50000" level="0" moduleName="Cupriavidus_Biomass_Store"/>
 			<!-- Dummy food store pairing F1's PHB producer -->
 			<FoodStore capacity="10000000" level="1000000" moduleName="PHB_Input_Store"/>
 			<!-- F1's PHB output, biotinta binder -->
 			<FoodStore capacity="50000" level="0" moduleName="PHB_Store"/>
 			<!-- F2's mycoprotein output -->
-			<BiomassStore capacity="50000" level="0" moduleName="Biomasa_Fusarium_Store"/>
+			<BiomassStore capacity="50000" level="0" moduleName="Fusarium_Biomass_Store"/>
 			<!-- Buffer between the two biotinta-processing stages -->
-			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Insitu_Store"/>
+			<BiomassStore capacity="5000" level="0" moduleName="Insitu_Bioink_Store"/>
 			<!-- Earth-imported biotinta supplement, no periodic resupply -->
-			<BiomassStore capacity="20000" level="20000" moduleName="Biotinta_Tierra_Store"/>
+			<BiomassStore capacity="20000" level="20000" moduleName="Earth_Bioink_Store"/>
 			<!-- Blended biotinta, ready to print -->
-			<BiomassStore capacity="5000" level="0" moduleName="Biotinta_Final_Store"/>
+			<BiomassStore capacity="5000" level="0" moduleName="Final_Bioink_Store"/>
 			<!-- Dummy food store pairing the 3D printer's food producer -->
-			<FoodStore capacity="10000000" level="1000000" moduleName="Impresora3D_Output_Input_Store"/>
+			<FoodStore capacity="10000000" level="1000000" moduleName="Printer3D_Output_Input_Store"/>
 		</food>
 		<waste>
 			<DryWasteStore capacity="1000000" moduleName="Dry_Waste_Store" level="0"/>
 			<!-- Dummy store pairing F1's acetate producer -->
-			<DryWasteStore capacity="10000000" level="1000000" moduleName="Acetato_Input_Store"/>
+			<DryWasteStore capacity="10000000" level="1000000" moduleName="Acetate_Input_Store"/>
 			<!-- F1's acetate byproduct, F2's secondary substrate -->
-			<DryWasteStore capacity="50000" level="0" moduleName="Acetato_Store"/>
+			<DryWasteStore capacity="50000" level="0" moduleName="Acetate_Store"/>
 			<!-- Waste incinerator, produces CO2 -->
-			<Incinerator moduleName="Incinerador_Residuos">
+			<Incinerator moduleName="Waste_Incinerator">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="100" maxFlowRates="100"/>
 				<O2Consumer inputs="O2_Store" desiredFlowRates="0.02" maxFlowRates="0.05"/>
 				<dryWasteConsumer inputs="Dry_Waste_Store" desiredFlowRates="0.02" maxFlowRates="0.05"/>
@@ -336,86 +336,86 @@
 				<O2Producer outputs="Crew_Quarters_Environment" desiredFlowRates="23.5" maxFlowRates="28.5"/>
 			</Injector>
 			<!-- Filters and compresses raw CO2 into CO2_Store -->
-			<Injector moduleName="CompresorFiltro_Injector">
+			<Injector moduleName="FilterCompressor_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="2000"/>
-				<CO2Consumer inputs="CO2_Comprimido_Store" desiredFlowRates="0" maxFlowRates="10000"/>
+				<CO2Consumer inputs="CO2_Compressed_Store" desiredFlowRates="0" maxFlowRates="10000"/>
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="10000"/>
 			</Injector>
 			<!-- F1 bioreactor climate control -->
-			<Injector moduleName="Fermentador_Cupriavidus_Climate">
+			<Injector moduleName="Cupriavidus_Fermenter_Climate">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
 			</Injector>
 			<!-- F1: Cupriavidus necator fermenter, fixes CO2 into biomass/PHB/acetate -->
-			<Injector moduleName="Fermentador_Cupriavidus">
+			<Injector moduleName="Cupriavidus_Fermenter">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<O2Consumer inputs="O2_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<CO2Consumer inputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biomasa_Cupriavidus_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<biomassProducer outputs="Biomasa_Cupriavidus_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Cupriavidus_Biomass_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Cupriavidus_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodConsumer inputs="PHB_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodProducer outputs="PHB_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<dryWasteConsumer inputs="Acetato_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<dryWasteProducer outputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<dryWasteConsumer inputs="Acetate_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<dryWasteProducer outputs="Acetate_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- F2 bioreactor climate control -->
-			<Injector moduleName="Fermentador_Fusarium_Climate">
+			<Injector moduleName="Fusarium_Fermenter_Climate">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="5"/>
 			</Injector>
 			<!-- F2: Fusarium venenatum fermenter, converts F1's biomass into mycoprotein -->
-			<Injector moduleName="Fermentador_Fusarium">
+			<Injector moduleName="Fusarium_Fermenter">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<O2Consumer inputs="O2_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biomasa_Cupriavidus_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<biomassProducer outputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Cupriavidus_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Fusarium_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
 				<!-- Tope deliberadamente bajo (la respiracion real de F2 no
 				     cambia, solo cuanto se conduce al tanque compartido con
 				     F1) - mismo motivo que el tope de VCCR mas arriba. -->
 				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="1"/>
-				<dryWasteConsumer inputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="200"/>
+				<dryWasteConsumer inputs="Acetate_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
 			<!-- Biotinta stage 1/2: centrifuge + heat-treat -->
-			<Injector moduleName="ProcesadoBiotinta_Centrifugado">
+			<Injector moduleName="BioinkProcessing_Centrifuge">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Fusarium_Biomass_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<greyWaterConsumer inputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
-				<biomassProducer outputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Insitu_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- Biotinta stage 2/2: blend the in-situ fraction with the Earth-imported one -->
-			<Injector moduleName="ProcesadoBiotinta_Mezclado_Insitu">
+			<Injector moduleName="BioinkProcessing_Blend_Insitu">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biotinta_Insitu_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<biomassProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Insitu_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Final_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
-			<Injector moduleName="ProcesadoBiotinta_Mezclado_Tierra">
+			<Injector moduleName="BioinkProcessing_Blend_Earth">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biotinta_Tierra_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<biomassProducer outputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Earth_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassProducer outputs="Final_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- 3D food printer: turns biotinta into meals in Food_Store -->
-			<Injector moduleName="Impresora3D_Injector">
+			<Injector moduleName="Printer3D_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<biomassConsumer inputs="Biotinta_Final_Store" desiredFlowRates="0" maxFlowRates="1000"/>
-				<foodConsumer inputs="Impresora3D_Output_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<biomassConsumer inputs="Final_Bioink_Store" desiredFlowRates="0" maxFlowRates="1000"/>
+				<foodConsumer inputs="Printer3D_Output_Input_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 			</Injector>
 			<!-- Hygiene grey water (showers, handwashing, laundry) -->
-			<Injector moduleName="Higiene_GreyWater_Injector">
+			<Injector moduleName="Hygiene_GreyWater_Injector">
 				<powerConsumer inputs="General_Power_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<potableWaterConsumer inputs="Potable_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
-				<greyWaterConsumer inputs="GreyWater_Higiene_Input_Store" desiredFlowRates="0" maxFlowRates="50"/>
+				<greyWaterConsumer inputs="GreyWater_Hygiene_Input_Store" desiredFlowRates="0" maxFlowRates="50"/>
 				<greyWaterProducer outputs="Grey_Water_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>
 			<!-- Rations the pre-positioned Earth food stock into Food_Store -->
-			<Injector moduleName="Comida_Liofilizada_Injector">
-				<foodConsumer inputs="Comida_Liofilizada_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
+			<Injector moduleName="FreezeDried_Food_Injector">
+				<foodConsumer inputs="FreezeDried_Food_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 				<foodProducer outputs="Food_Store" desiredFlowRates="0.5" maxFlowRates="0.5"/>
 			</Injector>
 			<!-- Power backup transfer into General_Power_Store -->
