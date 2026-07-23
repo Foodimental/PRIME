@@ -62,21 +62,21 @@ O2_PER_KG_SUBSTRATE = 1.0  # mol O2 / mol substrate consumed (aerobic respiratio
 WATER_PER_KG = 0.02        # L grey water (process water) / kg culture / tick
 POWER_PER_KG = 2.0         # W / kg culture / tick (mixing, sensors, pumps)
 
-# Acetato: fuente de carbono SECUNDARIA (ver modulo docstring) - deliberadamente
-# mas pequena que SUBSTRATE_PER_KG, es un complemento al sustrato principal
-# de F1, no un sustituto.
-ACETATE_PER_KG = 0.02          # kg acetato consumido / kg cultivo / tick
-O2_PER_KG_ACETATE = 1.0        # mol O2 / kg acetato consumido (respiracion aerobica)
+# Acetate: SECONDARY carbon source (see module docstring) - deliberately
+# smaller than SUBSTRATE_PER_KG, a complement to F1's main substrate, not a
+# substitute.
+ACETATE_PER_KG = 0.02          # kg acetate consumed / kg culture / tick
+O2_PER_KG_ACETATE = 1.0        # mol O2 / kg acetate consumed (aerobic respiration)
 
-# PHB: fuente de carbono TERCIARIA, aun mas pequena que el acetato - ver
-# modulo docstring. El polihidroxibutirato es un polimero de reserva de
-# carbono (el mismo material que F1 acumula como PHB_Store); algunos hongos
-# filamentosos pueden depolimerizarlo y asimilarlo, aunque de forma marginal
-# frente a un sustrato organico rico. Deliberadamente pequena para no competir
-# con lo que BioinkProcessing_Centrifuge necesita del mismo PHB_Store como
-# aglutinante (ver bioink_processing.py) - ver PHB_PER_KG.
-PHB_PER_KG = 0.01               # kg PHB consumido / kg cultivo / tick
-O2_PER_KG_PHB = 1.0             # mol O2 / kg PHB consumido (respiracion aerobica)
+# PHB: TERTIARY carbon source, even smaller than acetate - see module
+# docstring. Polyhydroxybutyrate is a carbon storage polymer (the same
+# material F1 accumulates as PHB_Store); some filamentous fungi can
+# depolymerize and assimilate it, though only marginally compared to a rich
+# organic substrate. Deliberately small so it doesn't compete with what
+# BioinkProcessing_Centrifuge needs from the same PHB_Store as a binder (see
+# bioink_processing.py) - see PHB_PER_KG.
+PHB_PER_KG = 0.01               # kg PHB consumed / kg culture / tick
+O2_PER_KG_PHB = 1.0             # mol O2 / kg PHB consumed (aerobic respiration)
 
 # Mass balance of substrate consumed: partly retained as new fungal biomass
 # (the mycoprotein product), the rest respired away as CO2.
@@ -84,60 +84,61 @@ YIELD_BIOMASS = 0.5             # kg fungal biomass produced / kg substrate cons
 CO2_PER_KG_SUBSTRATE = 15.0     # mol CO2 respired / kg substrate consumed
 PROTEIN_CONTENT = 0.45          # fraction of dry-weight product that is protein (reporting only)
 
-# El ciclo del glioxilato que permite asimilar acetato es menos eficiente que
-# la ruta principal desde Biomasa_F1 (biomasa organica ya "rica") - menor
-# rendimiento de biomasa, mas CO2 respirado por kg de carbono procesado.
-YIELD_BIOMASS_ACETATE = 0.3     # kg biomasa fungica producida / kg acetato consumido
-CO2_PER_KG_ACETATE = 8.0        # mol CO2 respirado / kg acetato consumido
+# The glyoxylate cycle that allows assimilating acetate is less efficient
+# than the main route from Biomasa_F1 (already "rich" organic biomass) -
+# lower biomass yield, more CO2 respired per kg of carbon processed.
+YIELD_BIOMASS_ACETATE = 0.3     # kg fungal biomass produced / kg acetate consumed
+CO2_PER_KG_ACETATE = 8.0        # mol CO2 respired / kg acetate consumed
 
-# Depolimerizar PHB (un polimero de reserva, no un azucar/organico simple) es
-# menos eficiente todavia que el ciclo del glioxilato del acetato - menor
-# rendimiento de biomasa, mas CO2 respirado por kg de carbono procesado que
-# CUALQUIERA de las otras dos vias.
-YIELD_BIOMASS_PHB = 0.2         # kg biomasa fungica producida / kg PHB consumido
-CO2_PER_KG_PHB = 10.0           # mol CO2 respirado / kg PHB consumido
+# Depolymerizing PHB (a storage polymer, not a simple sugar/organic) is even
+# less efficient than the acetate glyoxylate cycle - lower biomass yield,
+# more CO2 respired per kg of carbon processed than EITHER of the other two
+# routes.
+YIELD_BIOMASS_PHB = 0.2         # kg fungal biomass produced / kg PHB consumed
+CO2_PER_KG_PHB = 10.0           # mol CO2 respired / kg PHB consumed
 
 STARVATION_THRESHOLD = 0.3
 STARVATION_MORTALITY = 0.01
 
-# F1 (Cupriavidus) entrega Biomasa_F1 en lotes de golpe cada 72 ticks, no de
-# forma continua - un SUBSTRATE_PER_KG alto (necesario para que F2 pueda
-# atacar esos picos de golpe y aprovecharlos, en vez de dejarlos sin usar en
-# el buffer) implica que F2 pasa tramos hambriento entre lotes. Se probo
-# bajar SUBSTRATE_PER_KG para evitar la hambruna (ver git log), pero eso solo
-# cambiaba el cuello de botella: F2 dejaba de aprovechar los picos y
-# Cupriavidus_Biomass_Store se acumulaba sin usar - menos produccion total,
-# no mas. La hambruna periodica en si no es el problema; el problema real era
-# que VIABILITY_DECAY_PER_TICK (antes 0.01) era 10x VIABILITY_GROWTH_PER_TICK
-# (antes 0.001) y viability_backup nunca se regeneraba - unas pocas hambrunas
-# agotaban el respaldo y dejaban la recuperacion a +0.001/tick durante
-# cientos de ticks (verificado en vivo: viab cayo a 0.0 hacia el tick 864 y
-# tardo mas de 600 ticks en volver a 0.4). Arreglado ahi en vez de limitar el
-# ritmo: decay/growth mucho menos asimetricos y el respaldo se regenera solo
-# con el tiempo (BACKUP_REGEN_PER_TICK) en vez de ser un recurso de un solo
-# uso - F2 puede seguir atacando los picos de F1 a fondo sin quedar expuesto
-# a un colapso prolongado si alguno le pilla mal.
+# F1 (Cupriavidus) delivers Biomasa_F1 in batch spikes every 72 ticks, not
+# continuously - a high SUBSTRATE_PER_KG (needed for F2 to actually attack
+# those spikes and exploit them, rather than leaving them unused in the
+# buffer) means F2 goes through hungry stretches between batches. Lowering
+# SUBSTRATE_PER_KG to avoid the hunger was tried (see git log), but that just
+# moved the bottleneck: F2 stopped exploiting the spikes and
+# Cupriavidus_Biomass_Store piled up unused - less total production, not
+# more. The periodic hunger itself wasn't the problem; the real problem was
+# that VIABILITY_DECAY_PER_TICK (previously 0.01) was 10x
+# VIABILITY_GROWTH_PER_TICK (previously 0.001) and viability_backup never
+# regenerated - a few hunger cycles exhausted the backup and left recovery
+# crawling at +0.001/tick for hundreds of ticks (verified live: viab dropped
+# to 0.0 around tick 864 and took over 600 ticks to climb back to 0.4). Fixed
+# there instead of throttling the rate: decay/growth much less asymmetric,
+# and the backup regenerates on its own over time (BACKUP_REGEN_PER_TICK)
+# instead of being a single-use resource - F2 can keep attacking F1's spikes
+# at full strength without being exposed to a prolonged collapse if one
+# catches it badly.
 #
-# Medido en vivo (3000 ticks, F1+F2 acoplados reales): F2 pasa el 71% de los
-# ticks totalmente sin sustrato (scale=0) y solo el 29% alimentado (con
-# scale~0.98 cuando lo esta) - con la relacion 4:3 anterior (0.003/0.004),
-# eso dejaba viab estabilizado en ~0.45, muy por debajo del ~1.0 de F1 (que
-# no depende de las entregas por lotes de otro modulo, nunca pasa hambre).
-# Recalibrado en dos pasadas: una simulacion offline de solo la formula de
-# viability (sin el resto del acoplamiento real) contra esa misma secuencia
-# de scale sugirio 0.010/0.0025 (4:1) para un equilibrio ~0.83 - probado en
-# vivo, se paso de largo a ~0.96-0.99 (un cultivo mas sano crece mas rapido,
-# lo que cambia su propia demanda de sustrato y por tanto el propio scale -
-# feedback que la simulacion offline no capturaba). Bajado a 0.006/0.003
-# (2:1) y reconfirmado en vivo: equilibrio real ~0.83-0.90. La asimetria
-# sigue favoreciendo el crecimiento, no el declive como en el bug original
-# de mas arriba, asi que no hay riesgo de repetir aquel colapso.
+# Measured live (3000 ticks, real coupled F1+F2): F2 spends 71% of ticks
+# with zero substrate at all (scale=0) and only 29% fed (at scale~0.98 when
+# it is) - with the previous 4:3 ratio (0.003/0.004), that left viab settled
+# around ~0.45, well below F1's ~1.0 (which doesn't depend on another
+# module's batch deliveries and never goes hungry). Recalibrated in two
+# passes: an offline simulation of just the viability formula (without the
+# rest of the real coupling) against that same scale sequence suggested
+# 0.010/0.0025 (4:1) for an equilibrium of ~0.83 - tested live, it overshot
+# to ~0.96-0.99 (a healthier culture grows faster, which changes its own
+# substrate demand and therefore scale itself - feedback the offline
+# simulation didn't capture). Lowered to 0.006/0.003 (2:1) and reconfirmed
+# live: real equilibrium ~0.83-0.90. The asymmetry still favors growth, not
+# decline like in the original bug above, so there's no risk of repeating
+# that collapse.
 VIABILITY_GROWTH_PER_TICK = 0.006
 VIABILITY_DECAY_PER_TICK = 0.003
 REINOCULATION_THRESHOLD = 0.30
 REINOCULATION_COST = 0.10
 BACKUP_INITIAL_VIABILITY = 0.85
-BACKUP_REGEN_PER_TICK = 0.0005  # el respaldo se regenera solo cuando no se usa para rescatar
+BACKUP_REGEN_PER_TICK = 0.0005  # the backup regenerates on its own whenever it isn't being used to rescue
 
 
 class FusariumFermenter:
@@ -169,19 +170,19 @@ class FusariumFermenter:
         self.total_water_consumed = 0.0
         self.total_biomass_produced = 0.0
         self.total_co2_produced = 0.0
-        # Suma toda la potencia real de la etapa F2: el Injector principal +
-        # su climatizacion (incluida mientras _shutdown_fault esta activo,
-        # ver apply() - la climatizacion sigue funcionando aunque F2 este
-        # parado) - usado por reporting.success_metrics() junto con el de F1.
+        # Sums ALL of F2's real power draw: the main Injector + its climate
+        # control (including while _shutdown_fault is active, see apply() -
+        # climate control keeps running even while F2 is stopped) - used by
+        # reporting.success_metrics() together with F1's own.
         self.total_power_consumed = 0.0
 
-        # Fusarium_Fermenter es un Injector generico (mismo tipo que
-        # FilterCompressor_Injector) - cualquier averia le pone TODOS sus
-        # flujos a 0 de golpe, y llamar a set_flow mientras esta activa
-        # corrompe su "initialFlowRates" (verificado en vivo esta sesion,
-        # mismo mecanismo que documenta filter_compressor.py) dejando el
-        # modulo roto incluso despues de reparar. apply() debe evitar
-        # set_flow por completo mientras _shutdown_fault este activo.
+        # Fusarium_Fermenter is a plain Injector (same type as
+        # FilterCompressor_Injector) - any malfunction zeroes ALL of its
+        # flows at once, and calling set_flow while it's active corrupts its
+        # "initialFlowRates" (verified live this session, same mechanism
+        # documented in filter_compressor.py), leaving the module broken
+        # even after repair. apply() must avoid set_flow entirely while
+        # _shutdown_fault is active.
         self._shutdown_fault = FaultTimer()
 
     def _temperature_efficiency(self):
@@ -198,8 +199,8 @@ class FusariumFermenter:
             return 0.0
 
     def _update_climate(self, sim_id, state):
-        """Devuelve la potencia real pedida por la climatizacion este tick
-        (CLIMATE_POWER o 0.0) - apply() la suma a total_power_consumed."""
+        """Returns the real power requested by climate control this tick
+        (CLIMATE_POWER or 0.0) - apply() adds it to total_power_consumed."""
         cabin_temp = state["modules"]["Crew_Quarters_Environment"]["properties"]["temperature"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         grey_water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
@@ -236,23 +237,25 @@ class FusariumFermenter:
 
         # Reinoculation from the preserved backup culture (same pattern as
         # cupriavidus_fermenter.py): the backup loses viability when used to
-        # rescue the main culture, but - a diferencia de cupriavidus_fermenter
-        # y de la primera version de este modulo - se regenera solo (lento)
-        # cuando no esta rescatando, para que no sea un recurso de un solo
-        # uso que deje al fermentador expuesto tras una mala racha.
+        # rescue the main culture, but - unlike cupriavidus_fermenter and
+        # this module's own first version - it regenerates on its own
+        # (slowly) whenever it isn't actively rescuing, so it isn't a
+        # single-use resource that leaves the fermenter exposed after one
+        # bad stretch.
         if self.viability < REINOCULATION_THRESHOLD and self.viability_backup > 0:
             recovered = self.viability_backup * 0.5
             self.viability = min(1.0, self.viability + recovered)
             self.viability_backup = max(0.0, self.viability_backup - REINOCULATION_COST)
-            # Tambien re-siembra biomasa minima si el cultivo principal se ha
-            # extinguido (o casi) - mismo motivo que cupriavidus_fermenter.py:
-            # STARVATION_MORTALITY compuesto cada tick con scale=0 puede vaciar
-            # culture_biomass a 0, y el crecimiento logistico de _grow_culture()
-            # es proporcional a la biomasa actual (b * (1 - b/k)) - con b=0 no
-            # puede volver a crecer NUNCA, por muy sana que quede la viabilidad
-            # (extincion permanente irreversible, verificado en vivo esta
-            # sesion tras un fusarium-shutdown de 1500 ticks). Un cultivo de
-            # respaldo real deberia poder reiniciar una poblacion extinta.
+            # Also reseeds a minimum biomass if the main culture has gone
+            # (or nearly gone) extinct - same reason as
+            # cupriavidus_fermenter.py: STARVATION_MORTALITY compounded
+            # every tick at scale=0 can drain culture_biomass to 0, and
+            # _grow_culture()'s logistic growth is proportional to current
+            # biomass (b * (1 - b/k)) - at b=0 it can NEVER grow again, no
+            # matter how healthy viability gets (permanent, irreversible
+            # extinction, verified live this session after a 1500-tick
+            # fusarium-shutdown). A real backup culture should be able to
+            # restart an extinct population.
             self.culture_biomass = max(self.culture_biomass, CULTURE_INOCULUM)
         elif self.viability_backup < BACKUP_INITIAL_VIABILITY:
             self.viability_backup = min(BACKUP_INITIAL_VIABILITY,
@@ -279,12 +282,12 @@ class FusariumFermenter:
             end_fusarium_shutdown(sim_id)
 
         if self._shutdown_fault.active:
-            # Ver el comentario en __init__ - ni un set_flow mientras dura,
-            # ni siquiera en producers/Biomass o producers/CO2 (BioSim ya
-            # los pone a 0 el solo; tocarlos aqui es lo que corrompe
-            # initialFlowRates). Climate SI sigue funcionando (es un modulo
-            # XML distinto, Fusarium_Fermenter_Climate, no afectado por
-            # esta averia).
+            # See the comment in __init__ - not a single set_flow while
+            # this lasts, not even on producers/Biomass or producers/CO2
+            # (BioSim already zeroes those on its own; touching them here
+            # is what corrupts initialFlowRates). Climate control DOES keep
+            # running (a separate XML module, Fusarium_Fermenter_Climate,
+            # unaffected by this fault).
             climate_power = self._update_climate(sim_id, state)
             self.total_power_consumed += climate_power
             self._grow_culture(0.0)
@@ -308,12 +311,12 @@ class FusariumFermenter:
 
         # Scaling down proportionally when Biomasa_F1 (or any other input)
         # falls short of what's needed - same demand/available ratio pattern
-        # used by every other module in this project. Acetato NO entra aqui
-        # a proposito (ver bloque de abajo): Acetate_Store empieza vacio y
-        # tarda en llenarse (solo lo alimentan las cosechas de F1), asi que
-        # meterlo en este mismo scale estrangularia TODA la produccion de F2
-        # por falta de un recurso que es solo secundario - justo el bug que
-        # se detecto al escribir el test de integracion de este cambio.
+        # used by every other module in this project. Acetato deliberately
+        # does NOT enter here (see block below): Acetate_Store starts empty
+        # and takes a while to fill (only fed by F1's harvests), so folding
+        # it into this same scale would strangle ALL of F2's production for
+        # lack of a resource that's only secondary - exactly the bug caught
+        # while writing this change's integration test.
         scale = 1.0
         for available, target in (
             (substrate_available, substrate_target), (o2_available, o2_target),
@@ -328,11 +331,11 @@ class FusariumFermenter:
         water_actual = water_target * scale
         power_actual = power_target * scale
 
-        # Acetato: fuente de carbono SECUNDARIA y NO bloqueante - su propio
-        # scale independiente del camino principal, limitado por su propia
-        # disponibilidad y por el O2 que quede libre despues de servir al
-        # sustrato principal (nunca pide mas O2 del que sobra, para no
-        # exceder o2_available en conjunto).
+        # Acetate: SECONDARY, NON-blocking carbon source - its own scale,
+        # independent of the main path, limited by its own availability and
+        # by whatever O2 is left over after serving the main substrate
+        # (never requests more O2 than what's left over, so as not to
+        # exceed o2_available combined).
         acetate_target = self.culture_biomass * ACETATE_PER_KG * efficiency * self.viability
         o2_target_acetate = acetate_target * O2_PER_KG_ACETATE
         o2_remaining = max(0.0, o2_available - o2_actual_substrate)
@@ -346,12 +349,12 @@ class FusariumFermenter:
         acetate_actual = acetate_target * acetate_scale
         o2_actual_acetate = o2_target_acetate * acetate_scale
 
-        # PHB: fuente de carbono TERCIARIA, mismo patron independiente que el
-        # acetato - su propio scale, limitado por su propia disponibilidad y
-        # por el O2 que quede libre despues de sustrato principal + acetato
-        # (nunca pide mas O2 del que sobra, para no exceder o2_available en
-        # conjunto). Deliberadamente pequena (ver PHB_PER_KG) para no competir
-        # con lo que BioinkProcessing_Centrifuge necesita del mismo
+        # PHB: TERTIARY carbon source, same independent pattern as acetate -
+        # its own scale, limited by its own availability and by whatever O2
+        # is left over after the main substrate + acetate (never requests
+        # more O2 than what's left over, so as not to exceed o2_available
+        # combined). Deliberately small (see PHB_PER_KG) so it doesn't
+        # compete with what BioinkProcessing_Centrifuge needs from the same
         # PHB_Store.
         phb_target = self.culture_biomass * PHB_PER_KG * efficiency * self.viability
         o2_target_phb = phb_target * O2_PER_KG_PHB
@@ -367,19 +370,19 @@ class FusariumFermenter:
         o2_actual_phb = o2_target_phb * phb_scale
         o2_actual = o2_actual_substrate + o2_actual_acetate + o2_actual_phb
 
-        # El ciclo del glioxilato (via acetato) es menos eficiente que la
-        # ruta principal desde Biomasa_F1, y depolimerizar PHB todavia menos
-        # - ver YIELD_BIOMASS_ACETATE/CO2_PER_KG_ACETATE y
-        # YIELD_BIOMASS_PHB/CO2_PER_KG_PHB mas arriba.
+        # The glyoxylate cycle (via acetate) is less efficient than the main
+        # route from Biomasa_F1, and depolymerizing PHB even less so - see
+        # YIELD_BIOMASS_ACETATE/CO2_PER_KG_ACETATE and
+        # YIELD_BIOMASS_PHB/CO2_PER_KG_PHB above.
         biomass_produced = (substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE
                              + phb_actual * YIELD_BIOMASS_PHB)
         co2_produced = (substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
                          + phb_actual * CO2_PER_KG_PHB)
 
-        # El crecimiento/viabilidad del cultivo siguen ligados solo al scale
-        # del sustrato PRINCIPAL - el acetato aporta produccion extra sin
-        # ser necesario para la supervivencia/crecimiento del cultivo,
-        # coherente con ser una fuente secundaria/complementaria.
+        # Culture growth/viability stay tied only to the MAIN substrate's
+        # scale - acetate contributes extra production without being
+        # necessary for the culture's survival/growth, consistent with
+        # being a secondary/complementary source.
         self._grow_culture(scale)
         self._update_viability(scale)
 
@@ -399,15 +402,15 @@ class FusariumFermenter:
         set_flow(sim_id, MODULE, "consumers/Biomass", substrate_actual)
         set_flow(sim_id, MODULE, "producers/Biomass", biomass_produced)
 
-        # Acetato: fuente de carbono secundaria (ver modulo docstring) - solo
-        # consumers/DryWaste, no hay producers/DryWaste (F2 no genera
-        # residuo solido propio, solo metaboliza el acetato de F1).
+        # Acetate: secondary carbon source (see module docstring) - only
+        # consumers/DryWaste, no producers/DryWaste (F2 doesn't generate any
+        # solid waste of its own, it only metabolizes F1's acetate).
         set_flow(sim_id, MODULE, "consumers/DryWaste", acetate_actual)
 
-        # PHB: fuente de carbono terciaria (ver modulo docstring) - solo
-        # consumers/Food (PHB_Store es tipo Food), sin producers/Food: F2 no
-        # genera nada de tipo Food, solo consume PHB como fuente de carbono
-        # marginal.
+        # PHB: tertiary carbon source (see module docstring) - only
+        # consumers/Food (PHB_Store is Food-type), no producers/Food: F2
+        # doesn't generate anything Food-type, it only consumes PHB as a
+        # marginal carbon source.
         set_flow(sim_id, MODULE, "consumers/Food", phb_actual)
 
         # CO2Consumer is a pure pairing dummy (see module docstring); CO2Producer
