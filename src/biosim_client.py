@@ -9,33 +9,32 @@ BASE = "http://localhost:8009/api"
 
 _session = requests.Session()
 
-# El servidor BioSim reutiliza una instancia de parser XML no reentrante
-# para /simulation/start (verificado en vivo: 4 arranques concurrentes
-# devuelven 1 exito y 3 SAXException/NullPointerException server-side,
-# "parse may not be called while parsing" - un bug de concurrencia real de
-# BioSim, no de este cliente). start_simulation() es la UNICA llamada que
-# toca ese parser, asi que basta con serializar ESA llamada - el resto de
-# peticiones (set_flow, advance_tick, lecturas...) de simulaciones ya
-# arrancadas no comparten ese estado y siguen corriendo en paralelo.
+# BioSim's server reuses a single non-reentrant XML parser instance for
+# /simulation/start (verified live: 4 concurrent startups return 1 success
+# and 3 server-side SAXException/NullPointerException, "parse may not be
+# called while parsing" - a real BioSim concurrency bug, not this client's).
+# start_simulation() is the ONLY call that touches that parser, so it's
+# enough to serialize just THAT call - the rest of the requests (set_flow,
+# advance_tick, reads...) for already-started simulations don't share that
+# state and keep running in parallel.
 _start_lock = threading.Lock()
 
 _RETRY_ATTEMPTS = 3
-_RETRY_BACKOFF = 0.5  # segundos, x(intento) - crece linealmente entre reintentos
+_RETRY_BACKOFF = 0.5  # seconds, x(attempt) - grows linearly between retries
 
 
 def _request(method, url, retry=True, **kwargs):
-    """Envoltorio fino sobre _session.request() con reintento manual ante
-    ConnectionError (el tipo de fallo real que ya vimos esta sesion con el
-    servidor bajo carga concurrente: "Remote end closed connection without
-    response"). retry=False para advance_tick UNICAMENTE: si la peticion SI
-    llego a avanzar el tick server-side pero la respuesta se perdio,
-    reintentar duplicaria el avance sin ningun error visible, desincroni-
-    zando el guion de fallos de un Monte Carlo trial de la simulacion real
-    sin que nadie se entere. El resto de llamadas (set_flow, start_
-    simulation, trigger_immediate_malfunction, repair_module, lecturas GET)
-    son idempotentes en efecto - mismo valor deseado, mismos parametros de
-    disparo, misma lectura - asi que repetirlas tras un fallo de conexion es
-    seguro."""
+    """Thin wrapper over _session.request() with manual retry on
+    ConnectionError (the real failure mode already seen this session with
+    the server under concurrent load: "Remote end closed connection without
+    response"). retry=False for advance_tick ONLY: if the request DID reach
+    the server and advance the tick but the response got lost, retrying
+    would duplicate the advance with no visible error, desyncing a Monte
+    Carlo trial's real fault schedule without anyone noticing. Every other
+    call (set_flow, start_simulation, trigger_immediate_malfunction,
+    repair_module, GET reads) is effectively idempotent - same desired
+    value, same trigger parameters, same read - so retrying them after a
+    connection failure is safe."""
     attempt = 0
     while True:
         try:
@@ -85,7 +84,7 @@ def read_simulation_state(sim_id):
     return _request("GET", f"{BASE}/simulation/{sim_id}").json()
 
 def advance_tick(sim_id):
-    # retry=False a proposito - ver el docstring de _request().
+    # retry=False on purpose - see _request()'s docstring.
     return _request("POST", f"{BASE}/simulation/{sim_id}/tick", retry=False).json()
 
 def set_flow(sim_id, module, connection_type, new_flow):

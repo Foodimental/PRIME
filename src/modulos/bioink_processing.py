@@ -5,57 +5,55 @@ from .malfunctions import FaultTimer
 
 MODULE = "BioinkProcessing_Centrifuge"
 
-# Primera etapa del pipeline de bioink: concentra la Biomasa_F2 (micoproteina
-# fibrosa de Fusarium) junto con el PHB de Cupriavidus (binder/viscosity) en
-# la fraccion in-situ, recuperando agua gris en el centrifugado. La segunda
-# etapa (mezclado con la fraccion terrestre + homogeneizado) es una clase
-# aparte, ver src/modulos/bioink_blend.py - un Injector de BioSim solo
-# puede tener UN biomassConsumer y UN biomassProducer (maxOccurs="1" en
-# Framework.xsd) y Insitu_Bioink_Store necesita ser a la vez salida de esta
-# etapa y entrada de la siguiente, asi que no cabia en un unico modulo (mismo
-# patron que martian_CO2_capturer -> CO2_Compressed_Store ->
+# First stage of the bioink pipeline: concentrates Biomasa_F2 (Fusarium's
+# fibrous mycoprotein) together with Cupriavidus's PHB (binder/viscosity) into
+# the in-situ fraction, recovering grey water during centrifuging. The second
+# stage (blending with the Earth fraction + homogenizing) is a separate
+# class, see src/modulos/bioink_blend.py - a BioSim Injector can only have
+# ONE biomassConsumer and ONE biomassProducer (maxOccurs="1" in
+# Framework.xsd), and Insitu_Bioink_Store needs to be both this stage's
+# output and the next stage's input, so it didn't fit in a single module
+# (same pattern as martian_CO2_capturer -> CO2_Compressed_Store ->
 # FilterCompressor_Injector).
 #
-# Los "4 pasos internos" del diseño se reparten 2+2: _centrifuge/
-# _heat_treat viven aqui (producen Insitu_Bioink_Store);
-# _blend_earth/_homogenize viven en BioinkBlend (producen
-# Final_Bioink_Store).
+# The design's "4 internal steps" split 2+2: _centrifuge/_heat_treat live
+# here (produce Insitu_Bioink_Store); _blend_earth/_homogenize live in
+# BioinkBlend (produce Final_Bioink_Store).
 
-# MAX_BIOMASS_THROUGHPUT y PROCESSING_PAUSE_THRESHOLD estaban calibrados sin
-# tener en cuenta el ritmo real de produccion de Fusarium (F2): medido en una
-# tirada larga con el resto de la cadena, Fusarium_Biomass_Store crece de
-# forma sostenida a solo ~0.33 kg/tick. Con el THROUGHPUT original (20/tick,
-# ~60x mas rapido) el centrifugado vaciaba de un golpe cualquier acumulacion
-# que superase el umbral de pausa (5kg) y volvia a quedarse pausado - mismo
-# patron "todo o nada" que FreezeDried_Food_Injector con maxFlowRates=50
-# (ver XML). Resultado observado: processing_paused=True practicamente todo
-# el tiempo, Insitu_Bioink_Store siempre en 0 - el cuello de botella real
-# de toda la cadena F1->F2->bioink->printer. Bajados a un ritmo que case
-# con la produccion real de F2, con margen para procesar cuando haya algo de
-# reserva sin volver a vaciarla de un tick.
-MAX_BIOMASS_THROUGHPUT = 1.0     # kg Biomasa_F2 procesados / tick a maxima capacidad
-PHB_RATIO_TARGET = 0.35          # kg PHB mezclado / kg Biomasa_F2 en la receta ideal (binder)
-PROCESS_WATER_PER_KG = 0.05      # L agua gris consumida / kg Biomasa_F2 procesado (suspension/lavado)
-RECOVERY_WATER_FRACTION = 1.3    # L agua gris recuperada / kg Biomasa_F2 procesado (deshidratacion neta positiva)
-POWER_PER_KG_CENTRIFUGE = 5.0    # W / kg procesado (centrifugado + tratamiento termico)
-MASS_LOSS_THERMAL = 0.05         # fraccion de masa concentrada perdida en el tratamiento termico (humedad)
+# MAX_BIOMASS_THROUGHPUT and PROCESSING_PAUSE_THRESHOLD were originally
+# calibrated without accounting for Fusarium's (F2) real production pace:
+# measured over a long run with the rest of the chain, Fusarium_Biomass_Store
+# grows steadily at only ~0.33 kg/tick. With the original THROUGHPUT
+# (20/tick, ~60x faster) the centrifuge would drain any accumulation past the
+# pause threshold (5kg) in one shot and go straight back to paused - the same
+# "all or nothing" pattern as FreezeDried_Food_Injector with maxFlowRates=50
+# (see the XML). Observed result: processing_paused=True practically the
+# whole time, Insitu_Bioink_Store always at 0 - the real bottleneck of the
+# entire F1->F2->bioink->printer chain. Lowered to a pace that matches F2's
+# real production, with enough headroom to process once there's some
+# reserve, without draining it again in a single tick.
+MAX_BIOMASS_THROUGHPUT = 1.0     # kg Biomasa_F2 processed / tick at maximum capacity
+PHB_RATIO_TARGET = 0.35          # kg PHB blended / kg Biomasa_F2 in the ideal recipe (binder)
+PROCESS_WATER_PER_KG = 0.05      # L grey water consumed / kg Biomasa_F2 processed (suspension/washing)
+RECOVERY_WATER_FRACTION = 1.3    # L grey water recovered / kg Biomasa_F2 processed (net positive dehydration)
+POWER_PER_KG_CENTRIFUGE = 5.0    # W / kg processed (centrifuging + heat treatment)
+MASS_LOSS_THERMAL = 0.05         # fraction of concentrated mass lost during heat treatment (moisture)
 INSITU_YIELD = 1 - MASS_LOSS_THERMAL
 
-PROCESSING_PAUSE_THRESHOLD = 0.5  # kg; si Biomasa_F2_Store cae por debajo, se pausa el centrifugado
+PROCESSING_PAUSE_THRESHOLD = 0.5  # kg; if Biomasa_F2_Store drops below this, centrifuging pauses
 
-VISCOSITY_TARGET_PHB_RATIO = PHB_RATIO_TARGET  # viscosity=1 cuando el PHB incorporado alcanza la receta objetivo
-VISCOSITY_SMOOTHING = 0.2                       # suavizado exponencial, mismo estilo que _update_climate en los fermentadores
+VISCOSITY_TARGET_PHB_RATIO = PHB_RATIO_TARGET  # viscosity=1 once incorporated PHB reaches the target recipe
+VISCOSITY_SMOOTHING = 0.2                       # exponential smoothing, same style as _update_climate in the fermenters
 
 
 class BioinkProcessing:
-    """Controla BioinkProcessing_Centrifuge: concentra Biomasa_F2 + PHB en
-    la fraccion in-situ (Insitu_Bioink_Store), recuperando agua gris.
-    Pausa el procesado si Biomasa_F2_Store esta por debajo de un umbral, y
-    deriva `viscosity` del ratio PHB/(PHB+proteina) realmente incorporado
-    cada tick - BioinkBlend (etapa siguiente) lee esta propiedad para
-    calcular su propia metrica de calidad. Tambien admite un fallo de
-    esterilizacion triggeable (ver trigger_under_sterilization) que limita
-    viscosity por una ventana de ticks."""
+    """Controls BioinkProcessing_Centrifuge: concentrates Biomasa_F2 + PHB
+    into the in-situ fraction (Insitu_Bioink_Store), recovering grey water.
+    Pauses processing if Biomasa_F2_Store is below a threshold, and derives
+    `viscosity` from the PHB/(PHB+protein) ratio actually incorporated each
+    tick - BioinkBlend (the next stage) reads this property to compute its
+    own quality metric. Also supports a triggerable sterilization fault (see
+    trigger_under_sterilization) that caps viscosity for a window of ticks."""
 
     NAME = "bioink_processing"
 
@@ -66,34 +64,33 @@ class BioinkProcessing:
         self.total_water_recovered = 0.0
         self.total_insitu_produced = 0.0
 
-        # Fallo de esterilizacion (ver trigger_under_sterilization): el
-        # tratamiento termico existe para "inactivar microorganismos" (ver
-        # _heat_treat) - un fallo aqui (calentador insuficiente,
-        # tiempo de exposicion corto) deja el lote mal esterilizado, que se
-        # modela como un TECHO temporal sobre viscosity en vez de tocar
-        # INSITU_YIELD: viscosity es lo que de verdad leen aguas abajo
-        # BioinkBlend.bioink_quality y el filtro de aptitud/fidelidad
-        # de Printer3D - degradar solo la cantidad (INSITU_YIELD) no
-        # moveria esa logica en absoluto.
+        # Sterilization fault (see trigger_under_sterilization): heat
+        # treatment exists to "inactivate microorganisms" (see
+        # _heat_treat) - a fault here (insufficient heater, short exposure
+        # time) leaves the batch poorly sterilized, modeled as a temporary
+        # CEILING on viscosity instead of touching INSITU_YIELD: viscosity
+        # is what downstream logic actually reads
+        # (BioinkBlend.bioink_quality and Printer3D's eligibility/fidelity
+        # filter) - degrading only the quantity (INSITU_YIELD) wouldn't
+        # move that logic at all.
         self.viscosity_fault_ceiling = None
         self._sterilization_fault = FaultTimer()
 
     def trigger_under_sterilization(self, duration, ceiling=0.30):
-        """Fuerza un fallo de esterilizacion durante `duration` ticks: la
-        viscosity queda topada a `ceiling` (por defecto 0.30, por debajo
-        del viscosity_min mas alto del catalogo, 0.65 - ver
-        INITIAL_CATALOG en printer_3d.py, asi que los platos que lo
-        requieren dejan de ser aptos mientras dure). Se auto-restaura sola
-        al expirar la ventana (ver apply()); no hace falta llamar a nada
-        para terminarla."""
+        """Forces a sterilization fault for `duration` ticks: viscosity gets
+        capped at `ceiling` (0.30 by default, below the catalog's highest
+        viscosity_min, 0.65 - see INITIAL_CATALOG in printer_3d.py, so any
+        dish requiring that much becomes ineligible while it's active).
+        Self-clears once the window expires (see apply()); nothing needs to
+        be called to end it."""
         self.viscosity_fault_ceiling = ceiling
         self._sterilization_fault.start(duration)
 
     def _centrifuge(self, f2_available, phb_available, water_available, power_available):
-        """Concentra Biomasa_F2 (micoproteina) junto con PHB_Store (binder),
-        recuperando agua gris en el proceso. Devuelve las cantidades reales
-        consumidas/recuperadas y la masa concentrada resultante (aun sin
-        tratar termicamente)."""
+        """Concentrates Biomasa_F2 (mycoprotein) together with PHB_Store
+        (binder), recovering grey water in the process. Returns the real
+        amounts consumed/recovered and the resulting concentrated mass
+        (still not heat-treated)."""
         f2_target = MAX_BIOMASS_THROUGHPUT
         phb_target = f2_target * PHB_RATIO_TARGET
         water_target = f2_target * PROCESS_WATER_PER_KG
@@ -118,26 +115,26 @@ class BioinkProcessing:
         return f2_actual, phb_actual, water_actual, water_recovered, power_actual, concentrated_mass
 
     def _heat_treat(self, f2_actual):
-        """Inactiva microorganismos y evapora una fraccion de humedad de la
-        Biomasa_F2 concentrada; devuelve la masa lista para
+        """Inactivates microorganisms and evaporates a fraction of moisture
+        from the concentrated Biomasa_F2; returns the mass ready for
         Insitu_Bioink_Store.
 
-        Recibe solo f2_actual, no concentrated_mass (f2_actual+phb_actual):
-        Insitu_Bioink_Store es Biomass y su biomassProducer solo empareja
-        con el biomassConsumer real del modulo (consumers/Biomass ->
-        Fusarium_Biomass_Store, mismo tipo) - ResourceMover empuja
-        exactamente lo que ese consumer recogio (f2_actual), nunca la suma
-        con el PHB recogido via consumers/Food (verificado, mismo limite que
-        forzo separar BioinkProcessing_Blend en dos Injectors, ver ese
-        modulo). El PHB consumido (phb_actual) sigue siendo real - reduce
-        PHB_Store y alimenta el calculo de viscosity de mas abajo - pero su
-        masa no contribuye a Insitu_Bioink_Store; se pierde como el resto
-        del binder durante el centrifugado."""
+        Takes only f2_actual, not concentrated_mass (f2_actual+phb_actual):
+        Insitu_Bioink_Store is Biomass, and its biomassProducer only pairs
+        with the module's real biomassConsumer (consumers/Biomass ->
+        Fusarium_Biomass_Store, same type) - ResourceMover pushes exactly
+        what that consumer collected (f2_actual), never the sum with the PHB
+        collected via consumers/Food (verified, the same limitation that
+        forced BioinkProcessing_Blend to split into two Injectors, see that
+        module). The PHB consumed (phb_actual) is still real - it drains
+        PHB_Store and feeds the viscosity calculation below - but its mass
+        doesn't contribute to Insitu_Bioink_Store; it's lost like the rest
+        of the binder during centrifuging."""
         return f2_actual * INSITU_YIELD
 
     def apply(self, sim_id, state):
-        """Decide el flujo de esta etapa a partir del estado actual, lo
-        envia a BioSim y actualiza viscosity. Call BEFORE advance_tick."""
+        """Decides this stage's flow from the current state, sends it to
+        BioSim, and updates viscosity. Call BEFORE advance_tick."""
         f2_available = state["modules"]["Fusarium_Biomass_Store"]["properties"]["currentLevel"]
         phb_available = state["modules"]["PHB_Store"]["properties"]["currentLevel"]
         water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
@@ -175,8 +172,8 @@ class BioinkProcessing:
         return power_actual
 
     def record_result(self, state):
-        """Actualiza metricas de produccion a partir del estado leido
-        DESPUES de advance_tick. Devuelve la bioink in-situ producida."""
+        """Updates production metrics from the state read AFTER
+        advance_tick. Returns the in-situ bioink produced."""
         insitu_out = read_actual_flow(state, MODULE, "producers", "Biomass")
         self.total_insitu_produced += insitu_out
         return insitu_out
