@@ -77,10 +77,14 @@ expires — no external tracking needed by the caller.
 
 **Practical note**: this module's CO2 is one of four independent inflows
 into `CO2_Store` (the others are the life-support VCCR, F2's own
-respiration, and the incinerator). Cutting this one alone rarely starves
-F1 in practice — the other three usually cover it. See
-[`malfunctions.md`](malfunctions.md) for the full picture and the more
-reliable way to force a real CO2 shortage.
+respiration, and the incinerator). The other three are deliberately
+throttled to a small fraction of what they could otherwise push (see
+[`malfunctions.md`](malfunctions.md)), specifically so this path — the only
+one carrying genuinely new, Martian-sourced carbon — is a real, necessary
+contributor rather than a symbolic one. Verified live: a sustained SEVERE
+fault here now measurably costs F1 real biomass and viability, not zero
+effect. See [`malfunctions.md`](malfunctions.md) for the full history and
+numbers.
 
 ## Metrics (`columns()`)
 

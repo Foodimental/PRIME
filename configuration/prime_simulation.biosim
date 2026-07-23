@@ -41,7 +41,12 @@
 				<powerConsumer desiredFlowRates="15000" maxFlowRates="15000" inputs="General_Power_Store"/>
 				<airConsumer desiredFlowRates="15000.0" inputs="Crew_Quarters_Environment" maxFlowRates="15000.0"/>
 				<airProducer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="Crew_Quarters_Environment"/>
-				<CO2Producer desiredFlowRates="15000.0" maxFlowRates="15000.0" outputs="CO2_Store"/>
+				<!-- Tope deliberadamente bajo (no la capacidad real de depuracion,
+				     que sigue intacta via airConsumer/airProducer arriba): solo
+				     una fraccion del CO2 reciclado de cabina se conduce al tanque
+				     compartido con la cadena ISRU, para que el captador marciano
+				     sea una fuente necesaria de verdad, no solo simbolica. -->
+				<CO2Producer desiredFlowRates="1.0" maxFlowRates="1.0" outputs="CO2_Store"/>
 			</VCCR>
 			<!-- Oxygen generator via water electrolysis -->
 			<OGS moduleName="OGS">
@@ -367,7 +372,10 @@
 				<biomassConsumer inputs="Biomasa_Cupriavidus_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<biomassProducer outputs="Biomasa_Fusarium_Store" desiredFlowRates="0" maxFlowRates="1000"/>
 				<CO2Consumer inputs="CO2_Fusarium_Input_Store" desiredFlowRates="0" maxFlowRates="500"/>
-				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="500"/>
+				<!-- Tope deliberadamente bajo (la respiracion real de F2 no
+				     cambia, solo cuanto se conduce al tanque compartido con
+				     F1) - mismo motivo que el tope de VCCR mas arriba. -->
+				<CO2Producer outputs="CO2_Store" desiredFlowRates="0" maxFlowRates="1"/>
 				<dryWasteConsumer inputs="Acetato_Store" desiredFlowRates="0" maxFlowRates="200"/>
 				<foodConsumer inputs="PHB_Store" desiredFlowRates="0" maxFlowRates="50"/>
 			</Injector>

@@ -81,10 +81,11 @@ class ProcesadoBiotinta:
     def trigger_under_sterilization(self, duration, ceiling=0.30):
         """Fuerza un fallo de esterilizacion durante `duration` ticks: la
         viscosidad queda topada a `ceiling` (por defecto 0.30, por debajo
-        del viscosidad_min de filete=0.75 y hamburguesa=0.55 - ver
-        CATALOGO_INICIAL en impresora_3d.py, asi que ambos dejan de ser
-        aptos mientras dure). Se auto-restaura sola al expirar la ventana
-        (ver apply()); no hace falta llamar a nada para terminarla."""
+        del viscosidad_min mas alto del catalogo, 0.65 - ver
+        CATALOGO_INICIAL en impresora_3d.py, asi que los platos que lo
+        requieren dejan de ser aptos mientras dure). Se auto-restaura sola
+        al expirar la ventana (ver apply()); no hace falta llamar a nada
+        para terminarla."""
         self.viscosidad_fault_ceiling = ceiling
         self._sterilization_fault.start(duration)
 

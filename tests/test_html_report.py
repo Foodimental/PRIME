@@ -151,6 +151,33 @@ def test_module_table_header_has_tooltip_from_column_legend():
     assert 'title="CO2 total capturado' in table_html
 
 
+# --- extra_legends (decodificador nombre-corto -> nombre-completo por modulo) ---
+
+def test_render_report_includes_extra_legend_when_given():
+    module_series = {"impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)]}
+    html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series,
+                          extra_legends={"impresora_3d": {"CheBur": "Cheese burger"}})
+    assert "Nombres completos" in html
+    assert "<code>CheBur</code>" in html
+    assert "Cheese burger" in html
+
+
+def test_render_report_omits_extra_legend_when_not_given():
+    module_series = {"impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)]}
+    html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series)
+    assert "Nombres completos" not in html
+
+
+def test_render_report_extra_legend_does_not_leak_into_other_modules():
+    module_series = {
+        "impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)],
+        "co2_capturer": [{"tick": t, "co2_cap": float(t)} for t in range(1, 4)],
+    }
+    html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series,
+                          extra_legends={"impresora_3d": {"CheBur": "Cheese burger"}})
+    assert html.count("Nombres completos") == 1
+
+
 def test_render_report_uses_pretty_module_name_for_unknown_module():
     # Un modulo sin entrada en MODULE_TITLES cae al fallback automatico
     # (snake_case -> Title Case), no se rompe ni muestra el nombre crudo.

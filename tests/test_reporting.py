@@ -4,6 +4,7 @@ from src.reporting import (
     format_repr, column_widths, print_header, print_row,
     mission_row, print_mission_summary, print_module_header, print_module_row,
     split_reserve, autosuficiencia_stats, format_ritmo_reciente, success_metrics,
+    _format_value, MAX_TEXT_WIDTH,
 )
 
 
@@ -85,6 +86,32 @@ def test_print_row_blank_for_false(capsys):
     print_row({"ok": False}, widths)
     out = capsys.readouterr().out
     assert "yes" not in out
+
+
+# --- truncado de texto largo en consola (ver plato en impresora_3d) ---
+
+def test_format_value_leaves_short_text_untouched():
+    assert _format_value("filete x3") == "filete x3"
+
+
+def test_format_value_truncates_long_comma_list_keeping_whole_items():
+    items = [f"plato_{i} x1" for i in range(30)]
+    text = ", ".join(items)
+    assert len(text) > MAX_TEXT_WIDTH
+    formatted = _format_value(text)
+    assert len(formatted) < len(text)
+    assert "mas" in formatted
+    # cada item mostrado debe estar entero, nunca cortado a mitad
+    shown_part = formatted.rsplit(", +", 1)[0]
+    for item in shown_part.split(", "):
+        assert item in items
+
+
+def test_format_value_truncation_never_exceeds_a_reasonable_margin():
+    text = ", ".join(f"plato_{i} x1" for i in range(50))
+    formatted = _format_value(text)
+    # margen generoso sobre MAX_TEXT_WIDTH para el sufijo "+N mas"
+    assert len(formatted) <= MAX_TEXT_WIDTH + 20
 
 
 def test_print_header_groups_columns_with_double_pipe(capsys):

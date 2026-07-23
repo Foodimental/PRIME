@@ -135,6 +135,31 @@ transfer can fill a store with nowhere to put anything), verified live for
 both. See each module's doc for the full story, including — for the water
 backup — the `ResourceMover` dummy-consumer requirement mentioned above.
 
+## Throttled CO2 inflows: making the Martian capture path matter
+
+`CO2_Store` (F1's real CO2 supply) has four independent producers: the
+life-support `VCCR` (cabin recycling), `captador_CO2_marciano` →
+`filter_compressor` (the real ISRU capture path), F2's own respiration, and
+the incinerator. Left at their native/uncapped rates, VCCR and F2 alone
+vastly exceed F1's real biological demand (`co2_target`, ~1.4-2.55 mol/tick
+for typical culture sizes this mission) — either one alone could feed F1
+forever, so a captador-only fault was invisible: F1 never actually depended
+on it.
+
+Fixed by capping VCCR's and F2's own `CO2Producer` connectors into
+`CO2_Store` to **1 mol/tick each** (down from 15000 and 500 respectively).
+This doesn't touch either module's real function — VCCR still fully
+scrubs the cabin (its air-scrubbing and its CO2-forwarding are separate
+steps in BioSim's own Java source, verified before making this change), and
+F2's real respiration rate is unchanged — it only limits how much of that
+CO2 is *routed* into the tank shared with F1. With VCCR+F2 capped below
+F1's real demand, the captador becomes a necessary contributor rather than
+a symbolic one: a sustained SEVERE `--co2-fault` now measurably costs F1
+real biomass and viability (see [`malfunctions.md`](modules/malfunctions.md)
+for the numbers). See also
+[`docs/food_production_characterization.md`](food_production_characterization.md)
+for the full rate inventory this was derived from.
+
 ## Stores worth knowing by name
 
 | Store | Capacity | Notes |

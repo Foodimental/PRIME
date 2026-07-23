@@ -77,9 +77,22 @@ The periodic hunger itself wasn't the real problem. It was that
 exhausted the backup and left recovery crawling at +0.001/tick for hundreds
 of ticks (viability measured hitting 0.0 around tick 864, taking 600+ ticks
 to climb back to 0.4). The fix was in the decay/growth asymmetry and backup
-regeneration (now 4:3 instead of 10:1, `BACKUP_REGEN_PER_TICK`), **not** in
-rate-limiting F2 — it can still attack F1's spikes at full strength without
-risking a prolonged collapse from an unlucky hunger stretch.
+regeneration (`BACKUP_REGEN_PER_TICK`), **not** in rate-limiting F2 — it can
+still attack F1's spikes at full strength without risking a prolonged
+collapse from an unlucky hunger stretch.
+
+That first fix (4:3, `0.003`/`0.004`) stopped the collapse but left `viab`
+oscillating around ~0.45 in steady state — noticeably lower than F1's own
+~1.0 (F1 doesn't depend on another module's batch deliveries, so it never
+goes hungry the way F2 does). Measured live: F2 spends 71% of ticks with
+zero substrate available (`scale=0`) and only 29% fed (at `scale≈0.98` when
+it is), so `viab`'s steady state is really a repeated decline-then-rescue
+sawtooth around the `REINOCULATION_THRESHOLD` (0.30), not a stable value —
+the ~0.45 average was several ticks' worth of drift away from that rescue
+floor, not evidence of a healthy margin. Retuned to `0.006`/`0.003` (2:1,
+growth favored instead of decay) so the steady state sits around ~0.83–0.90
+instead — closer to F1's, and the reinoculation rescue becomes a rare
+safety net again rather than the mechanism actually holding `viab` up.
 
 ## Fault: shutdown (`trigger_shutdown`)
 
@@ -121,12 +134,18 @@ it's the denominator of `energia_marciana` in
 [`README.md`](../../README.md) for the formula.
 
 `co2_ret` (CO2 returned to `CO2_Store`) is also the numerator of
-`ciclo_co2` there. Worth knowing when reading that ratio: F2 respires
-organic substrate at a much higher CO2 rate (`CO2_PER_KG_SUBSTRATE = 15.0`)
-than F1 fixes it biologically (`CO2_PER_KG = 0.05`) — so `ciclo_co2` can
-legitimately read **above 100%** (F2 returns more CO2 than F1 consumes,
-consistent with F2's respiration alone being able to keep `CO2_Store`
-topped up, see the fault section above). That's expected model behavior,
+`ciclo_co2` there. **Reading this now needs one more piece of context than
+it used to**: F2's real respiration rate (`CO2_PER_KG_SUBSTRATE = 15.0` mol
+CO2/kg substrate — much higher than F1's own biological fixation,
+`CO2_PER_KG = 0.05`) is real, but as of this session `co2_ret` no longer
+reflects it directly — F2's `CO2Producer` connector into `CO2_Store` is
+deliberately capped at 1 mol/tick (see [`malfunctions.md`](malfunctions.md)
+for why: it used to make F2's respiration alone able to keep `CO2_Store`
+topped up regardless of the real Martian-capture path, masking ISRU faults
+entirely). So `co2_ret`'s accumulated total is now a *throttled* number,
+not F2's true respiration output — expect `ciclo_co2` to land much closer
+to (or below) 100% rather than the multiples-above-100% it used to show.
+That's expected model behavior,
 not a bug.
 
 ## Metrics (`columns()`)

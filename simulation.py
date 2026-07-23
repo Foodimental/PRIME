@@ -22,7 +22,7 @@ from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 from src.modulos.fusarium_fermenter import FusariumFermenter
 from src.modulos.procesado_biotinta import ProcesadoBiotinta
 from src.modulos.mezcla_biotinta import MezclaBiotinta
-from src.modulos.impresora_3d import Impresora3D
+from src.modulos.impresora_3d import Impresora3D, dish_name_legend
 from src.modulos.higiene_grey_water import HigieneGreyWater
 from src.modulos.bienestar_tripulacion import BienestarTripulacion
 from src.modulos.power_backup import PowerBackup
@@ -167,9 +167,14 @@ def parse_arguments(module_names):
     nozzle = parser.add_argument_group("fallo: atasco de boquilla (impresora 3D)")
     nozzle.add_argument("--nozzle-jam", action="store_true",
                          help="caida instantanea de eficiencia (a diferencia del desgaste gradual por "
-                              "plato) - fuerza contingencia de inmediato; se repara con el "
-                              "mantenimiento automatico ya existente")
+                              "plato) - fuerza contingencia de inmediato y SUSPENDE el mantenimiento "
+                              "automatico rutinario mientras dure (si no, se repararia solo en <=20 "
+                              "ticks sin importar --nozzle-jam-duration)")
     nozzle.add_argument("--nozzle-jam-tick", type=int, default=30, help="tick en que se atasca")
+    nozzle.add_argument("--nozzle-jam-duration", type=int, default=None,
+                         help="ticks que dura el atasco antes de repararse solo; sin este flag, el "
+                              "atasco NO se repara nunca por si solo (mismo comportamiento que un "
+                              "store leak/capacity loss sin duracion)")
 
     contam = parser.add_argument_group("fallo: contaminacion de cultivo (fermentadores)")
     contam.add_argument("--contaminate", type=str, default=None,
@@ -297,6 +302,17 @@ else:
     legend_columns = MISSION_COLUMNS
 print_legend(legend_columns)
 
+# Decodifica los nombres cortos que aparecen en la columna "plato" (ver
+# resumen_platos_ventana() en impresora_3d.py) - solo tiene sentido cuando
+# esa columna realmente va a aparecer en la tabla de consola, es decir en
+# modo --modules con impresora_3d entre los seleccionados (el modo mision
+# no muestra columnas por modulo en absoluto).
+if selected and any(name == Impresora3D.NAME for name, _ in selected):
+    print_section_title("LEYENDA DE PLATOS (nombre corto -> nombre)")
+    for short, full in sorted(dish_name_legend().items()):
+        print(f"  {short:<10} {full}")
+    print("-" * len("LEYENDA DE PLATOS (nombre corto -> nombre)"))
+
 state = read_simulation_state(sim_id)
 rows = []
 widths = None
@@ -401,8 +417,9 @@ for t in range(1, args.ticks + 1):
         end_earth_supply_cutoff(sim_id)
 
     if args.nozzle_jam and t == args.nozzle_jam_tick:
-        print(f"      >>> nozzle jam: triggered at tick {t}")
-        impresora.trigger_nozzle_jam()
+        print(f"      >>> nozzle jam: triggered at tick {t}"
+              + (f" (duration={args.nozzle_jam_duration})" if args.nozzle_jam_duration else ""))
+        impresora.trigger_nozzle_jam(duration=args.nozzle_jam_duration)
 
     if args.under_sterilization and t == args.under_sterilization_tick:
         print(f"      >>> under-sterilization: triggered at tick {t} "
@@ -457,7 +474,19 @@ for t in range(1, args.ticks + 1):
         maintenance_counts["maintenance"] += 1
     if filter_cleaning_before >= args.filter_clean_every:
         maintenance_counts["filter_cleaning"] += 1
-    if boquilla_before >= args.boquilla_service_every:
+    # boquilla_before >= threshold ya NO implica que se haya reparado de
+    # verdad este tick - un atasco (--nozzle-jam sin --nozzle-jam-duration,
+    # o con duration mientras no expire) SUSPENDE el disparo rutinario (ver
+    # trigger_nozzle_jam en impresora_3d.py), asi que el umbral puede
+    # cumplirse tick tras tick sin que pase nada. Comprobar en su lugar que
+    # el contador realmente bajo respecto al inicio del tick detecta una
+    # reparacion real por cualquiera de sus tres vias (rutina, duration
+    # propia, o llamada manual) - OJO, una reparacion rutinaria dentro de
+    # apply() lo deja en 1 (el reset a 0 ocurre ANTES del incremento
+    # incondicional de ese mismo tick), no en 0 como la via de duration/
+    # manual (que ocurre DESPUES) - por eso se compara "bajo" en vez de
+    # "igual a 0", que se perderia el caso rutinario.
+    if impresora.ticks_desde_mantenimiento < boquilla_before:
         maintenance_counts["boquilla"] += 1
 
     advance_tick(sim_id)
@@ -492,11 +521,6 @@ for t in range(1, args.ticks + 1):
                 events.append(f"3D printer nozzle serviced x{maintenance_counts['boquilla']}")
             print(f"      >>> since last report: {', '.join(events)}")
             maintenance_counts = {k: 0 for k in maintenance_counts}
-
-        if print_this_tick:
-            resumen_platos = impresora.resumen_platos_ventana()
-            if resumen_platos:
-                print(f"      >>> platos (ultimo intervalo): {resumen_platos}")
     else:
         row = mission_row(t, state)
         # food_liof/food_impr llegan como flujo instantaneo de este tick;
@@ -527,9 +551,15 @@ for t in range(1, args.ticks + 1):
             print_row(row, widths, groups=MISSION_COLUMN_GROUPS)
 
     if print_this_tick:
-        impresora.reset_ventana()
+        # OJO orden: columns() primero, reset_ventana() despues - al reves
+        # (como estaba antes), module_series (la fuente de las tablas por
+        # modulo del reporte HTML) leia columns() ya reseteado, asi que
+        # "prod"/"rechaz"/"plato" salian siempre vacios/0 en el HTML aunque
+        # la consola (print_module_row, que si llama a columns() antes del
+        # reset) los mostrara bien.
         for module in ALL_MODULES:
             module_series[module.NAME].append({"tick": t, **module.columns()})
+        impresora.reset_ventana()
 
 if not selected:
     bienestar_riesgo = bienestar.riesgo
@@ -555,7 +585,8 @@ if not selected:
             print(f"  {label:<44} {value:.4f} {unit}")
 
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
-    write_report(args.report, meta, rows, module_series)
+    write_report(args.report, meta, rows, module_series,
+                 extra_legends={Impresora3D.NAME: dish_name_legend()})
     print(f"Reporte completo (tablas + graficas de tendencia): {args.report}")
 
 print(f"Simulation finished: {args.ticks} ticks.")

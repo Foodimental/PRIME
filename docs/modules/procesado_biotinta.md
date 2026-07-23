@@ -81,10 +81,10 @@ logic at all.
 procesado_biotinta.trigger_under_sterilization(duration, ceiling=0.30)
 ```
 
-`0.30` sits below both `filete`'s and `hamburguesa`'s `viscosidad_min` (see
-[`impresora_3d`](impresora_3d.md)'s `CATALOGO_INICIAL`), so both become
-ineligible while the fault is active. Self-clears when the internal
-`FaultTimer` expires — no external call needed.
+`0.30` sits below the highest `viscosidad_min` in the catalog (0.65, see
+[`impresora_3d`](impresora_3d.md)'s `CATALOGO_INICIAL`), so any dish
+requiring that much becomes ineligible while the fault is active. Self-clears
+when the internal `FaultTimer` expires — no external call needed.
 
 ## Metrics (`columns()`)
 

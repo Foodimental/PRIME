@@ -100,7 +100,7 @@ COLUMN_LEGEND = {
     "tierra": "fraccion terrestre real de la mezcla (objetivo 0.40)",
     "calidad": "calidad de la biotinta (viscosidad + ratio nutricional)",
     "biotinta": "biotinta final total producida",
-    "plato": "plato en curso de impresion (- si esta libre/pausada)",
+    "plato": "platos producidos desde el ultimo reporte, y cuantos de cada uno ((ninguno) si no se completo ninguno)",
     "fidel": "fidelidad geometrica del plato en curso (0-1)",
     "boquilla": "eficiencia de la boquilla (0-1)",
     "prod": "platos producidos (aceptados) desde el ultimo reporte",
@@ -112,6 +112,7 @@ COLUMN_LEGEND = {
     "divers": "platos distintos servidos con exito",
     "acept": "aceptabilidad de la tripulacion (diversidad + fidelidad)",
     "contin": "modo contingencia activo (tripulacion come biotinta cruda)",
+    "jam": "atasco de boquilla activo (con o sin duration, ver trigger_nozzle_jam)",
     "grey_prod": "agua gris de higiene producida",
     "potable_used": "agua potable consumida para higiene",
     "grey_lvl": "nivel actual de Grey_Water_Store",
@@ -315,12 +316,36 @@ def format_repr(obj, columns):
     return f"{type(obj).__name__}({body})"
 
 
+# Ancho maximo de un valor de texto en las tablas de CONSOLA - por encima
+# de esto se trunca a "item, item, ... +N mas" (ver _format_value). Solo
+# afecta al formateo de consola: columns()/el reporte HTML siguen recibiendo
+# el string completo sin tocar. Pensado para columnas tipo "plato" de
+# impresora_3d (desglose "nombre xN, nombre xN, ..." que puede crecer a
+# cientos de caracteres con un catalogo de 70 platos y romper la alineacion
+# de las columnas siguientes en la misma fila) - generico, no especifico de
+# ese modulo, para cualquier columna de texto que crezca demasiado.
+MAX_TEXT_WIDTH = 70
+
+
 def _format_value(value):
     if isinstance(value, bool):
         return "yes" if value else ""
     if isinstance(value, float):
         return f"{value:.2f}"
-    return "" if value is None else str(value)
+    if value is None:
+        return ""
+    text = str(value)
+    if len(text) <= MAX_TEXT_WIDTH:
+        return text
+    items = text.split(", ")
+    shown, length = [], 0
+    for item in items:
+        length += len(item) + 2
+        if length > MAX_TEXT_WIDTH and shown:
+            break
+        shown.append(item)
+    remaining = len(items) - len(shown)
+    return ", ".join(shown) + (f", +{remaining} mas" if remaining else "")
 
 
 def column_widths(columns):

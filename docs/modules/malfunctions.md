@@ -91,10 +91,16 @@ land somewhere real but don't threaten the mission the way they first
 seem to:
 
 - `CO2_Comprimido_Store` — the raw buffer *before* `filter_compressor` —
-  goes genuinely to 0/0 capacity under a SEVERE cut, but `CO2_Store`
-  downstream never notices, because F2's own respiration alone keeps it
-  topped up (same masking as the life-support VCCR case below). Zero
-  visible effect on F1 or food.
+  **used to** be a dead end: a SEVERE cut genuinely drove it to 0/0
+  capacity, but `CO2_Store` downstream never noticed, because VCCR's cabin
+  recycling and F2's own respiration alone kept it topped up regardless.
+  As of this session that's no longer true (see below) — VCCR and F2 are
+  now deliberately throttled on their way into `CO2_Store`, so cutting off
+  this buffer (which starves the same `captador_CO2_marciano` →
+  `filter_compressor` path `--co2-fault` attacks) should land a real hit on
+  F1 too. Verified live for `--co2-fault` specifically; not yet
+  independently re-verified for a direct `CO2_Comprimido_Store` cut, but
+  the mechanism is the same pathway.
 - `H2_Store` **used to** be the same story (its only consumer, F1's H2
   "tap", didn't feed growth at all) — but as of this session it's a real,
   direct threat: H2 is now one of F1's `scale` constraints (see
@@ -113,7 +119,7 @@ schedules).
 |---|---|---|---|
 | `trigger_filter_compressor_dust_storm` | `CompresorFiltro_Injector` | all-or-nothing, timed | see [`filter_compressor`](filter_compressor.md) |
 | `trigger_co2_capturer_fault` | `captador_CO2_marciano` (VCCR) | graded, timed | see [`co2_capturer`](co2_capturer.md) |
-| `trigger_life_support_vccr_fault` | `VCCR` (cabin CO2 scrubber, native, no Python class) | graded, timed | see below — the real bottleneck for CO2 |
+| `trigger_life_support_vccr_fault` | `VCCR` (cabin CO2 scrubber, native, no Python class) | graded, timed | its `CO2_Store` output is capped low by design now (see below) — degrading it further has little extra effect on F1 |
 | `trigger_fusarium_shutdown` | `Fermentador_Fusarium` | all-or-nothing, timed | see [`fusarium_fermenter`](fusarium_fermenter.md) |
 | `trigger_incinerator_shutdown` | `Incinerador_Residuos` | all-or-nothing, timed | tiny effect alone (~0.0145–0.02/tick CO2 contribution) |
 | `trigger_earth_supply_cutoff` | `Comida_Liofilizada_Injector` | all-or-nothing, timed | the **only** fault that touches `--baseline`'s food supply at all |
@@ -121,23 +127,49 @@ schedules).
 | `trigger_store_capacity_loss` | any of `REAL_STORES` | one-shot capacity cut | the *reliable* way to force real scarcity (see below) |
 | `trigger_culture_contamination` | F1 or F2 (Python object, not BioSim) | one-shot | kills half the standing biomass, craters viability; deliberately doesn't touch `viability_backup` |
 
-## Why CO2 faults barely move F1 in practice
+## Why CO2 faults used to barely move F1 — and why that changed
 
 `CO2_Store` has **four independent inflows**: the life-support `VCCR`
-(cabin CO2 recycling, up to 15000/tick), `captador_CO2_marciano` →
-`filter_compressor` (the ISRU path, up to 10000/tick), F2's own respiration
-(~10–40/tick), and the incinerator (~10/tick, capped tiny). Verified live
-this session: a 3000-tick outage of the ISRU path alone never dents
-`CO2_Store` or F1's growth at all, because the life-support VCCR's cabin
-recycling dwarfs it on its own. Cutting all four sources at once (via the
-CLI: `--dust-storm --life-support-co2-fault --fusarium-shutdown
---incinerator-shutdown`) does work, but is a blunt "total CO2 blackout".
+(cabin CO2 recycling), `captador_CO2_marciano` → `filter_compressor` (the
+real Martian ISRU path), F2's own respiration, and the incinerator
+(negligible, ~0.02/tick).
 
-**The reliable way to force real CO2 scarcity for F1** is
-`trigger_store_capacity_loss(sim_id, "CO2_Store", "SEVERE_MALF")`, held for
-~15–25 ticks — a leak or an inflow cut can still be masked by whatever
-production is still landing in the store, but a capacity cut to 0 guarantees
-real scarcity no matter what any other module tries to push in behind it.
+Originally, VCCR (up to 15000/tick declared) and F2's respiration
+(15.0 mol CO2/kg substrate, uncapped into the store) so vastly outsized
+F1's real demand (`co2_target = culture_biomass × 0.05 × efficiency ×
+viability`, only ~1.4–2.55 mol/tick for this mission's culture sizes) that
+either one *alone* could cover F1 indefinitely. A captador-only outage was
+invisible — F1 never noticed, because it was never really depending on the
+ISRU path for anything.
+
+**This was fixed deliberately, not discovered as a bug**: measuring the
+real per-source contribution with `CO2_Store`'s capacity artificially
+removed (see [`docs/food_production_characterization.md`](../food_production_characterization.md))
+showed the captador was never weak — with room to actually register, it
+captures ~44 mol/tick, more than VCCR (~15) and F2 (~13.4) combined. It
+just never had anywhere to prove that, because VCCR+F2 alone already
+saturated the tiny shared store on their own. The fix wasn't to grow the
+store (that just produces a multi-tonne buffer nobody ever really draws
+down) — it was to throttle VCCR's and F2's own `CO2Producer` connectors
+into `CO2_Store` down to **1 mol/tick each** (see the connector comments in
+`configuration/prime_simulation.biosim`). This doesn't touch either
+module's real function (VCCR still scrubs the cabin fully — capping its
+*output* connector doesn't reduce how much CO2 it *gathers* from cabin air,
+verified against `VCCRLinear.java`'s `gatherCO2()`/`pushCO2()` split; F2's
+real respiration is unchanged too) — it only limits how much of that
+already-produced CO2 gets routed into the tank shared with F1.
+
+With VCCR+F2 capped at ~2 mol/tick combined — below F1's real demand even
+at the low end — the captador chain is now a **necessary** contributor, not
+a symbolic one. Verified live: a 2000-tick SEVERE `--co2-fault` now costs
+F1 measurably (biomass down ~7.7% for that mission, viability dipping to
+0.84, full recovery after repair) — see
+[`co2_capturer`](co2_capturer.md) for the number-by-number trace.
+
+**For a genuinely reliable, total cutoff** (no dependence on relative
+rates at all), `trigger_store_capacity_loss(sim_id, "CO2_Store",
+"SEVERE_MALF")` still works exactly as before — capacity to 0 guarantees
+scarcity regardless of any module's output rate.
 
 ## Culture contamination — a Python-mutation fault, not a BioSim call
 

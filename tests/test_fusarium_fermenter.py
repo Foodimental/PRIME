@@ -486,9 +486,15 @@ def test_apply_and_advance_tick_consumes_f1_biomass_and_returns_co2(sim_id):
     assert biomass_actual == pytest.approx(
         substrate_actual * YIELD_BIOMASS + acetate_actual * YIELD_BIOMASS_ACETATE
         + phb_actual * YIELD_BIOMASS_PHB, rel=1e-3)
-    assert co2_actual == pytest.approx(
-        substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
-        + phb_actual * CO2_PER_KG_PHB, rel=1e-3)
+    # co2_actual esta topado a proposito por el maxFlowRates del XML (3.0) -
+    # solo una fraccion del CO2 real de la respiracion de F2 se conduce al
+    # tanque compartido con F1 (ver el comentario junto al conector en el
+    # XML: la respiracion en si no cambia, solo cuanto llega a CO2_Store),
+    # asi que el valor sin restringir de la formula ya no es el esperado
+    # directamente - se compara contra el minimo con ese tope.
+    co2_sin_restringir = (substrate_actual * CO2_PER_KG_SUBSTRATE + acetate_actual * CO2_PER_KG_ACETATE
+                           + phb_actual * CO2_PER_KG_PHB)
+    assert co2_actual == pytest.approx(min(1.0, co2_sin_restringir), rel=1e-3)
     assert f2.culture_biomass > culture_before
 
 

@@ -37,9 +37,10 @@ CO2 into biomass and PHB (a bioplastic used downstream as a binder).
 *Fusarium venenatum* ("F2") is the fungus behind Quorn-style mycoprotein; it
 consumes F1's output as its main carbon source. The two are concentrated,
 blended with an imported Earth supplement, and printed into actual dishes
-(steak, burger, nuggets, puree, protein bars) by a simulated 3D food
-printer that models nozzle wear, print fidelity, and a rotating 14-sol
-menu.
+(70 real named meals — crepes, red-curry chicken, cheese burger, tuna
+makis... — derived from a real-world "14 Sol Meal Plan" reference document)
+by a simulated 3D food printer that models nozzle wear, print fidelity, and
+a rotating 14-sol menu.
 
 Every stage is a **stateful Python controller** (`src/modulos/`) that reads
 BioSim's state each tick, decides flow rates, and pushes them back via
@@ -124,7 +125,7 @@ not a misleading `0`), derived in
 |---|---|---|
 | CO2→food conversion efficiency | biotinta produced / total CO2 entering `CO2_Store` (all 4 sources: life-support VCCR + ISRU compressor + F2 respiration + incinerator) | overall CO2-to-food efficiency of the whole chain |
 | Energy autonomy | Martian CO2 processed by F1 (direct + H2 tap) / total fermentation energy (F1+F2, incl. climate + H2 tap) | how much CO2 gets fixed per watt spent fermenting |
-| CO2 cycle closure | CO2 F2 returns (respiration) / CO2 F1 consumes | how much of F1↔F2's CO2 loop closes — can legitimately read above 100%, see [`docs/modules/fusarium_fermenter.md`](docs/modules/fusarium_fermenter.md) |
+| CO2 cycle closure | CO2 F2 returns (respiration) / CO2 F1 consumes | how much of F1↔F2's CO2 loop closes — F2's real respiration output is throttled on its way into `CO2_Store` (see [`docs/modules/fusarium_fermenter.md`](docs/modules/fusarium_fermenter.md)), so this now typically lands near or below 100% rather than well above it |
 
 `CO2→food conversion efficiency`'s denominator deliberately sums all 4 sources, not just the ISRU path
 (`co2_capturer`/`filter_compressor`) — an earlier version used only that one, and it produced a misleading

@@ -113,12 +113,27 @@ STARVATION_MORTALITY = 0.01
 # agotaban el respaldo y dejaban la recuperacion a +0.001/tick durante
 # cientos de ticks (verificado en vivo: viab cayo a 0.0 hacia el tick 864 y
 # tardo mas de 600 ticks en volver a 0.4). Arreglado ahi en vez de limitar el
-# ritmo: decay/growth mucho menos asimetricos (4/3 en vez de 10x) y el
-# respaldo se regenera solo con el tiempo (BACKUP_REGEN_PER_TICK) en vez de
-# ser un recurso de un solo uso - F2 puede seguir atacando los picos de F1 a
-# fondo sin quedar expuesto a un colapso prolongado si alguno le pilla mal.
-VIABILITY_GROWTH_PER_TICK = 0.003
-VIABILITY_DECAY_PER_TICK = 0.004
+# ritmo: decay/growth mucho menos asimetricos y el respaldo se regenera solo
+# con el tiempo (BACKUP_REGEN_PER_TICK) en vez de ser un recurso de un solo
+# uso - F2 puede seguir atacando los picos de F1 a fondo sin quedar expuesto
+# a un colapso prolongado si alguno le pilla mal.
+#
+# Medido en vivo (3000 ticks, F1+F2 acoplados reales): F2 pasa el 71% de los
+# ticks totalmente sin sustrato (scale=0) y solo el 29% alimentado (con
+# scale~0.98 cuando lo esta) - con la relacion 4:3 anterior (0.003/0.004),
+# eso dejaba viab estabilizado en ~0.45, muy por debajo del ~1.0 de F1 (que
+# no depende de las entregas por lotes de otro modulo, nunca pasa hambre).
+# Recalibrado en dos pasadas: una simulacion offline de solo la formula de
+# viability (sin el resto del acoplamiento real) contra esa misma secuencia
+# de scale sugirio 0.010/0.0025 (4:1) para un equilibrio ~0.83 - probado en
+# vivo, se paso de largo a ~0.96-0.99 (un cultivo mas sano crece mas rapido,
+# lo que cambia su propia demanda de sustrato y por tanto el propio scale -
+# feedback que la simulacion offline no capturaba). Bajado a 0.006/0.003
+# (2:1) y reconfirmado en vivo: equilibrio real ~0.83-0.90. La asimetria
+# sigue favoreciendo el crecimiento, no el declive como en el bug original
+# de mas arriba, asi que no hay riesgo de repetir aquel colapso.
+VIABILITY_GROWTH_PER_TICK = 0.006
+VIABILITY_DECAY_PER_TICK = 0.003
 REINOCULATION_THRESHOLD = 0.30
 REINOCULATION_COST = 0.10
 BACKUP_INITIAL_VIABILITY = 0.85

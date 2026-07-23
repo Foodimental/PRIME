@@ -332,6 +332,19 @@ def _glossary_html(keys, open_by_default=False):
     return f'<details class="glossary"{open_attr}><summary>Glosario</summary><ul>{items}</ul></details>'
 
 
+def _mapping_glossary_html(title, mapping):
+    """Glosario generico key->descripcion, mismo estilo visual que
+    _glossary_html pero para un dict arbitrario en vez de columns() +
+    COLUMN_LEGEND - usado por extra_legends (ver render_report), p.ej. el
+    decodificador nombre-corto -> nombre-completo de impresora_3d. Este
+    modulo sigue sin saber nada de impresora_3d en concreto: solo renderiza
+    el dict que le pasan, quien sea que lo haya generado."""
+    if not mapping:
+        return ""
+    items = "".join(f"<li><code>{key}</code> &mdash; {value}</li>" for key, value in sorted(mapping.items()))
+    return f'<details class="glossary"><summary>{title}</summary><ul>{items}</ul></details>'
+
+
 def module_table(name, series):
     """Tabla HTML con la serie temporal completa de un modulo (tick +
     columns() muestreados cada --print-every ticks) - misma informacion que
@@ -417,10 +430,15 @@ def _module_charts(series):
     return [("parametros", img)]
 
 
-def render_report(meta, rows, module_series):
+def render_report(meta, rows, module_series, extra_legends=None):
     """Ensambla el HTML completo. meta: dict con ticks/dias/baseline/etc
     para la cabecera. rows: serie de mision completa (un dict por tick).
-    module_series: {module_name: [ {tick, **columns()}, ... ]}."""
+    module_series: {module_name: [ {tick, **columns()}, ... ]}. extra_legends:
+    {module_name: {key: descripcion}} opcional - glosario extra por modulo
+    ademas del de columns() (p.ej. impresora_3d pasa su decodificador de
+    nombres cortos de plato) - este fichero no sabe que significa cada uno,
+    solo los renderiza si vienen."""
+    extra_legends = extra_legends or {}
     last = rows[-1] if rows else {}
 
     if rows:
@@ -446,6 +464,7 @@ def render_report(meta, rows, module_series):
         stats_html = "".join(f"<li>{line}</li>" for line in bool_stats)
         stats_block = f'<ul class="stats">{stats_html}</ul>' if stats_html else ""
         module_glossary_html = _glossary_html(series[0].keys())
+        extra_glossary_html = _mapping_glossary_html("Nombres completos", extra_legends.get(name))
         module_charts_html = "".join(
             f'<figure class="chart chart-small"><img src="data:image/png;base64,{img}" alt="{key}"></figure>'
             for key, img in _module_charts(series)
@@ -454,6 +473,7 @@ def render_report(meta, rows, module_series):
           <section class="module">
             <h3>{_pretty_name(name)}</h3>
             {module_glossary_html}
+            {extra_glossary_html}
             {stats_block}
             <div class="chart-grid">{module_charts_html}</div>
             {table_html}
@@ -542,8 +562,8 @@ def render_report(meta, rows, module_series):
     return html
 
 
-def write_report(path, meta, rows, module_series):
-    html = render_report(meta, rows, module_series)
+def write_report(path, meta, rows, module_series, extra_legends=None):
+    html = render_report(meta, rows, module_series, extra_legends=extra_legends)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
