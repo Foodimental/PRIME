@@ -65,25 +65,24 @@ def end_filter_compressor_dust_storm(sim_id):
 
 
 def trigger_earth_supply_cutoff(sim_id, intensity="MEDIUM_MALF"):
-    """Corta el goteo de comida liofilizada desde la Tierra
-    (FreezeDried_Food_Injector -> Food_Store) - la unica fuente de comida
-    que sigue funcionando en modo --baseline (no depende de ningun modulo
-    Python de este proyecto, es un Injector nativo del XML). Mismo caso que
-    FilterCompressor_Injector: es un Injector generico, no un VCCR, asi que
-    cualquier intensidad pone TODOS sus flujos a cero de golpe mientras esta
-    activo - no hay degradacion graduada. No expira sola: hay que llamar a
-    end_earth_supply_cutoff(). No pertenece a ningun modulo Python de este
-    proyecto (FreezeDried_Food_Injector no tiene una clase propia como
-    CO2Capturer o FilterCompressor), asi que su FaultTimer vive en el driver
-    (simulation.py), igual que el de la fuga de stores."""
+    """Cuts the freeze-dried food drip from Earth (FreezeDried_Food_Injector
+    -> Food_Store) - the only food source that still works in --baseline
+    mode (doesn't depend on any Python module in this project, it's a
+    native XML Injector). Same case as FilterCompressor_Injector: a plain
+    Injector, not a VCCR, so any intensity zeroes ALL of its flows at once
+    while active - no graded degradation. Doesn't expire on its own: call
+    end_earth_supply_cutoff(). Doesn't belong to any Python module in this
+    project (FreezeDried_Food_Injector has no class of its own like
+    CO2Capturer or FilterCompressor), so its FaultTimer lives in the driver
+    (simulation.py), same as the store-leak one."""
     return trigger_immediate_malfunction(sim_id, "FreezeDried_Food_Injector", intensity, "TEMPORARY_MALF")
 
 
 def end_earth_supply_cutoff(sim_id):
-    """Repara FreezeDried_Food_Injector - vuelve a su flujo fijo del XML
-    (0.5 kg/tick), sin necesidad de que ningun modulo Python lo reafirme
-    (a diferencia de FilterCompressor.apply(), no hay una clase que lo
-    reafirme por si sola cada tick porque no hay clase en absoluto)."""
+    """Repairs FreezeDried_Food_Injector - back to its fixed XML flow
+    (0.5 kg/tick), with no Python module needing to re-assert it (unlike
+    FilterCompressor.apply(), there's no class to reassert it every tick
+    on its own because there's no class at all)."""
     return repair_module(sim_id, "FreezeDried_Food_Injector")
 
 
@@ -201,45 +200,44 @@ def trigger_culture_contamination(fermenter, viability_floor=0.05, biomass_kill_
     fermenter.viability = min(fermenter.viability, viability_floor)
 
 
-# --- fugas/perdidas de capacidad genericas sobre stores de recursos ---
+# --- generic leaks/capacity losses on resource stores ---
 #
-# REAL_STORES es una lista VALIDADA EN VIVO, no derivada solo de leer el
-# fuente Java. El catalogo original (18 stores "reales" del XML, excluyendo
-# los dummies *_Input_Store y los inertes MethaneStore/NitrogenStore) se
-# redujo a estos 8 tras verificar empiricamente cada uno: se corrio la
-# mision completa 300-600 ticks dos veces (con y sin trigger_store_leak
-# SEVERE sobre ese store) y se comparo el nivel resultante. Solo estos 8
-# mostraron una diferencia real y consistente:
+# REAL_STORES is a list VALIDATED LIVE, not just derived from reading the
+# Java source. The original catalog (18 "real" stores from the XML,
+# excluding the *_Input_Store dummies and the inert MethaneStore/
+# NitrogenStore) was narrowed down to these 8 after empirically checking
+# each one: the full mission was run for 300-600 ticks twice (with and
+# without a SEVERE trigger_store_leak on that store) and the resulting
+# level compared. Only these 8 showed a real, consistent difference:
 #
 #   CO2_Store, CO2_Compressed_Store, H2_Store, O2_Store,
 #   Potable_Water_Store, Grey_Water_Store, General_Power_Store,
 #   Dry_Waste_Store
 #
-# Los otros 10 (Food_Store, FreezeDried_Food_Store, PHB_Store,
+# The other 10 (Food_Store, FreezeDried_Food_Store, PHB_Store,
 # Cupriavidus_Biomass_Store, Fusarium_Biomass_Store, Insitu_Bioink_Store,
-# Earth_Bioink_Store, Final_Bioink_Store, Dirty_Water_Store,
-# Acetate_Store) NO mostraron ningun efecto pese a que
-# trigger_immediate_malfunction() se registra correctamente en el servidor
-# (respuesta 200, aparece en el campo "malfunctions" del modulo) - la misma
-# familia de limitacion ya descubierta esta sesion con el resupply nativo
-# ("Store.tick() nunca se llama para stores pasivos"): performMalfunctions()
-# tambien vive dentro de tick(), y para estos 10 stores concretos ese tick()
-# nunca se invoca, malfuncion registrada o no. Esto incluye, sorprendentemente,
-# a Food_Store (el propio comedor de la tripulacion) - el override de
-# FoodStore.performMalfunctions() (nivel+capacidad a 0, confirmado leyendo
-# FoodStore.java) esta ahi en el codigo pero JAMAS se ejecuta en la practica
-# en ninguno de los tres stores de tipo FoodStore de esta mision. No se
-# encontro una regla limpia por tipo de store XML que explique la diferencia
-# (Final_Bioink_Store es un BiomassStore que NO funciona, pero
-# CO2_Compressed_Store, tambien un store "intermedio" simple, SI funciona) -
-# por eso esto es una lista fija verificada, no una regla derivada: no
-# anadir un store nuevo aqui sin repetir la comparacion en vivo primero.
+# Earth_Bioink_Store, Final_Bioink_Store, Dirty_Water_Store, Acetate_Store)
+# showed NO effect at all despite trigger_immediate_malfunction() being
+# correctly registered on the server (200 response, shows up in the
+# module's "malfunctions" field) - the same family of limitation already
+# found this session with native resupply ("Store.tick() is never called
+# for passive stores"): performMalfunctions() also lives inside tick(), and
+# for these 10 specific stores that tick() never gets invoked, malfunction
+# registered or not. This surprisingly includes Food_Store (the crew's own
+# pantry) - the FoodStore.performMalfunctions() override (level+capacity to
+# 0, confirmed by reading FoodStore.java) is right there in the code but
+# NEVER actually runs for any of the three FoodStore-type stores in this
+# mission. No clean rule based on the XML store type was found to explain
+# the difference (Final_Bioink_Store is a BiomassStore that does NOT work,
+# but CO2_Compressed_Store, also a simple "intermediate" store, DOES work) -
+# that's why this is a fixed, verified list rather than a derived rule: do
+# not add a new store here without repeating the live comparison first.
 #
-# Backup_Power_Store (backup de energia, ver src/modulos/power_backup.py)
-# verificado en vivo esta misma sesion tras anadirlo al XML: leak SEVERE
-# (TEMPORARY_MALF) le baja el nivel real en 10 ticks, capacity loss SEVERE
-# (PERMANENT_MALF) le pone nivel Y capacidad a 0 - mismo comportamiento que
-# el resto de esta lista.
+# Backup_Power_Store (the power backup, see src/modulos/power_backup.py)
+# verified live this same session after adding it to the XML: a SEVERE leak
+# (TEMPORARY_MALF) drains its real level over 10 ticks, a SEVERE capacity
+# loss (PERMANENT_MALF) sets both level AND capacity to 0 - same behavior
+# as the rest of this list.
 REAL_STORES = frozenset({
     "CO2_Store", "CO2_Compressed_Store", "H2_Store", "O2_Store",
     "Potable_Water_Store", "Grey_Water_Store", "General_Power_Store",
@@ -248,50 +246,47 @@ REAL_STORES = frozenset({
 
 
 def trigger_store_leak(sim_id, store, intensity="MEDIUM_MALF"):
-    """Fuga continua sobre `store` (TEMPORARY_MALF en un Store generico,
-    verificado en Store.java): cada tick que quede activa,
-    currentLevel -= currentLevel * rate, con rate = 0.05/0.10/0.20 para
-    LOW/MEDIUM/SEVERE - nunca toca la capacidad, y NUNCA expira sola (a
-    diferencia de lo que sugeria el docstring previo de
-    trigger_immediate_malfunction). Hay que llamar a end_store_fault() para
-    pararla."""
+    """Continuous leak on `store` (TEMPORARY_MALF on a generic Store,
+    verified in Store.java): every tick it stays active,
+    currentLevel -= currentLevel * rate, with rate = 0.05/0.10/0.20 for
+    LOW/MEDIUM/SEVERE - never touches capacity, and NEVER expires on its
+    own (unlike what trigger_immediate_malfunction's previous docstring
+    suggested). Call end_store_fault() to stop it."""
     if store not in REAL_STORES:
-        raise ValueError(f"'{store}' no es un store valido para una fuga - ver REAL_STORES")
+        raise ValueError(f"'{store}' is not a valid store for a leak - see REAL_STORES")
     return trigger_immediate_malfunction(sim_id, store, intensity, "TEMPORARY_MALF")
 
 
 def trigger_store_capacity_loss(sim_id, store, intensity="MEDIUM_MALF"):
-    """Perdida de capacidad de un solo golpe sobre `store` (PERMANENT_MALF
-    en un Store generico, verificado en Store.java): currentCapacity se
-    recorta a x0/x0.25/x0.5 para SEVERE/MEDIUM/LOW, y currentLevel se
-    reescala para mantener el mismo % de llenado que tenia justo antes.
-    Ocurre una sola vez (BioSim no lo repite en ticks siguientes) - para
-    repararla hace falta end_store_fault() (a mano, o con una duracion via
-    simulation.py's --capacity-loss-duration).
+    """One-time capacity loss on `store` (PERMANENT_MALF on a generic
+    Store, verified in Store.java): currentCapacity gets cut to
+    x0/x0.25/x0.5 for SEVERE/MEDIUM/LOW, and currentLevel is rescaled to
+    keep the same fill % it had right before. Happens once (BioSim doesn't
+    repeat it on later ticks) - repairing it needs end_store_fault() (by
+    hand, or with a duration via simulation.py's --capacity-loss-duration).
 
-    Con SEVERE, la capacidad queda en 0 pase lo que pase intente meter
-    cualquier otro modulo ahi dentro mientras tanto - a diferencia de
-    trigger_store_leak (que drena lo que ya hay, pero un productor externo
-    con suficiente caudal puede seguir rellenando el store por detras y
-    enmascarar el efecto), esta es la unica forma FIABLE de garantizar una
-    escasez real, verificado esta sesion con CO2_Store: F1/Cupriavidus
-    consume muy poco CO2 (~0.25-2.5/tick) frente a lo que F2/Fusarium
-    respira de vuelta al mismo store (~10-40/tick) - cortar el compresor/
-    VCCR (ver trigger_co2_capturer_fault/trigger_life_support_vccr_fault)
-    nunca llega a notarse con F2 activo porque su propia respiracion ya
-    mantiene el store lleno. `trigger_store_capacity_loss(sim_id,
-    "CO2_Store", "SEVERE_MALF")` sostenido ~15-25 ticks (via
-    --capacity-loss-duration) si golpea a F1 de verdad, incluso con F2
-    corriendo, y se recupera solo - efecto modesto y real, no un
-    aniquilamiento total (duraciones mas largas, tipo 100+ ticks, si
-    llegan a matar la biomasa del todo)."""
+    With SEVERE, capacity stays at 0 no matter what any other module tries
+    to push in there in the meantime - unlike trigger_store_leak (which
+    drains what's already there, but an external producer with enough
+    flow can keep refilling the store behind it and mask the effect), this
+    is the only RELIABLE way to guarantee a real shortage, verified this
+    session with CO2_Store: F1/Cupriavidus consumes very little CO2
+    (~0.25-2.5/tick) compared to what F2/Fusarium respires back into the
+    same store (~10-40/tick) - cutting the compressor/VCCR (see
+    trigger_co2_capturer_fault/trigger_life_support_vccr_fault) never
+    actually shows up with F2 active because its own respiration already
+    keeps the store full. `trigger_store_capacity_loss(sim_id, "CO2_Store",
+    "SEVERE_MALF")` sustained for ~15-25 ticks (via
+    --capacity-loss-duration) does genuinely hit F1, even with F2 running,
+    and recovers on its own - a modest, real effect, not total annihilation
+    (longer durations, like 100+ ticks, do kill the biomass entirely)."""
     if store not in REAL_STORES:
-        raise ValueError(f"'{store}' no es un store valido para una perdida de capacidad - ver REAL_STORES")
+        raise ValueError(f"'{store}' is not a valid store for a capacity loss - see REAL_STORES")
     return trigger_immediate_malfunction(sim_id, store, intensity, "PERMANENT_MALF")
 
 
 def end_store_fault(sim_id, store):
-    """Repara cualquier fallo activo sobre `store` (fuga o perdida de
-    capacidad) - repair_module() hace reset(): vuelve nivel Y capacidad al
-    valor INICIAL DEL XML, no al que hubiera justo antes del fallo."""
+    """Repairs any active fault on `store` (leak or capacity loss) -
+    repair_module() calls reset(): restores both level AND capacity to the
+    XML's INITIAL value, not whatever it was right before the fault."""
     return repair_module(sim_id, store)
