@@ -21,16 +21,16 @@ from .html_report import (
 )
 
 FAULT_LABELS = {
-    "dust_storm": "Tormenta de polvo (compresor)",
-    "co2_capturer_fault": "Fallo captador CO2",
-    "life_support_vccr_fault": "Fallo VCCR soporte vital",
-    "incinerator_shutdown": "Apagon incinerador",
-    "store_leak": "Fuga de store",
-    "store_capacity_loss": "Perdida de capacidad de store",
-    "earth_supply_cutoff": "Corte suministro Tierra",
-    "culture_contamination": "Contaminacion de cultivo",
-    "nozzle_jam": "Atasco de boquilla",
-    "under_sterilization": "Esterilizacion insuficiente",
+    "dust_storm": "Dust storm (compressor)",
+    "co2_capturer_fault": "CO2 capturer fault",
+    "life_support_vccr_fault": "Life-support VCCR fault",
+    "incinerator_shutdown": "Incinerator shutdown",
+    "store_leak": "Store leak",
+    "store_capacity_loss": "Store capacity loss",
+    "earth_supply_cutoff": "Earth supply cutoff",
+    "culture_contamination": "Culture contamination",
+    "nozzle_jam": "Nozzle jam",
+    "under_sterilization": "Under-sterilization",
 }
 
 _LEGEND_KW = dict(loc="best", fontsize=8, labelcolor=INK_SECONDARY,

@@ -5,44 +5,44 @@ from ..reporting import format_repr
 MODULE = "Water_Backup_Transfer"
 REGEN_MODULE = "Water_Backup_Regen"
 
-# Backup de agua potable: mismo patron store-separado + transferencia-bajo-
-# umbral que power_backup.py. Dos diferencias reales frente a esa version
-# original (ver docs/modules/potable_water_backup.md para el porque
-# completo, descubierto en vivo probando un capacity-loss SEVERE permanente
-# sobre Grey_Water_Store que mataba a la tripulacion en el tick ~9970):
+# Potable water backup: same separate-store + transfer-below-threshold
+# pattern as power_backup.py. Two real differences from that original
+# version (see docs/modules/potable_water_backup.md for the full why,
+# discovered live testing a permanent SEVERE capacity-loss on
+# Grey_Water_Store that killed the crew at tick ~9970):
 #
-# 1. DOSIFICADO, no volcado de golpe. La primera version transfería
-#    min(max_transfer, backup_level) con max_transfer = toda la capacidad
-#    del backup (15000) - la primera vez que el nivel principal cruzaba el
-#    umbral, se gastaba la reserva entera en un solo tick. Contra un
-#    drenaje sostenido de varios miles de ticks eso no cambia el total de
-#    ticks de margen que compra la reserva (15000 unidades compran 15000/
-#    drenaje ticks, se reparta como se reparta), pero SI desperdicia la
-#    reserva en la primera emergencia si esta se autocorrige sola, dejando
-#    nada para una segunda. TRANSFER_RATE ahora es un tope por tick
-#    modesto (60, el mismo orden que el consumo directo maximo de la
-#    tripulacion), no la capacidad entera.
+# 1. METERED, not dumped all at once. The first version transferred
+#    min(max_transfer, backup_level) with max_transfer = the backup's
+#    entire capacity (15000) - the first time the main level crossed the
+#    threshold, it spent the whole reserve in a single tick. Against a
+#    sustained drain over several thousand ticks that doesn't change the
+#    total ticks of margin the reserve buys (15000 units buy 15000/drain
+#    ticks, however it's split up), but it DOES waste the reserve on the
+#    first emergency if that one self-corrects, leaving nothing for a
+#    second. TRANSFER_RATE is now a modest per-tick cap (60, the same
+#    order as the crew's maximum direct consumption), not the entire
+#    capacity.
 #
-# 2. REGENERACION desde Grey_Water_Store (misma quimica que WRS, agua gris
-#    -> agua potable, en una linea dedicada - Water_Backup_Regen en el
-#    XML), en vez de quedarse vacio para siempre tras usarse. Se detiene si
-#    Grey_Water_Store esta el mismo por debajo de REGEN_SOURCE_FLOOR - no
-#    tiene sentido drenar mas un store que ya esta en crisis para rellenar
-#    este backup.
+# 2. REGENERATION from Grey_Water_Store (same chemistry as the WRS, grey
+#    water -> potable water, on a dedicated line - Water_Backup_Regen in
+#    the XML), instead of staying empty forever once used. It stops if
+#    Grey_Water_Store itself falls below REGEN_SOURCE_FLOOR - there's no
+#    point draining a store that's already in crisis further just to top
+#    off this backup.
 #
-# LIMITACION real que ni el dosificado ni la regeneracion arreglan: si
-# Grey_Water_Store falla de forma PERMANENTE (la fuente de la que regenera
-# este backup), la regeneracion tambien se para, y entonces esto vuelve a
-# ser una reserva finita sin reponer - exactamente el escenario que motivo
-# este modulo. No hay forma honesta de evitarlo sin una fuente de
-# regeneracion desacoplada de toda el agua de la mision, lo que dejaria de
-# ser fisicamente real (agua "de la nada", a diferencia de la energia solar
-# de power_backup, que si es una fuente real independiente). Documentado,
-# no arreglado - ver docs/modules/potable_water_backup.md.
-ACTIVATION_THRESHOLD = 30000.0   # nivel de Potable_Water_Store por debajo del cual se activa la transferencia
-TRANSFER_RATE = 60.0             # tope de transferencia POR TICK (dosificado, no toda la capacidad del backup)
-REGEN_RATE = 20.0                # tope de regeneracion POR TICK, desde Grey_Water_Store
-REGEN_SOURCE_FLOOR = 20000.0     # no regenerar si Grey_Water_Store esta el mismo por debajo de esto
+# Real LIMITATION that neither metering nor regeneration fixes: if
+# Grey_Water_Store fails PERMANENTLY (the source this backup regenerates
+# from), regeneration also stops, and this goes back to being a finite,
+# never-replenished reserve - exactly the scenario that motivated this
+# module. There's no honest way to avoid that without a regeneration
+# source decoupled from all the mission's water, which would stop being
+# physically real (water "from nowhere", unlike power_backup's solar
+# power, which really is an independent real source). Documented, not
+# fixed - see docs/modules/potable_water_backup.md.
+ACTIVATION_THRESHOLD = 30000.0   # Potable_Water_Store level below which the transfer activates
+TRANSFER_RATE = 60.0             # transfer cap PER TICK (metered, not the backup's whole capacity)
+REGEN_RATE = 20.0                # regeneration cap PER TICK, from Grey_Water_Store
+REGEN_SOURCE_FLOOR = 20000.0     # don't regenerate if Grey_Water_Store itself is below this
 
 MAIN_STORE = "Potable_Water_Store"
 BACKUP_STORE = "Backup_Potable_Water_Store"
@@ -50,12 +50,12 @@ REGEN_SOURCE_STORE = "Grey_Water_Store"
 
 
 class PotableWaterBackup:
-    """Controla Water_Backup_Transfer y Water_Backup_Regen: vigila el nivel
-    de Potable_Water_Store y, si cae por debajo de activation_threshold,
-    dosifica una transferencia desde Backup_Potable_Water_Store (hasta
-    transfer_rate/tick); por separado, regenera ese backup a caudal
-    pequeno desde Grey_Water_Store siempre que haya hueco y esta ultima
-    tenga margen de sobra."""
+    """Controls Water_Backup_Transfer and Water_Backup_Regen: watches
+    Potable_Water_Store's level and, if it drops below
+    activation_threshold, meters out a transfer from
+    Backup_Potable_Water_Store (up to transfer_rate/tick); separately,
+    regenerates that backup at a small rate from Grey_Water_Store whenever
+    there's room and the latter has plenty of margin to spare."""
 
     NAME = "potable_water_backup"
 
@@ -70,16 +70,16 @@ class PotableWaterBackup:
         self.total_water_transferred = 0.0
         self.total_water_regenerated = 0.0
 
-        # Niveles ACTUALES (no acumulados) - mismo motivo que en
+        # CURRENT levels (not accumulated) - same reason as in
         # power_backup.py/hygiene_grey_water.py.
         self.main_level = 0.0
         self.backup_level = 0.0
         self.backup_capacity = 0.0
 
     def apply(self, sim_id, state):
-        """Decide la transferencia y la regeneracion de este tick a partir
-        del nivel actual de los stores implicados, las envia a BioSim. Call
-        BEFORE advance_tick. Devuelve la transferencia solicitada."""
+        """Decides this tick's transfer and regeneration from the current
+        level of the stores involved, sends them to BioSim. Call BEFORE
+        advance_tick. Returns the requested transfer."""
         m = state["modules"]
         self.main_level = m[MAIN_STORE]["properties"]["currentLevel"]
         self.backup_level = m[BACKUP_STORE]["properties"]["currentLevel"]
@@ -95,12 +95,12 @@ class PotableWaterBackup:
         available_to_draw = max(0.0, regen_source_level - self.regen_source_floor)
         regen = min(self.regen_rate, room, available_to_draw)
         set_flow(sim_id, REGEN_MODULE, "consumers/GreyWater", regen)
-        # consumers/PotableWater es un dummy (ver PotableWater_Backup_Regen_Input_Store
-        # en el XML) - ResourceMover solo deja fluir producers/PotableWater si
-        # tiene un consumer del MISMO tipo en el mismo modulo (verificado en
-        # vivo: sin este par, actualFlowRate del producer se quedaba en 0 pese
-        # a pedir el flujo correctamente). El greyWaterConsumer de arriba es
-        # el real, sin pareja, controlado aparte - mismo patron que
+        # consumers/PotableWater is a dummy (see PotableWater_Backup_Regen_Input_Store
+        # in the XML) - ResourceMover only lets producers/PotableWater flow if
+        # it has a consumer of the SAME type on the same module (verified
+        # live: without this pair, the producer's actualFlowRate stayed at 0
+        # despite correctly requesting the flow). The greyWaterConsumer above
+        # is the real one, unpaired, controlled separately - same pattern as
         # hygiene_grey_water.py.
         set_flow(sim_id, REGEN_MODULE, "consumers/PotableWater", regen)
         set_flow(sim_id, REGEN_MODULE, "producers/PotableWater", regen)
@@ -108,9 +108,9 @@ class PotableWaterBackup:
         return transfer
 
     def record_result(self, state):
-        """Actualiza metricas de produccion a partir del estado leido
-        DESPUES de advance_tick. Devuelve el agua realmente transferida al
-        store principal."""
+        """Updates production metrics from the state read AFTER
+        advance_tick. Returns the water actually transferred to the main
+        store."""
         transferred = read_actual_flow(state, MODULE, "producers", "PotableWater")
         regenerated = read_actual_flow(state, REGEN_MODULE, "producers", "PotableWater")
         self.total_water_transferred += transferred
