@@ -13,7 +13,7 @@ module of its own).
 
 It holds a reference to `bioink_processing` (not `bioink_blend`) because
 `.viscosity` is computed at the centrifuging stage — `bioink_blend`
-follows the same pattern for its own `calidad_biotinta`, see that module.
+follows the same pattern for its own bioink quality, see that module.
 
 ## Why the Biomass→Food conversion needs a dummy store
 
@@ -81,8 +81,8 @@ is comparable (now ~0.1–6.3 kg instead of 3–15 kg).
 
 ### Fidelity
 
-`fidelidad = factor_viscosidad × factor_complejidad × factor_boquilla ×
-factor_temperatura` — a Gaussian curve centered on `VISCOSITY_OPTIMAL`
+`fidelity = viscosity_factor × complexity_factor × nozzle_factor ×
+temperature_factor` — a Gaussian curve centered on `VISCOSITY_OPTIMAL`
 (0.70), a complexity penalty that amplifies viscosity error for harder
 dishes, nozzle efficiency, and a temperature-range penalty. A dish is
 accepted only if final fidelity clears its own `fidelity_min`; rejected
@@ -91,7 +91,7 @@ fallback dish (`FALLBACK_ORDER[0]`).
 
 ### Nozzle wear & contingency
 
-Each printed dish degrades `eficiencia_boquilla` (more for complex dishes).
+Each printed dish degrades `nozzle_efficiency` (more for complex dishes).
 Maintenance (`maintain_nozzle()`) restores it fully — manual,
 rule-based (`needs_maintenance()`), or automatic
 (`auto_maintenance=True`, required for `--nozzle-jam` to ever recover
@@ -101,18 +101,18 @@ altogether and enters **contingency**: crew consumes raw bioink directly
 (`CONTINGENCY_RATE` kg/tick, only `CONTINGENCY_YIELD` — 60% — counted as
 usable food).
 
-**`ticks_desde_mantenimiento` must advance every tick, not just while
+**`ticks_since_maintenance` must advance every tick, not just while
 printing** — found live: a `--nozzle-jam` run showed `food_prod` frozen at
 0 for 2500+ ticks after the jam despite `auto_maintenance=True`. Root
 cause: the counter used to be incremented only inside the normal-printing
-branch of `apply()`; once `contingencia_activa` becomes `True`, that branch
+branch of `apply()`; once `contingency_active` becomes `True`, that branch
 never runs again, so the counter froze at whatever value it had when the
 jam hit and `needs_maintenance()` could never become `True` again — the
 printer got stuck in contingency forever, contradicting the very premise of
 `auto_maintenance`. Fixed by moving the increment to run unconditionally,
-once per `apply()` call, right after computing `contingencia_activa` —
+once per `apply()` call, right after computing `contingency_active` —
 confirmed live afterward: `food_prod` recovers and tracks the no-fault
-mission almost exactly once `ticks_desde_mantenimiento` reaches
+mission almost exactly once `ticks_since_maintenance` reaches
 `max_ticks_without_maintenance`.
 
 ## Fault: nozzle jam
@@ -157,7 +157,7 @@ not just while a `duration` timer happens to be running), same pattern as
 matching bug: it used to count "threshold reached" as "serviced", which
 broke once routine maintenance could be suspended (the threshold stays
 reached on every tick of a jam without anything actually happening). Fixed
-to instead check whether `ticks_desde_mantenimiento` actually dropped
+to instead check whether `ticks_since_maintenance` actually dropped
 within that tick — catches all three repair paths (routine, `duration`
 expiry, manual) and none of the suspended-but-not-repaired ticks.
 
@@ -165,38 +165,38 @@ expiry, manual) and none of the suspended-but-not-repaired ticks.
 
 | key | meaning |
 |---|---|
-| `plato` | dishes accepted since the last report, broken down by short name and count (`"CrePea x5, CheBur x2"` — see `SHORT_NAMES` below), `"(ninguno)"` if none — **not** an instantaneous snapshot, see below |
+| `dish` | dishes accepted since the last report, broken down by short name and count (`"CrePea x5, CheBur x2"` — see `SHORT_NAMES` below), `"(none)"` if none — **not** an instantaneous snapshot, see below |
 | `fidel` | fidelity of the in-progress dish (0–1) |
-| `boquilla` | nozzle efficiency (0–1) |
+| `nozzle` | nozzle efficiency (0–1) |
 | `temp` | printer head temperature |
 | `prod` | dishes accepted since the last report window |
-| `rechaz` | dishes rejected (fidelity below minimum) since the last window |
+| `reject` | dishes rejected (fidelity below minimum) since the last window |
 | `prod_tot` | dishes accepted, cumulative since mission start |
-| `rechaz_tot` | dishes rejected, cumulative since mission start |
+| `reject_tot` | dishes rejected, cumulative since mission start |
 | `fidel_med` | mission-average fidelity |
 | `cal` | total calories produced |
 | `divers` | distinct dishes successfully served |
-| `acept` | crew acceptability (diversity + fidelity, see below) |
+| `accept` | crew acceptability (diversity + fidelity, see below) |
 | `contin` | contingency mode active |
 | `jam` | nozzle jam currently active (`True` for the whole jam, with or without a `duration`) |
 
-**`plato` used to be `self.current_dish` (an instantaneous snapshot)** —
+**`dish` used to be `self.current_dish` (an instantaneous snapshot)** —
 found live: with dishes taking only 1–3 ticks and a spaced-out
 `--print-every`, most samples simply landed in a gap between dishes (`-`),
 and separate samples could coincidentally show the same dish repeatedly
 purely by chance, even though `divers`/`prod_tot` proved dozens of
-different dishes were really being produced in between. `resumen_platos_
-ventana()` already existed as a separate console-only print line for
-exactly this — folded into `columns()`'s `plato` key instead, so it also
+different dishes were really being produced in between. `window_dish_
+summary()` already existed as a separate console-only print line for
+exactly this — folded into `columns()`'s `dish` key instead, so it also
 reaches the HTML report (which had no per-window production view at all
 before this). Must be read *before* `reset_window()` clears the window —
 `simulation.py` populates `module_series` (the HTML report's source) before
 calling `reset_window()` for exactly this reason; getting that order wrong
-once already caused `prod`/`rechaz`/`plato` to read back as empty/zero in
+once already caused `prod`/`reject`/`dish` to read back as empty/zero in
 every HTML report regardless of what actually happened that window.
 
 **`SHORT_NAMES`** maps every catalog key to a short display name (e.g.
-`cheese_burger` → `CheBur`) used only in `window_dish_summary()`/`plato`
+`cheese_burger` → `CheBur`) used only in `window_dish_summary()`/`dish`
 — full slugs stayed unreadable once several dishes show up in the same
 window. Rule: first 3 letters of the first 2 meaningful words (skipping
 "with"/"and"/"the"/"in"/"of"/"a"/"style"), capitalized; the one real
@@ -216,28 +216,28 @@ enough to identify the dish unambiguously). Not printed automatically —
 after the column legend, but only when `printer_3d` is one of the
 `--modules` selected for console output (the mission-summary view never
 shows per-module columns at all, so there's nothing to decode there). The
-HTML report always includes it in the "Impresora 3D" section instead, via
+HTML report always includes it in the "3D Printer" section instead, via
 `render_report`'s generic `extra_legends={module_name: {key: description}}`
 parameter — `html_report.py` deliberately doesn't import or know anything
 about `printer_3d` (see that file's own docstring), so this stays a
 plain dict handed in from `simulation.py`, not a special case inside
 `html_report.py` itself.
 
-`crew_acceptability()` = `(0.5 × (diversity / catalog size) + 0.5 × fidelidad_acumulada) × (1 −
-ticks_contingencia / ticks_totales)` — a simple proxy connected to real
+`crew_acceptability()` = `(0.5 × (diversity / catalog size) + 0.5 × accumulated_fidelity) × (1 −
+contingency_ticks / total_ticks)` — a simple proxy connected to real
 literature on dietary monotony in long-duration missions, read directly by
 [`crew_wellbeing`](crew_wellbeing.md).
 
 **The contingency scale factor exists because diversity/fidelity freeze
 during contingency** — found live, testing a long `--nozzle-jam`: neither
-`fidelidad_plato_actual` nor `_finalize_dish()` (which updates
-`fidelidad_acumulada`/`divers`) ever run while `plato_en_curso` is `None`
+`current_dish_fidelity` nor `_finalize_dish()` (which updates
+`accumulated_fidelity`/`divers`) ever run while `current_dish` is `None`
 (the whole time contingency is active — there's no in-progress dish to
-score), so without this factor `acept` would keep reporting its last
+score), so without this factor `accept` would keep reporting its last
 pre-jam value indefinitely, even after thousands of ticks with the printer
-producing nothing but raw contingency bioink. `ticks_totales`/
-`ticks_contingencia` count real elapsed `apply()` calls (all of them, and
+producing nothing but raw contingency bioink. `total_ticks`/
+`contingency_ticks` count real elapsed `apply()` calls (all of them, and
 the contingency-only subset respectively), so the scale factor tracks
 actual downtime regardless of how long it lasts — a jam spanning the whole
-mission drives `acept` all the way to 0, not just to its last frozen good
+mission drives `accept` all the way to 0, not just to its last frozen good
 value.

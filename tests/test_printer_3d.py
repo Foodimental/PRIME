@@ -452,7 +452,7 @@ def test_columns_plato_shows_window_summary_not_instantaneous_snapshot(monkeypat
 
 def test_columns_plato_shows_placeholder_when_nothing_produced():
     imp = Printer3D(_StubProcesado())
-    assert imp.columns()["dish"] == "(ninguno)"
+    assert imp.columns()["dish"] == "(none)"
 
 
 def test_reset_ventana_clears_menu_servido_ventana(monkeypatch):
@@ -526,12 +526,12 @@ def test_dish_name_legend_maps_every_short_name_to_a_readable_name():
     assert legend[SHORT_NAMES["pear_compote_with_cinnamon"]] == "Pear compote with cinnamon"
 
 
-def test_transmision_tierra_adds_new_dish_to_catalog():
+def test_earth_transmission_adds_new_dish_to_catalog():
     imp = Printer3D(_StubProcesado())
-    imp.earth_transmission("sopa", ticks=3, bioink=6.0, calories=300.0,
+    imp.earth_transmission("soup", ticks=3, bioink=6.0, calories=300.0,
                             viscosity_min=0.4, complexity=0.3, fidelity_min=0.5)
-    assert "sopa" in imp.catalog
-    assert imp.catalog["sopa"].calories == 300.0
+    assert "soup" in imp.catalog
+    assert imp.catalog["soup"].calories == 300.0
 
 
 # --- metricas derivadas ---

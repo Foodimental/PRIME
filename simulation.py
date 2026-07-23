@@ -56,174 +56,176 @@ def parse_arguments(module_names):
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
 
-    sim = parser.add_argument_group("simulacion y reporte")
-    sim.add_argument("--ticks", type=int, default=80, help="numero de ticks a simular")
+    sim = parser.add_argument_group("simulation and reporting")
+    sim.add_argument("--ticks", type=int, default=80, help="number of ticks to simulate")
     sim.add_argument("--print-every", type=int, default=500,
-                      help="imprime una fila cada N ticks (mas siempre la ultima); "
-                           "el resumen final usa todos los ticks igualmente")
+                      help="print a row every N ticks (always plus the last one); "
+                           "the final summary still uses every tick regardless")
     sim.add_argument("--modules", type=str, default=None,
-                      help="lista separada por comas: muestra la tabla detallada de esos modulos "
-                           f"en vez del resumen de mision. Disponibles: {', '.join(module_names)}")
-    sim.add_argument("--report", type=str, default="reports/reporte_mision.html",
-                      help="ruta del informe HTML final (con graficas, carpeta creada si no existe); "
-                           "se omite en modo --modules")
+                      help="comma-separated list: shows those modules' detailed table "
+                           f"instead of the mission summary. Available: {', '.join(module_names)}")
+    sim.add_argument("--report", type=str, default="reports/mission_report.html",
+                      help="path for the final HTML report (with charts, folder created if "
+                           "missing); skipped in --modules mode")
     sim.add_argument("--baseline", action="store_true",
-                      help="desactiva la cadena ISRU de comida (F1/F2/bioink/printer); solo queda "
-                           "el soporte vital + la comida pre-posicionada del XML, para comparar "
-                           "autosuficiencia con vs. sin el sistema")
+                      help="disables the ISRU food chain (F1/F2/bioink/printer); only "
+                           "life support + the XML's pre-positioned food remain, to compare "
+                           "self-sufficiency with vs. without the system")
 
-    maint = parser.add_argument_group("mantenimiento automatico", "cada N ticks de uso, el propio "
-                                       "modulo se auto-repara solo (sin intervencion manual)")
+    maint = parser.add_argument_group("automatic maintenance", "every N ticks of use, the "
+                                       "module itself self-repairs (no manual intervention)")
     maint.add_argument("--clean-every", type=int, default=30,
-                        help="ticks entre limpiezas automaticas del filtro del captador de CO2")
+                        help="ticks between automatic cleanings of the CO2 capturer's filter")
     maint.add_argument("--service-every", type=int, default=30,
-                        help="ticks entre mantenimientos automaticos del compresor")
+                        help="ticks between automatic compressor servicing")
     maint.add_argument("--filter-clean-every", type=int, default=30,
-                        help="ticks entre limpiezas automaticas del filtro del compresor")
+                        help="ticks between automatic cleanings of the compressor's filter")
     maint.add_argument("--nozzle-service-every", type=int, default=20,
-                        help="ticks activos entre mantenimientos automaticos de la boquilla de la "
-                             "printer 3D (sin esto, se degrada sin fin y queda en contingencia)")
+                        help="active ticks between automatic servicing of the 3D printer's "
+                             "nozzle (without this, it degrades endlessly and ends up in "
+                             "contingency)")
     maint.add_argument("--batch-ticks", type=int, default=24,
-                        help="ticks por lote del fermentador Cupriavidus antes de cosechar (~1 dia); "
-                             "lotes mas cortos evitan el ciclo atracon/hambruna de F2 rio abajo")
+                        help="ticks per Cupriavidus fermenter batch before harvesting (~1 day); "
+                             "shorter batches avoid F2's downstream feast/famine cycle")
 
-    # --- fallos: uno por cada tipo, mismo patron de trio de flags:
-    # --<fallo> lo activa, --<fallo>-tick cuando dispara, --<fallo>-duration/
-    # -intensity como se comporta mientras esta activo. Todos via BioSim
-    # nativo o mutacion directa de estado Python - ver src/modulos/malfunctions.py.
-    storm = parser.add_argument_group("fallo: tormenta de polvo (compresor)")
+    # --- faults: one per type, same flag trio pattern:
+    # --<fault> enables it, --<fault>-tick when it triggers, --<fault>-duration/
+    # -intensity for how it behaves while active. All either via native
+    # BioSim or direct Python-state mutation - see src/modulos/malfunctions.py.
+    storm = parser.add_argument_group("fault: dust storm (compressor)")
     storm.add_argument("--dust-storm", action="store_true",
-                        help="tormenta marciana sobre el filtro-compresor: corta TODOS sus flujos de "
-                             "golpe mientras dura (todo o nada, no graduado)")
-    storm.add_argument("--storm-tick", type=int, default=30, help="tick en que empieza la tormenta")
-    storm.add_argument("--storm-duration", type=int, default=10, help="duracion de la tormenta en ticks")
+                        help="martian storm over the filter-compressor: cuts ALL its flows "
+                             "at once while it lasts (all-or-nothing, not graduated)")
+    storm.add_argument("--storm-tick", type=int, default=30, help="tick the storm starts")
+    storm.add_argument("--storm-duration", type=int, default=10, help="storm duration in ticks")
 
-    co2f = parser.add_argument_group("fallo: captador de CO2 marciano (VCCR)")
+    co2f = parser.add_argument_group("fault: martian CO2 capturer (VCCR)")
     co2f.add_argument("--co2-fault", action="store_true",
-                       help="degradacion SOSTENIDA y GRADUADA de eficiencia (0.75/0.25/0.0 para "
-                            "LOW/MEDIUM/SEVERE) - a diferencia de la tormenta, no corta el flujo de golpe")
-    co2f.add_argument("--co2-fault-tick", type=int, default=30, help="tick en que empieza el fallo")
+                       help="SUSTAINED, GRADUATED efficiency degradation (0.75/0.25/0.0 for "
+                            "LOW/MEDIUM/SEVERE) - unlike the storm, doesn't cut the flow outright")
+    co2f.add_argument("--co2-fault-tick", type=int, default=30, help="tick the fault starts")
     co2f.add_argument("--co2-fault-duration", type=int, default=50,
-                       help="ticks que dura antes de autorepararse")
+                       help="ticks it lasts before self-repairing")
     co2f.add_argument("--co2-fault-intensity", choices=("LOW", "MEDIUM", "SEVERE"), default="MEDIUM",
-                       help="severidad del fallo")
+                       help="fault severity")
 
     ls_vccr = parser.add_argument_group(
-        "fallo: VCCR de soporte vital (reciclador de CO2 de cabina)",
-        "El VCCR nativo que recicla el CO2 exhalado por la tripulacion hacia CO2_Store "
-        "(hasta 15000/tick) - DISTINTO de --co2-fault (que ataca martian_CO2_capturer, la via "
-        "ISRU marciana). CO2_Store tiene 4 fuentes en total (este VCCR, el compresor de "
-        "--dust-storm, la respiracion de F2/Fusarium y el incinerador - ver --fusarium-shutdown/ "
-        "--incinerator-shutdown mas abajo); cortar solo una nunca basta para que F1 note falta "
-        "de CO2, porque las demas la cubren de sobra - verificado en vivo esta sesion. Para "
-        "amenazar la comida via CO2 de forma fiable, usa --capacity-loss-store CO2_Store en vez "
-        "de intentar cortar fuentes de inflow.",
+        "fault: life-support VCCR (cabin CO2 recycler)",
+        "The native VCCR that recycles crew-exhaled CO2 into CO2_Store (up to "
+        "15000/tick) - DIFFERENT from --co2-fault (which targets martian_CO2_capturer, "
+        "the martian ISRU path). CO2_Store has 4 sources total (this VCCR, the "
+        "--dust-storm compressor, F2/Fusarium respiration, and the incinerator - see "
+        "--fusarium-shutdown/--incinerator-shutdown below); cutting just one is never "
+        "enough for F1 to notice a CO2 shortage, because the others more than cover "
+        "for it - verified live this session. To reliably threaten food via CO2, use "
+        "--capacity-loss-store CO2_Store instead of trying to cut inflow sources.",
     )
     ls_vccr.add_argument("--life-support-co2-fault", action="store_true",
-                          help="misma degradacion graduada 0.75/0.25/0.0 que --co2-fault, pero sobre "
-                               "el reciclador de CO2 de cabina")
+                          help="same graduated 0.75/0.25/0.0 degradation as --co2-fault, but on "
+                               "the cabin CO2 recycler")
     ls_vccr.add_argument("--life-support-co2-fault-tick", type=int, default=30,
-                          help="tick en que empieza el fallo")
+                          help="tick the fault starts")
     ls_vccr.add_argument("--life-support-co2-fault-duration", type=int, default=50,
-                          help="ticks que dura antes de autorepararse")
+                          help="ticks it lasts before self-repairing")
     ls_vccr.add_argument("--life-support-co2-fault-intensity", choices=("LOW", "MEDIUM", "SEVERE"),
-                          default="MEDIUM", help="severidad del fallo")
+                          default="MEDIUM", help="fault severity")
 
     fus_shut = parser.add_argument_group(
-        "fallo: parada de Fusarium_Fermenter (F2)",
-        "Injector generico - la averia le para TODOS los flujos a la vez (biomasa, O2, agua "
-        "gris, residuo solido Y su CO2Producer), no solo la respiracion de CO2. F2 deja de "
-        "fermentar del todo mientras dura, no es un fallo quirurgico solo sobre el CO2.",
+        "fault: Fusarium_Fermenter (F2) shutdown",
+        "Generic injector - the fault stops ALL its flows at once (biomass, O2, grey "
+        "water, solid waste AND its CO2Producer), not just CO2 respiration. F2 stops "
+        "fermenting entirely while it lasts, this isn't a surgical CO2-only fault.",
     )
     fus_shut.add_argument("--fusarium-shutdown", action="store_true",
-                           help="para Fusarium_Fermenter por completo (todo o nada, como --dust-storm)")
-    fus_shut.add_argument("--fusarium-shutdown-tick", type=int, default=30, help="tick en que ocurre")
+                           help="stops Fusarium_Fermenter completely (all-or-nothing, like --dust-storm)")
+    fus_shut.add_argument("--fusarium-shutdown-tick", type=int, default=30, help="tick it occurs")
     fus_shut.add_argument("--fusarium-shutdown-duration", type=int, default=50,
-                           help="ticks que dura antes de autorepararse")
+                           help="ticks it lasts before self-repairing")
     fus_shut.add_argument("--fusarium-shutdown-intensity", choices=("LOW", "MEDIUM", "SEVERE"),
-                           default="SEVERE", help="severidad del fallo")
+                           default="SEVERE", help="fault severity")
 
     inc_shut = parser.add_argument_group(
-        "fallo: parada del incinerador de residuos",
-        "Su aporte a CO2_Store es minusculo a proposito (~0.0145-0.02/tick medido) - por si solo "
-        "este fallo no cambia nada observable, solo importa combinado con los otros tres.",
+        "fault: waste incinerator shutdown",
+        "Its contribution to CO2_Store is deliberately tiny (~0.0145-0.02/tick measured) - "
+        "on its own this fault changes nothing observable, it only matters combined with "
+        "the other three.",
     )
     inc_shut.add_argument("--incinerator-shutdown", action="store_true",
-                           help="para Waste_Incinerator por completo")
-    inc_shut.add_argument("--incinerator-shutdown-tick", type=int, default=30, help="tick en que ocurre")
+                           help="stops Waste_Incinerator completely")
+    inc_shut.add_argument("--incinerator-shutdown-tick", type=int, default=30, help="tick it occurs")
     inc_shut.add_argument("--incinerator-shutdown-duration", type=int, default=50,
-                           help="ticks que dura antes de autorepararse")
+                           help="ticks it lasts before self-repairing")
     inc_shut.add_argument("--incinerator-shutdown-intensity", choices=("LOW", "MEDIUM", "SEVERE"),
-                           default="SEVERE", help="severidad del fallo")
+                           default="SEVERE", help="fault severity")
 
-    ster = parser.add_argument_group("fallo: esterilizacion (procesado de bioink)")
+    ster = parser.add_argument_group("fault: under-sterilization (bioink processing)")
     ster.add_argument("--under-sterilization", action="store_true",
-                       help="pone un techo a la viscosity durante una ventana de ticks - degrada "
-                            "la calidad de los lotes y, rio abajo, sube el rechazo de platos")
-    ster.add_argument("--under-sterilization-tick", type=int, default=30, help="tick en que empieza")
+                       help="caps viscosity for a window of ticks - degrades batch quality "
+                            "and, downstream, raises dish rejection")
+    ster.add_argument("--under-sterilization-tick", type=int, default=30, help="tick it starts")
     ster.add_argument("--under-sterilization-duration", type=int, default=50,
-                       help="ticks que dura el techo antes de levantarse solo")
+                       help="ticks the cap lasts before lifting on its own")
 
-    nozzle = parser.add_argument_group("fallo: atasco de boquilla (printer 3D)")
+    nozzle = parser.add_argument_group("fault: nozzle jam (3D printer)")
     nozzle.add_argument("--nozzle-jam", action="store_true",
-                         help="caida instantanea de eficiencia (a diferencia del desgaste gradual por "
-                              "plato) - fuerza contingencia de inmediato y SUSPENDE el mantenimiento "
-                              "automatico rutinario mientras dure (si no, se repararia solo en <=20 "
-                              "ticks sin importar --nozzle-jam-duration)")
-    nozzle.add_argument("--nozzle-jam-tick", type=int, default=30, help="tick en que se atasca")
+                         help="instantaneous efficiency drop (unlike gradual per-dish wear) - "
+                              "forces contingency immediately and SUSPENDS routine automatic "
+                              "maintenance while it lasts (otherwise it would self-repair in "
+                              "<=20 ticks regardless of --nozzle-jam-duration)")
+    nozzle.add_argument("--nozzle-jam-tick", type=int, default=30, help="tick it jams")
     nozzle.add_argument("--nozzle-jam-duration", type=int, default=None,
-                         help="ticks que dura el atasco antes de repararse solo; sin este flag, el "
-                              "atasco NO se repara nunca por si solo (mismo comportamiento que un "
-                              "store leak/capacity loss sin duracion)")
+                         help="ticks the jam lasts before self-repairing; without this flag, the "
+                              "jam NEVER repairs on its own (same behavior as a store leak/"
+                              "capacity loss with no duration)")
 
-    contam = parser.add_argument_group("fallo: contaminacion de cultivo (fermentadores)")
+    contam = parser.add_argument_group("fault: culture contamination (fermenters)")
     contam.add_argument("--contaminate", type=str, default=None,
-                         help="lista separada por comas de fermentadores a contaminar (mata mitad de "
-                              "la biomasa, hunde la viabilidad) - valores: f1,f2")
-    contam.add_argument("--contaminate-tick", type=int, default=30, help="tick en que ocurre")
+                         help="comma-separated list of fermenters to contaminate (kills half "
+                              "the biomass, craters viability) - values: f1,f2")
+    contam.add_argument("--contaminate-tick", type=int, default=30, help="tick it occurs")
 
     earth = parser.add_argument_group(
-        "fallo: corte del suministro liofilizado desde la Tierra",
-        "FreezeDried_Food_Injector no depende de ningun modulo Python (ni del ISRU F1/F2/"
-        "bioink/printer) - es la UNICA fuente de comida que sigue funcionando en --baseline. "
-        "Cortarlo es la forma de comparar inanicion: en --baseline, Food_Store se queda sin "
-        "ninguna entrada; en el sistema completo, la printer sigue produciendo comida via ISRU.",
+        "fault: cutoff of the freeze-dried supply from Earth",
+        "FreezeDried_Food_Injector doesn't depend on any Python module (not even ISRU "
+        "F1/F2/bioink/printer) - it's the ONLY food source still working in --baseline. "
+        "Cutting it off is how to compare starvation: in --baseline, Food_Store gets no "
+        "inflow at all; in the full system, the printer keeps producing food via ISRU.",
     )
     earth.add_argument("--cut-earth-supply", action="store_true",
-                        help="corta TODO el flujo del goteo liofilizado mientras esta activo "
-                             "(todo o nada, mismo comportamiento que --dust-storm)")
-    earth.add_argument("--cut-earth-supply-tick", type=int, default=30, help="tick en que se corta")
+                        help="cuts ALL of the freeze-dried drip flow while active "
+                             "(all-or-nothing, same behavior as --dust-storm)")
+    earth.add_argument("--cut-earth-supply-tick", type=int, default=30, help="tick it's cut")
     earth.add_argument("--cut-earth-supply-duration", type=int, default=50,
-                        help="ticks que dura el corte antes de repararse")
+                        help="ticks the cutoff lasts before repairing")
 
     stores = parser.add_argument_group(
-        "fallo: stores de recursos",
-        "solo sobre los 8 stores donde se verifico EN VIVO que el fallo tiene efecto real "
-        "(el resto del catalogo del XML se registra en BioSim pero nunca hace nada - ver "
-        "REAL_STORES en src/modulos/malfunctions.py)",
+        "fault: resource stores",
+        "only on the 8 stores where the fault was verified LIVE to have real effect "
+        "(the rest of the XML's catalog registers in BioSim but never does anything - see "
+        "REAL_STORES in src/modulos/malfunctions.py)",
     )
     stores.add_argument("--leak-store", choices=sorted(REAL_STORES), default=None,
-                         help="fuga continua: drena un %% del nivel cada tick (5/10/20%% para "
-                              "LOW/MEDIUM/SEVERE) hasta --leak-duration; no se para sola")
-    stores.add_argument("--leak-tick", type=int, default=30, help="tick en que empieza la fuga")
-    stores.add_argument("--leak-duration", type=int, default=50, help="ticks activa antes de repararse")
+                         help="continuous leak: drains a %% of the level every tick (5/10/20%% "
+                              "for LOW/MEDIUM/SEVERE) until --leak-duration; doesn't stop on its own")
+    stores.add_argument("--leak-tick", type=int, default=30, help="tick the leak starts")
+    stores.add_argument("--leak-duration", type=int, default=50, help="ticks active before repairing")
     stores.add_argument("--leak-intensity", choices=("LOW", "MEDIUM", "SEVERE"), default="MEDIUM",
-                         help="severidad de la fuga")
+                         help="leak severity")
     stores.add_argument("--capacity-loss-store", choices=sorted(REAL_STORES), default=None,
-                         help="corte de capacidad de un solo golpe (0/25/50%% para SEVERE/MEDIUM/LOW), "
-                              "reescalando el nivel para mantener el mismo %% de llenado. Con SEVERE, "
-                              "la capacidad queda a 0 pase lo que pase intente meter otro modulo ahi "
-                              "dentro (util para forzar una escasez real que ningun productor pueda "
-                              "enmascarar - p.ej. CO2_Store con SEVERE y duracion ~15-25 ticks es la "
-                              "forma fiable de hacer que falte CO2 a F1/Cupriavidus, incluso con F2 "
-                              "respirando CO2 de vuelta al mismo store)")
-    stores.add_argument("--capacity-loss-tick", type=int, default=30, help="tick en que ocurre")
+                         help="one-shot capacity cut (0/25/50%% for SEVERE/MEDIUM/LOW), rescaling "
+                              "the level to keep the same fill %%. With SEVERE, capacity stays at "
+                              "0 no matter what any other module tries to put in there (useful to "
+                              "force a real shortage no producer can mask - e.g. CO2_Store with "
+                              "SEVERE and a ~15-25 tick duration is the reliable way to make F1/"
+                              "Cupriavidus run short of CO2, even with F2 respiring CO2 back into "
+                              "the same store)")
+    stores.add_argument("--capacity-loss-tick", type=int, default=30, help="tick it occurs")
     stores.add_argument("--capacity-loss-intensity", choices=("LOW", "MEDIUM", "SEVERE"), default="MEDIUM",
-                         help="severidad del corte")
+                         help="cut severity")
     stores.add_argument("--capacity-loss-duration", type=int, default=None,
-                         help="si se indica, repara solo tras estos ticks (por defecto, no se repara "
-                              "sola - queda rota el resto de la mision, como el comportamiento nativo "
-                              "de BioSim)")
+                         help="if given, repairs on its own after this many ticks (by default, it "
+                              "never self-repairs - stays broken for the rest of the mission, same "
+                              "as BioSim's native behavior)")
 
     args = parser.parse_args()
 
@@ -249,13 +251,13 @@ MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NA
 args = parse_arguments(MODULE_NAMES)
 
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
-# auto_storms=False a proposito: por defecto FilterCompressor puede disparar
-# tormentas de polvo espontaneas via random.random() global, sin relacion
-# con --dust-storm ni con ninguna semilla - eso hacia que dos tiradas con
-# los mismos flags dieran resultados distintos (verificado en vivo esta
-# sesion: 17448 vs 17450 kg de comida en dos tiradas identicas). Todas las
-# tormentas de una mision via simulation.py vienen ahora SOLO de
-# --dust-storm; monte_carlo.py ya hacia lo mismo por el mismo motivo.
+# auto_storms=False on purpose: by default FilterCompressor can trigger
+# spontaneous dust storms via the global random.random(), unrelated to
+# --dust-storm or any seed - that made two runs with the same flags produce
+# different results (verified live this session: 17448 vs 17450 kg of food
+# across two identical runs). All storms in a simulation.py mission now come
+# ONLY from --dust-storm; monte_carlo.py already did the same for the same
+# reason.
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
                                auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every,
                                auto_storms=False)
@@ -272,24 +274,24 @@ water_backup = PotableWaterBackup()
 ALL_MODULES = [capturer, compressor, fermenter, fusarium, bioink, blend, printer, hygiene, wellbeing,
                power_backup, water_backup]
 MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
-# --baseline: solo soporte vital (CO2/agua), sin la cadena ISRU de comida -
-# ver el docstring del flag arriba. FreezeDried_Food_Injector sigue
-# funcionando igual (es nativo del XML, no depende de ningun modulo Python
-# de ACTIVE_MODULES), asi que esto por si solo ya modela "sin nuestro
-# sistema": Food_Store solo recibe el nivel inicial + ese goteo fijo.
-# wellbeing SIEMPRE esta activo (tambien en baseline): es justo la
-# comparacion que queremos ver - con printer nunca ticked en baseline, sus
-# atributos se quedan en los valores iniciales (aceptabilidad=0, produccion
-# total=0), asi que record_result() de wellbeing refleja el peor caso solo,
-# sin necesitar ningun caso especial aqui. power_backup TAMBIEN siempre
-# activo (tambien en baseline): es resiliencia de soporte vital (energia),
-# no parte de la cadena ISRU de comida que --baseline apaga.
+# --baseline: only life support (CO2/water), no ISRU food chain - see the
+# flag's docstring above. FreezeDried_Food_Injector keeps working the same
+# (it's native to the XML, doesn't depend on any Python module in
+# ACTIVE_MODULES), so this alone already models "without our system":
+# Food_Store only receives the initial level + that fixed drip.
+# wellbeing is ALWAYS active (also in baseline): it's exactly the comparison
+# we want to see - with the printer never ticking in baseline, its
+# attributes stay at their initial values (acceptability=0, total
+# production=0), so wellbeing's record_result() reflects the worst case
+# on its own, no special-casing needed here. power_backup is ALSO always
+# active (also in baseline): it's life-support resilience (power), not part
+# of the ISRU food chain that --baseline turns off.
 ACTIVE_MODULES = [capturer, compressor, hygiene, wellbeing, power_backup, water_backup] if args.baseline else ALL_MODULES
 
-print("=== MARS TO TABLE: SIMULACION DE MISION ===")
+print("=== MARS TO TABLE: MISSION SIMULATION ===")
 if args.baseline:
-    print("[MODO BASELINE: sin cadena ISRU F1->F2->bioink->printer, solo stock importado de la Tierra]")
-print(f"Duracion mision: {args.ticks} ticks ({args.ticks / 24:.1f} dias terrestres, tickLength=1h)")
+    print("[BASELINE MODE: no F1->F2->bioink->printer ISRU chain, only imported Earth stock]")
+print(f"Mission duration: {args.ticks} ticks ({args.ticks / 24:.1f} Earth days, tickLength=1h)")
 
 sim_id = start_simulation(str(CONFIG_PATH))
 print(f"[DEBUG] sim_id: {sim_id}")
@@ -302,16 +304,16 @@ else:
     legend_columns = MISSION_COLUMNS
 print_legend(legend_columns)
 
-# Decodifica los nombres cortos que aparecen en la columna "dish" (ver
-# window_dish_summary() en printer_3d.py) - solo tiene sentido cuando
-# esa columna realmente va a aparecer en la tabla de consola, es decir en
-# modo --modules con printer_3d entre los seleccionados (el modo mision
-# no muestra columnas por modulo en absoluto).
+# Decodes the short names that appear in the "dish" column (see
+# window_dish_summary() in printer_3d.py) - only makes sense when that
+# column will actually show up in the console table, i.e. in --modules mode
+# with printer_3d among the ones selected (mission mode never shows
+# per-module columns at all).
 if selected and any(name == Printer3D.NAME for name, _ in selected):
-    print_section_title("DISH LEGEND (nombre corto -> nombre)")
+    print_section_title("DISH LEGEND (short name -> full name)")
     for short, full in sorted(dish_name_legend().items()):
         print(f"  {short:<10} {full}")
-    print("-" * len("DISH LEGEND (nombre corto -> nombre)"))
+    print("-" * len("DISH LEGEND (short name -> full name)"))
 
 state = read_simulation_state(sim_id)
 rows = []
@@ -320,61 +322,61 @@ food_liof_total = 0.0
 food_impr_total = 0.0
 co2_vccr_total = 0.0
 co2_incinerador_total = 0.0
-# Nivel real de Food_Store al arrancar (no hardcodeado a 10000, para no
-# desincronizarse si el XML cambia) - "reserva Tierra" en split_reserve().
+# Actual Food_Store level at startup (not hardcoded to 10000, so it doesn't
+# drift out of sync if the XML changes) - the "Earth reserve" in
+# split_reserve().
 food_store_initial_level = state["modules"]["Food_Store"]["properties"]["currentLevel"]
 
-# Cuenta eventos de mantenimiento automatico entre filas impresas en vez de
-# imprimir uno por evento - con --print-every grande, imprimir cada evento
-# (cada ~30 ticks por defecto) inunda la pantalla entre filas de datos. Solo
-# se imprimen en modo --modules (vista detallada en vivo); en la vista de
-# mision por defecto, esta informacion vive en el reporte HTML final.
+# Counts automatic-maintenance events between printed rows instead of
+# printing one per event - with a large --print-every, printing every event
+# (every ~30 ticks by default) floods the screen between data rows. Only
+# printed in --modules mode (live detailed view); in the default mission
+# view, this information lives in the final HTML report instead.
 maintenance_counts = {"cleaning": 0, "maintenance": 0, "filter_cleaning": 0, "nozzle": 0}
 
-# Serie temporal de TODOS los modulos (no solo los seleccionados con
-# --modules), muestreada cada --print-every ticks, para el reporte HTML
-# final - ver src/html_report.py. Se recoge siempre (incluso en modo
-# --modules, aunque solo se use si no hay --modules) porque es barato
-# (columns() no toca BioSim, es puro estado Python) y mantiene el codigo
-# simple en vez de tener dos caminos de recoleccion distintos.
+# Time series for ALL modules (not just the ones selected with --modules),
+# sampled every --print-every ticks, for the final HTML report - see
+# src/html_report.py. Always collected (even in --modules mode, though only
+# used if --modules wasn't given) because it's cheap (columns() doesn't
+# touch BioSim, it's pure Python state) and keeps the code simple instead of
+# having two separate collection paths.
 module_series = {module.NAME: [] for module in ALL_MODULES}
 
-# La fuga de store no pertenece a ningun modulo concreto (puede apuntar a
-# cualquiera de los 8 stores de REAL_STORES), asi que su FaultTimer vive aqui
-# en el driver en vez de dentro de una clase - ver src/modulos/malfunctions.py.
+# The store leak doesn't belong to any specific module (it can target any
+# of REAL_STORES' 8 stores), so its FaultTimer lives here in the driver
+# instead of inside a class - see src/modulos/malfunctions.py.
 leak_timer = FaultTimer()
 
-# Mismo motivo: FreezeDried_Food_Injector no tiene una clase Python propia
-# (no hay ningun modulo de este proyecto que lo controle), asi que tambien
-# vive en el driver.
+# Same reason: FreezeDried_Food_Injector has no Python class of its own (no
+# module in this project controls it), so it also lives in the driver.
 earth_supply_timer = FaultTimer()
 
-# Mismo motivo otra vez: VCCR (el reciclador de CO2 de cabina, nativo, always-
-# open) tampoco tiene clase Python propia - no confundir con co2_capturer's
-# _vccr_fault, que es sobre martian_CO2_capturer.
+# Same reason again: the VCCR (the native, always-open cabin CO2 recycler)
+# also has no Python class of its own - not to be confused with
+# co2_capturer's own _vccr_fault, which is about martian_CO2_capturer.
 life_support_co2_timer = FaultTimer()
 
-# Waste_Incinerator no tiene clase Python propia (nadie llama a set_flow
-# sobre el desde este proyecto), asi que su FaultTimer vive aqui en el
-# driver, igual que earth_supply_timer/life_support_co2_timer arriba.
-# Fusarium_Fermenter (F2) es distinto: SI tiene clase propia
-# (fusarium_fermenter.py) que llama a set_flow cada tick, asi que su
-# FaultTimer vive DENTRO de esa clase (ver FusariumFermenter._shutdown_fault)
-# - dispararlo desde fuera sin que la clase lo sepa corrompe el modulo (ver
-# el comentario en fusarium_fermenter.py.__init__).
+# Waste_Incinerator has no Python class of its own (nothing in this project
+# calls set_flow on it), so its FaultTimer lives here in the driver, same as
+# earth_supply_timer/life_support_co2_timer above.
+# Fusarium_Fermenter (F2) is different: it DOES have its own class
+# (fusarium_fermenter.py) that calls set_flow every tick, so its FaultTimer
+# lives INSIDE that class (see FusariumFermenter._shutdown_fault) -
+# triggering it from outside without the class knowing would corrupt the
+# module (see the comment in fusarium_fermenter.py.__init__).
 incinerator_shutdown_timer = FaultTimer()
 
-# Duracion OPCIONAL para la perdida de capacidad (por defecto, sin
-# --capacity-loss-duration, no se repara sola - mismo comportamiento nativo
-# que ya tenia). Solo se usa si el usuario pide una duracion.
+# OPTIONAL duration for the capacity loss (by default, without
+# --capacity-loss-duration, it never self-repairs - same native behavior it
+# already had). Only used if the user asks for a duration.
 capacity_loss_timer = FaultTimer()
 
 FERMENTERS_BY_TARGET = {"f1": fermenter, "f2": fusarium}
 
-# Comprobado cada tick (no solo en las filas impresas cada --print-every, y
-# no solo en modo mision - mission_row() ni se llama en --modules) para que
-# una muerte se vea en el momento exacto en que ocurre, sin depender de que
-# coincida con una fila impresa.
+# Checked every tick (not just on the rows printed every --print-every, and
+# not just in mission mode - mission_row() isn't even called in --modules)
+# so a death shows up the exact moment it happens, without depending on it
+# coinciding with a printed row.
 crew_alive_before, crew_total = crew_alive_count(state)
 
 for t in range(1, args.ticks + 1):
@@ -444,12 +446,12 @@ for t in range(1, args.ticks + 1):
     if args.fusarium_shutdown and t == args.fusarium_shutdown_tick:
         print(f"      >>> fusarium shutdown: triggered at tick {t} "
               f"(duration={args.fusarium_shutdown_duration}, intensity={args.fusarium_shutdown_intensity})")
-        # A diferencia de earth-supply/leak/life-support-co2 (sin clase
-        # Python propia), Fusarium_Fermenter SI tiene una - fusarium.py -
-        # y su apply() necesita saber que esta averiado para no llamar a
-        # set_flow mientras tanto (ver FusariumFermenter._shutdown_fault).
-        # Por eso se dispara a traves del objeto, no de un FaultTimer suelto
-        # aqui en el driver como los demas.
+        # Unlike earth-supply/leak/life-support-co2 (no Python class of
+        # their own), Fusarium_Fermenter DOES have one - fusarium.py - and
+        # its apply() needs to know it's down so it doesn't call set_flow
+        # meanwhile (see FusariumFermenter._shutdown_fault). That's why it's
+        # triggered through the object, not a loose FaultTimer here in the
+        # driver like the others.
         fusarium.trigger_shutdown(sim_id, args.fusarium_shutdown_duration,
                                    _malf_intensity(args.fusarium_shutdown_intensity))
 
@@ -474,18 +476,18 @@ for t in range(1, args.ticks + 1):
         maintenance_counts["maintenance"] += 1
     if filter_cleaning_before >= args.filter_clean_every:
         maintenance_counts["filter_cleaning"] += 1
-    # nozzle_before >= threshold ya NO implica que se haya reparado de
-    # verdad este tick - un atasco (--nozzle-jam sin --nozzle-jam-duration,
-    # o con duration mientras no expire) SUSPENDE el disparo rutinario (ver
-    # trigger_nozzle_jam en printer_3d.py), asi que el umbral puede
-    # cumplirse tick tras tick sin que pase nada. Comprobar en su lugar que
-    # el contador realmente bajo respecto al inicio del tick detecta una
-    # reparacion real por cualquiera de sus tres vias (rutina, duration
-    # propia, o llamada manual) - OJO, una reparacion rutinaria dentro de
-    # apply() lo deja en 1 (el reset a 0 ocurre ANTES del incremento
-    # incondicional de ese mismo tick), no en 0 como la via de duration/
-    # manual (que ocurre DESPUES) - por eso se compara "bajo" en vez de
-    # "igual a 0", que se perderia el caso rutinario.
+    # nozzle_before >= threshold no longer implies a real repair happened
+    # this tick - a jam (--nozzle-jam without --nozzle-jam-duration, or with
+    # a duration that hasn't expired yet) SUSPENDS the routine trigger (see
+    # trigger_nozzle_jam in printer_3d.py), so the threshold can be met tick
+    # after tick without anything happening. Checking instead that the
+    # counter actually dropped relative to the start of the tick catches a
+    # real repair via any of its three paths (routine, its own duration, or
+    # a manual call) - CAUTION: a routine repair inside apply() leaves it at
+    # 1 (the reset to 0 happens BEFORE that same tick's unconditional
+    # increment), not at 0 like the duration/manual path (which happens
+    # AFTER) - that's why it compares "dropped" instead of "equals 0", which
+    # would miss the routine case.
     if printer.ticks_since_maintenance < nozzle_before:
         maintenance_counts["nozzle"] += 1
 
@@ -494,8 +496,8 @@ for t in range(1, args.ticks + 1):
 
     crew_alive_now, crew_total = crew_alive_count(state)
     if crew_alive_now < crew_alive_before:
-        print(f"      >>> TRIPULANTE(S) FALLECIDO(S) en tick {t}: "
-              f"{crew_alive_now}/{crew_total} vivos (antes {crew_alive_before}/{crew_total})")
+        print(f"      >>> CREW MEMBER(S) DIED at tick {t}: "
+              f"{crew_alive_now}/{crew_total} alive (before {crew_alive_before}/{crew_total})")
     crew_alive_before = crew_alive_now
 
     for module in ACTIVE_MODULES:
@@ -523,22 +525,22 @@ for t in range(1, args.ticks + 1):
             maintenance_counts = {k: 0 for k in maintenance_counts}
     else:
         row = mission_row(t, state)
-        # food_liof/food_impr llegan como flujo instantaneo de este tick;
-        # se convierten aqui en acumulado desde el inicio de la mision antes
-        # de guardar/imprimir la fila (ver comentario de CUMULATIVE_COLUMNS
-        # en src/reporting.py). food_consumed, en cambio, YA llega acumulado
-        # desde BioSim (ver el comentario de mission_row en reporting.py) -
-        # nada que sumar aqui, solo se guarda tal cual.
+        # food_liof/food_impr arrive as this tick's instantaneous flow;
+        # they're turned here into a running total since mission start
+        # before saving/printing the row (see the CUMULATIVE_COLUMNS
+        # comment in src/reporting.py). food_consumed, by contrast, ALREADY
+        # arrives accumulated from BioSim (see mission_row's comment in
+        # reporting.py) - nothing to add here, it's saved as-is.
         food_liof_total += row["food_liof"]
         food_impr_total += row["food_impr"]
         row["food_liof"] = food_liof_total
         row["food_impr"] = food_impr_total
         row["food_earth"], row["food_prod"] = split_reserve(
             food_store_initial_level, food_liof_total, food_impr_total, row["food"])
-        # co2_vccr/co2_incinerador: mismo patron de acumulado que food_liof/
-        # food_impr arriba - ver el comentario de mission_row en
-        # src/reporting.py (solo hace falta para success_metrics(), no se
-        # imprimen en la tabla de mision).
+        # co2_vccr/co2_incinerador: same accumulation pattern as food_liof/
+        # food_impr above - see mission_row's comment in src/reporting.py
+        # (only needed for success_metrics(), not printed in the mission
+        # table).
         co2_vccr_total += row["co2_vccr"]
         co2_incinerador_total += row["co2_incinerador"]
         row["co2_vccr"] = co2_vccr_total
@@ -551,34 +553,34 @@ for t in range(1, args.ticks + 1):
             print_row(row, widths, groups=MISSION_COLUMN_GROUPS)
 
     if print_this_tick:
-        # OJO orden: columns() primero, reset_window() despues - al reves
-        # (como estaba antes), module_series (la fuente de las tablas por
-        # modulo del reporte HTML) leia columns() ya reseteado, asi que
-        # "prod"/"reject"/"dish" salian siempre vacios/0 en el HTML aunque
-        # la consola (print_module_row, que si llama a columns() antes del
-        # reset) los mostrara bien.
+        # CAUTION order: columns() first, reset_window() after - the other
+        # way around (as it was before), module_series (the source for the
+        # HTML report's per-module tables) read columns() already reset, so
+        # "prod"/"reject"/"dish" always came out empty/0 in the HTML even
+        # though the console (print_module_row, which calls columns()
+        # before the reset) showed them correctly.
         for module in ALL_MODULES:
             module_series[module.NAME].append({"tick": t, **module.columns()})
         printer.reset_window()
 
 if not selected:
-    bienestar_riesgo = wellbeing.risk
+    wellbeing_risk = wellbeing.risk
     last = rows[-1]
-    print(f"Tripulacion: {last['crew']} vivos")
-    print(f"Comida: {last['food']:.1f} kg  (reserva Tierra: {last['food_earth']:.1f}, "
-          f"producido: {last['food_prod']:.1f})")
-    print(f"Riesgo wellbeing (CrewWellbeing): {bienestar_riesgo:.1f}%")
+    print(f"Crew: {last['crew']} alive")
+    print(f"Food: {last['food']:.1f} kg  (Earth reserve: {last['food_earth']:.1f}, "
+          f"produced: {last['food_prod']:.1f})")
+    print(f"Wellbeing risk (CrewWellbeing): {wellbeing_risk:.1f}%")
 
     metrics = success_metrics(module_series, rows)
-    print_section_title("CRITERIOS DE EXITO (cadena ISRU)")
+    print_section_title("SUCCESS CRITERIA (ISRU chain)")
     for label, key, unit in [
-        ("Eficiencia conversion CO2->alimento", "co2_conversion_efficiency", "kg bioink / mol CO2"),
-        ("Autonomia energetica (CO2 marciano/energia)", "martian_energy", "mol CO2 / Wh"),
-        ("Ratio de cierre del ciclo CO2 (F1<->F2)", "co2_cycle", "%"),
+        ("CO2->food conversion efficiency", "co2_conversion_efficiency", "kg bioink / mol CO2"),
+        ("Energy autonomy (martian CO2/energy)", "martian_energy", "mol CO2 / Wh"),
+        ("CO2 cycle closure ratio (F1<->F2)", "co2_cycle", "%"),
     ]:
         value = metrics[key]
         if value is None:
-            print(f"  {label:<44} n/a (0 en --baseline, la cadena ISRU no corre)")
+            print(f"  {label:<44} n/a (0 in --baseline, the ISRU chain doesn't run)")
         elif unit == "%":
             print(f"  {label:<44} {value * 100:.1f}%")
         else:
@@ -587,6 +589,6 @@ if not selected:
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
     write_report(args.report, meta, rows, module_series,
                  extra_legends={Printer3D.NAME: dish_name_legend()})
-    print(f"Reporte completo (tablas + graficas de tendencia): {args.report}")
+    print(f"Full report (tables + trend charts): {args.report}")
 
 print(f"Simulation finished: {args.ticks} ticks.")

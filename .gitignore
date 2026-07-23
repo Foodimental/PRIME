@@ -2,5 +2,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 reports/
-reporte_*.html
+mission_report_*.html
 monte_carlo_results.csv
