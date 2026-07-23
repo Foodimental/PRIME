@@ -1,64 +1,63 @@
 # src/html_report.py
-"""Reporte final de mision: un .html autocontenido (sin dependencias
-externas ni conexion a internet) con la vision de mision y una seccion por
-cada modulo activo con su propia serie temporal.
+"""Final mission report: a self-contained .html (no external dependencies,
+no internet connection) with the mission overview and one section per active
+module with its own time series.
 
-Mayormente TABLAS (como las que ya se ven en consola), mas graficas de
-tendencia para los stores principales de mision (comida, autosuficiencia,
-agua, potencia, residuos, aire) - las tablas dan valores exactos y se leen
-mejor cuando hay muchas columnas por modulo; las graficas se reservan para
-lo que de verdad se beneficia de ver una forma/tendencia de un vistazo. Un
-glosario COMPACTO y plegable por seccion (no uno global) explica las
-claves cortas tipo "co2_cap"/"filt_eff" justo donde se usan.
+Mostly TABLES (like the ones already shown in the console), plus trend
+charts for the main mission stores (food, self-sufficiency, water, power,
+waste, air) - tables give exact values and read better when a module has
+many columns; charts are reserved for what genuinely benefits from seeing a
+shape/trend at a glance. A COMPACT, collapsible glossary per section (not
+one global one) explains short keys like "co2_cap"/"filt_eff" right where
+they're used.
 
-Este modulo no sabe nada de modulos concretos (co2_capturer, printer_3d,
-...) - solo consume listas de dicts {tick, **columns()} igual que
-reporting.py consume columns() sin conocer el modulo, para no tener que
-tocar este fichero cada vez que se anade un modulo nuevo."""
+This module doesn't know anything about specific modules (co2_capturer,
+printer_3d, ...) - it only consumes lists of dicts {tick, **columns()} the
+same way reporting.py consumes columns() without knowing the module, so this
+file doesn't need to be touched every time a new module is added."""
 import base64
 import io
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")  # sin display/X server - solo renderiza a PNG en memoria
+matplotlib.use("Agg")  # no display/X server - only renders to PNG in memory
 import matplotlib.pyplot as plt
 
 from .reporting import (
     self_sufficiency_stats, success_metrics, CUMULATIVE_COLUMNS, COLUMN_LEGEND, SELF_SUFFICIENCY_WINDOW,
 )
 
-# Nombres legibles para las secciones de modulo - los NAME de cada clase son
-# identificadores snake_case (co2_capturer, crew_wellbeing...), no
-# titulos pensados para un lector. Solo cubre los modulos que existen hoy;
-# uno nuevo cae al fallback automatico (_pretty_name) sin romper nada.
+# Readable names for module sections - each class's NAME is a snake_case
+# identifier (co2_capturer, crew_wellbeing...), not a reader-facing title.
+# Only covers the modules that exist today; a new one falls back
+# automatically to _pretty_name without breaking anything.
 MODULE_TITLES = {
-    "co2_capturer": "Captador de CO2",
-    "filter_compressor": "Compresor-Filtro",
-    "cupriavidus_fermenter": "Fermentador F1 (Cupriavidus necator)",
-    "fusarium_fermenter": "Fermentador F2 (Fusarium venenatum)",
-    "bioink_processing": "Procesado de Biotinta",
-    "bioink_blend": "Mezcla de Biotinta",
-    "printer_3d": "Impresora 3D",
-    "hygiene_grey_water": "Higiene / Agua Gris",
-    "crew_wellbeing": "Bienestar de la Tripulacion",
-    "power_backup": "Backup de Energia (Solar)",
-    "potable_water_backup": "Backup de Agua Potable",
+    "co2_capturer": "CO2 Capturer",
+    "filter_compressor": "Filter-Compressor",
+    "cupriavidus_fermenter": "F1 Fermenter (Cupriavidus necator)",
+    "fusarium_fermenter": "F2 Fermenter (Fusarium venenatum)",
+    "bioink_processing": "Bioink Processing",
+    "bioink_blend": "Bioink Blend",
+    "printer_3d": "3D Printer",
+    "hygiene_grey_water": "Hygiene / Grey Water",
+    "crew_wellbeing": "Crew Wellbeing",
+    "power_backup": "Power Backup (Solar)",
+    "potable_water_backup": "Potable Water Backup",
 }
 
 
 def _pretty_name(name):
     return MODULE_TITLES.get(name, name.replace("_", " ").title())
 
-# Marca del proyecto: morado + dorado. El dorado (#ffd880) es demasiado
-# claro para leerse como linea fina sobre fondo claro (mismo problema que
-# la skill de dataviz ya senala para su propio slot "yellow" - contraste
-# sub-3:1), asi que en graficas se usa solo como acento de UI (fondos,
-# hover, chips); para lineas de datos se usa un ambar mas oscuro de la
-# misma familia (#c98500, el mismo paso "yellow" que la skill valida para
-# modo oscuro, aqui reaprovechado por legibilidad en claro).
-BRAND_PRIMARY = "#6b558e"   # morado - acento principal (titulos, valores destacados)
-BRAND_ACCENT = "#ffd880"    # dorado - acento de UI (fondos, hover, chips)
-BRAND_ACCENT_LINE = "#c98500"  # ambar oscuro - variante del dorado apta para lineas de datos
+# Project brand: purple + gold. Gold (#ffd880) is too light to read as a thin
+# line on a light background (the same issue the dataviz skill flags for its
+# own "yellow" slot - sub-3:1 contrast), so in charts it's only used as a UI
+# accent (backgrounds, hover, chips); for data lines a darker amber from the
+# same family is used (#c98500, the same "yellow" step the skill validates
+# for dark mode, reused here for light-mode legibility).
+BRAND_PRIMARY = "#6b558e"   # purple - main accent (titles, highlighted values)
+BRAND_ACCENT = "#ffd880"    # gold - UI accent (backgrounds, hover, chips)
+BRAND_ACCENT_LINE = "#c98500"  # dark amber - gold variant fit for data lines
 
 SURFACE = "#fcfcfb"
 PAGE = "#f9f9f7"
@@ -90,29 +89,29 @@ def _style_axes(ax):
 
 def _fig_to_base64(fig):
     buf = io.BytesIO()
-    # dpi alto (~2x lo que pediria el tamano en pantalla) a proposito: la
-    # imagen se muestra con width:100% en CSS, asi que en pantallas HiDPI/
-    # Retina (2-3 px fisicos por px CSS) una imagen renderizada a 110dpi se
-    # ve borrosa al ampliarla - sobre-renderizar y dejar que el navegador
-    # reduzca es la tecnica estandar de "retina asset", nunca al reves.
+    # High dpi (~2x what on-screen size would call for) on purpose: the
+    # image is shown at width:100% in CSS, so on HiDPI/Retina screens (2-3
+    # physical px per CSS px) an image rendered at 110dpi looks blurry when
+    # scaled up - over-rendering and letting the browser downscale is the
+    # standard "retina asset" technique, never the other way around.
     fig.savefig(buf, format="png", dpi=220, facecolor=fig.get_facecolor(), bbox_inches="tight")
     plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def line_chart(x, series, title, ylabel, figsize=(6.4, 3.2), hlines=None):
-    """Grafica de lineas de una o varias series sobre el mismo eje (un solo
-    eje siempre). `series`: dict ordenado {nombre: [valores]}. `hlines`:
-    lista opcional de (valor, etiqueta, color) para lineas de referencia.
+    """Line chart of one or more series on the same axis (always a single
+    axis). `series`: ordered dict {name: [values]}. `hlines`: optional list
+    of (value, label, color) for reference lines.
 
-    Estilo matplotlib por defecto a proposito (fondo blanco, colores del
-    ciclo estandar, sin nada de marca) - pedido explicitamente para que las
-    graficas del reporte de mision se parezcan a las del proyecto anterior
-    (tests/test_integration.py -> graficar_integration, ver
-    plots/resultados_integration.png alli: un grid denso de paneles
-    sencillos, no graficas "disenadas"). No usa _style_axes/CATEGORICAL
-    (la paleta de marca) a proposito - monte_carlo_report.py sigue usando
-    esas para sus propias graficas, sin tocar."""
+    Default matplotlib style on purpose (white background, standard cycle
+    colors, no branding at all) - explicitly requested so the mission
+    report's charts look like the previous project's (tests/
+    test_integration.py -> graficar_integration, see
+    plots/resultados_integration.png there: a dense grid of plain panels,
+    not "designed" charts). Deliberately doesn't use _style_axes/CATEGORICAL
+    (the brand palette) - monte_carlo_report.py still uses those for its own
+    charts, untouched."""
     fig, ax = plt.subplots(figsize=figsize, facecolor="white")
     ax.grid(True, color="#e6e6e6", linewidth=0.7, zorder=0)
     ax.set_axisbelow(True)
@@ -133,23 +132,23 @@ def line_chart(x, series, title, ylabel, figsize=(6.4, 3.2), hlines=None):
 
 def _fmt(value):
     if isinstance(value, bool):
-        return "si" if value else ""
+        return "yes" if value else ""
     if isinstance(value, float):
         return f"{value:.2f}"
     return "" if value is None else str(value)
 
 
 def dict_table(headers, rows_of_dicts, keys=None, header_titles=None):
-    """Tabla HTML generica a partir de una lista de dicts - headers son las
-    etiquetas de columna, keys (si se da) el orden/subset de claves a leer
-    de cada dict (por defecto, las keys del primer dict). header_titles
-    (opcional, mismo orden que headers): texto de tooltip nativo del
-    navegador por columna - para las claves cortas tipo "co2_cap" que se
-    entienden mejor con el glosario a mano (ver _legend_html) sin tener que
-    ensanchar la tabla con nombres largos. Envuelta en un div con scroll
-    horizontal propio porque algunos modulos tienen muchas columnas."""
+    """Generic HTML table from a list of dicts - headers are the column
+    labels, keys (if given) the order/subset of keys to read from each dict
+    (defaults to the first dict's keys). header_titles (optional, same
+    order as headers): native browser tooltip text per column - for short
+    keys like "co2_cap" that are better understood with the glossary at
+    hand (see _legend_html) without having to widen the table with long
+    names. Wrapped in a div with its own horizontal scroll because some
+    modules have many columns."""
     if not rows_of_dicts:
-        return "<p><em>Sin datos.</em></p>"
+        return "<p><em>No data.</em></p>"
     keys = keys or list(rows_of_dicts[0].keys())
     header_titles = header_titles or [None] * len(headers)
     thead = "".join(
@@ -165,180 +164,180 @@ def dict_table(headers, rows_of_dicts, keys=None, header_titles=None):
 
 
 def _metric_table(headers, rows_of_tuples):
-    """Tabla mas simple a partir de tuplas ya formateadas (metric, val1,
-    val2, ...) - para los bloques tipo "Mission summary" donde cada fila es
-    una metrica distinta, no una serie temporal."""
+    """Simpler table from already-formatted tuples (metric, val1, val2,
+    ...) - for blocks like "Mission summary" where each row is a distinct
+    metric, not a time series."""
     thead = "".join(f"<th>{h}</th>" for h in headers)
     body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows_of_tuples)
     return f'<div class="table-wrap"><table><thead><tr>{thead}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def _mission_summary_tables(rows):
-    """Recrea el bloque de texto que antes se imprimia en consola
-    (print_mission_summary) como tablas HTML - min/max/final, origen de la
-    comida, reserva restante, autosuficiencia."""
+    """Recreates the text block that used to be printed to the console
+    (print_mission_summary) as HTML tables - min/max/final, food origin,
+    remaining reserve, self-sufficiency."""
     summary_rows = []
     for key in MISSION_NUMERIC_KEYS:
         values = [r[key] for r in rows]
         summary_rows.append((key, f"{min(values):.1f}", f"{max(values):.1f}", f"{values[-1]:.1f}"))
-    summary_rows.append(("Ticks simulados", "", "", str(len(rows))))
-    summary_rows.append(("Tripulacion al final", "", "", rows[-1]["crew"]))
-    summary_html = _metric_table(["Metrica", "Min", "Max", "Final"], summary_rows)
+    summary_rows.append(("Simulated ticks", "", "", str(len(rows))))
+    summary_rows.append(("Final crew", "", "", rows[-1]["crew"]))
+    summary_html = _metric_table(["Metric", "Min", "Max", "Final"], summary_rows)
 
     last = rows[-1]
     totals = {key: last[key] for key in CUMULATIVE_COLUMNS}
     combined = sum(totals.values())
     source_rows = [(key, f"{totals[key]:.1f}", f"{totals[key] / combined * 100 if combined else 0:.1f}%")
                     for key in CUMULATIVE_COLUMNS]
-    source_html = _metric_table(["Origen", "Total", "%"], source_rows)
+    source_html = _metric_table(["Source", "Total", "%"], source_rows)
 
-    reserve_html = _metric_table(["Reserva", "Restante"], [
-        ("Tierra", f"{last['food_earth']:.1f}"),
-        ("Producido", f"{last['food_prod']:.1f}"),
+    reserve_html = _metric_table(["Reserve", "Remaining"], [
+        ("Earth", f"{last['food_earth']:.1f}"),
+        ("Produced", f"{last['food_prod']:.1f}"),
     ])
 
     stats = self_sufficiency_stats(rows)
     if stats["ticks_to_self_sufficiency"] == 0:
-        cruce = "ya alcanzada"
+        crossover = "already reached"
     elif stats["ticks_to_self_sufficiency"] is None:
-        cruce = "no alcanzada al ritmo actual"
+        crossover = "not reached at current pace"
     else:
-        cruce = f"tick {last['tick'] + stats['ticks_to_self_sufficiency']:.0f}"
-    buffer_txt = "n/a" if stats["buffer_ticks"] is None else f"{stats['buffer_ticks'] / 24:.0f} dias"
-    autosuf_html = _metric_table(["Autosuficiencia", "Valor"], [
-        ("Ritmo producido (media mision completa)", f"{stats['produced_rate_total']:.2f} /tick"),
-        ("Ritmo consumido (media mision completa)", f"{stats['consumed_rate_total']:.2f} /tick"),
-        (f"Ritmo producido (ultimos {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
+        crossover = f"tick {last['tick'] + stats['ticks_to_self_sufficiency']:.0f}"
+    buffer_txt = "n/a" if stats["buffer_ticks"] is None else f"{stats['buffer_ticks'] / 24:.0f} days"
+    selfsuf_html = _metric_table(["Self-sufficiency", "Value"], [
+        ("Produced rate (full mission mean)", f"{stats['produced_rate_total']:.2f} /tick"),
+        ("Consumed rate (full mission mean)", f"{stats['consumed_rate_total']:.2f} /tick"),
+        (f"Produced rate (last {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
          f"{stats['produced_rate']:.2f} /tick"),
-        (f"Ritmo consumido (ultimos {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
+        (f"Consumed rate (last {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
          f"{stats['consumed_rate']:.2f} /tick"),
-        ("Ratio acumulado (mision completa)", f"{stats['ratio_total']:.1f}%"),
-        (f"Ratio reciente (ultimos {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
+        ("Accumulated ratio (full mission)", f"{stats['ratio_total']:.1f}%"),
+        (f"Recent ratio (last {min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)} ticks)",
          f"{stats['ratio_window']:.1f}%"),
-        ("Cruce autosuficiencia", cruce),
-        ("Reserva de emergencia", buffer_txt),
+        ("Self-sufficiency crossover", crossover),
+        ("Emergency reserve", buffer_txt),
     ])
 
-    return summary_html, source_html, reserve_html, autosuf_html
+    return summary_html, source_html, reserve_html, selfsuf_html
 
 
 def _success_metrics_table(module_series, mission_rows):
-    """Tabla de las 3 metricas de 'exito' de la cadena ISRU completa (ver
-    reporting.success_metrics) - None (--baseline, esos modulos nunca
-    tickean) se muestra como 'n/a' en vez de un 0 enganoso."""
+    """Table of the full ISRU chain's 3 'success' metrics (see
+    reporting.success_metrics) - None (--baseline, those modules never tick)
+    is shown as 'n/a' instead of a misleading 0."""
     metrics = success_metrics(module_series, mission_rows)
     rows = []
     for label, key, unit in [
-        ("Eficiencia conversion CO2 -> alimento", "co2_conversion_efficiency", "kg bioink / mol CO2"),
-        ("Autonomia energetica (CO2 marciano / energia)", "energia_marciana", "mol CO2 / Wh"),
-        ("Ratio de cierre del ciclo CO2 (F1 <-> F2)", "ciclo_co2", "%"),
+        ("CO2 -> food conversion efficiency", "co2_conversion_efficiency", "kg bioink / mol CO2"),
+        ("Energy autonomy (Martian CO2 / energy)", "martian_energy", "mol CO2 / Wh"),
+        ("CO2 cycle closure ratio (F1 <-> F2)", "co2_cycle", "%"),
     ]:
         value = metrics[key]
         if value is None:
-            valor_txt = "n/a"
+            value_txt = "n/a"
         elif unit == "%":
-            valor_txt = f"{value * 100:.1f}%"
+            value_txt = f"{value * 100:.1f}%"
         else:
-            valor_txt = f"{value:.4f}"
-        rows.append((label, valor_txt, "" if value is None else unit))
-    return _metric_table(["Criterio de exito", "Valor", "Unidad"], rows)
+            value_txt = f"{value:.4f}"
+        rows.append((label, value_txt, "" if value is None else unit))
+    return _metric_table(["Success criterion", "Value", "Unit"], rows)
 
 
 def _mission_charts(rows, module_series=None):
-    """Tendencias de mision: comida, autosuficiencia, y los stores
-    principales de soporte vital (agua, potencia, residuos, aire) - el
-    resto del detalle (min/max/final, origen, reserva...) va en tablas, ver
-    _mission_summary_tables.
+    """Mission trends: food, self-sufficiency, and the main life-support
+    stores (water, power, waste, air) - the rest of the detail (min/max/
+    final, origin, reserve...) goes in tables, see _mission_summary_tables.
 
-    Agua potable y Potencia anaden una segunda linea con el nivel del store
-    de backup correspondiente (ver power_backup.py/potable_water_backup.py)
-    cuando ese modulo esta presente en module_series - se lee de ahi (no de
-    rows, que no lleva backup_lvl) y con el mismo tick de muestreo del
-    modulo (--print-every, mas espaciado que rows) para que ambas lineas
-    compartan un unico eje x consistente; main_lvl del propio modulo
-    sustituye a water/power de rows por el mismo motivo. Sin ese modulo
-    (p.ej. tests que pasan module_series={}), cae al comportamiento previo
-    de una sola linea sobre rows."""
+    Potable water and Power add a second line with the corresponding backup
+    store's level (see power_backup.py/potable_water_backup.py) when that
+    module is present in module_series - read from there (not from rows,
+    which doesn't carry backup_lvl) and at that module's own sampling tick
+    (--print-every, more spaced out than rows) so both lines share a single
+    consistent x axis; the module's own main_lvl replaces rows' water/power
+    for the same reason. Without that module (e.g. tests that pass
+    module_series={}), it falls back to the previous single-line-over-rows
+    behavior."""
     ticks = [r["tick"] for r in rows]
     charts = []
     module_series = module_series or {}
 
-    charts.append(("Comida disponible", line_chart(
+    charts.append(("Available food", line_chart(
         ticks, {
             "food": [r["food"] for r in rows],
             "food_earth": [r["food_earth"] for r in rows],
             "food_prod": [r["food_prod"] for r in rows],
-        }, "Comida Disponible (total / reserva Tierra / producido)", "kg (Food_Store)")))
+        }, "Available Food (total / Earth reserve / produced)", "kg (Food_Store)")))
 
     ratios = [100 * r["food_impr"] / r["food_consumed"] if r["food_consumed"] else 0.0 for r in rows]
-    charts.append(("Autosuficiencia", line_chart(
-        ticks, {"autosuficiencia": ratios}, "Ratio de Autosuficiencia Acumulada", "%",
-        hlines=[(100.0, "100% (autosuficiente)", STATUS_GOOD)])))
+    charts.append(("Self-sufficiency", line_chart(
+        ticks, {"self_sufficiency": ratios}, "Accumulated Self-Sufficiency Ratio", "%",
+        hlines=[(100.0, "100% (self-sufficient)", STATUS_GOOD)])))
 
     water_backup = module_series.get("potable_water_backup")
     if water_backup:
         wticks = [r["tick"] for r in water_backup]
-        charts.append(("Agua potable", line_chart(
+        charts.append(("Potable water", line_chart(
             wticks, {
                 "water": [r["main_lvl"] for r in water_backup],
                 "backup": [r["backup_lvl"] for r in water_backup],
-            }, "Agua Potable (principal / backup)", "L (Potable_Water_Store)")))
+            }, "Potable Water (main / backup)", "L (Potable_Water_Store)")))
     else:
-        charts.append(("Agua potable", line_chart(
-            ticks, {"water": [r["water"] for r in rows]}, "Agua Potable", "L (Potable_Water_Store)")))
+        charts.append(("Potable water", line_chart(
+            ticks, {"water": [r["water"] for r in rows]}, "Potable Water", "L (Potable_Water_Store)")))
 
     power_backup = module_series.get("power_backup")
     if power_backup:
         pticks = [r["tick"] for r in power_backup]
-        charts.append(("Potencia", line_chart(
+        charts.append(("Power", line_chart(
             pticks, {
                 "power": [r["main_lvl"] for r in power_backup],
                 "backup": [r["backup_lvl"] for r in power_backup],
-            }, "Potencia Disponible (principal / backup)", "W (General_Power_Store)")))
+            }, "Available Power (main / backup)", "W (General_Power_Store)")))
     else:
-        charts.append(("Potencia", line_chart(
-            ticks, {"power": [r["power"] for r in rows]}, "Potencia Disponible", "W (General_Power_Store)")))
+        charts.append(("Power", line_chart(
+            ticks, {"power": [r["power"] for r in rows]}, "Available Power", "W (General_Power_Store)")))
 
-    charts.append(("Residuos", line_chart(
+    charts.append(("Waste", line_chart(
         ticks, {"dry_waste": [r["dry_waste"] for r in rows], "dirty_water": [r["dirty_water"] for r in rows]},
-        "Residuos Acumulados en Cabina", "kg / L")))
+        "Accumulated Cabin Waste", "kg / L")))
 
-    charts.append(("Aire de cabina", line_chart(
+    charts.append(("Cabin air", line_chart(
         ticks, {"o2_pct": [r["o2_pct"] for r in rows], "co2_pct": [r["co2_pct"] for r in rows]},
-        "O2 / CO2 en Cabina", "%")))
+        "Cabin O2 / CO2", "%")))
 
     crew_total = rows[0]["crew_total"]
-    charts.append(("Tripulacion viva", line_chart(
-        ticks, {"crew_alive": [r["crew_alive"] for r in rows]}, "Tripulacion Viva", "personas",
-        hlines=[(crew_total, f"{crew_total} (dotacion inicial)", STATUS_GOOD)])))
+    charts.append(("Crew alive", line_chart(
+        ticks, {"crew_alive": [r["crew_alive"] for r in rows]}, "Crew Alive", "people",
+        hlines=[(crew_total, f"{crew_total} (initial crew)", STATUS_GOOD)])))
 
     return charts
 
 
 def _glossary_html(keys, open_by_default=False):
-    """Glosario COMPACTO y plegable (native <details>, sin JS) de solo las
-    claves relevantes a la seccion donde se inserta - reusa COLUMN_LEGEND de
-    reporting.py, mismo glosario que ya se ve en consola (print_legend).
-    Uno pequeno por seccion en vez de un glosario gigante al principio: mas
-    facil de mirar sin perder el sitio en la seccion que se esta leyendo."""
+    """COMPACT, collapsible glossary (native <details>, no JS) of only the
+    keys relevant to the section it's inserted into - reuses COLUMN_LEGEND
+    from reporting.py, the same glossary already shown in the console
+    (print_legend). One small glossary per section instead of one giant one
+    up front: easier to check without losing your place in the section
+    you're reading."""
     keys = [k for k in dict.fromkeys(keys) if k not in ("tick", "crew")]
     if not keys:
         return ""
     items = "".join(
-        f"<li><code>{key}</code> &mdash; {COLUMN_LEGEND.get(key, '(sin descripcion)')}</li>"
+        f"<li><code>{key}</code> &mdash; {COLUMN_LEGEND.get(key, '(no description)')}</li>"
         for key in keys
     )
     open_attr = " open" if open_by_default else ""
-    return f'<details class="glossary"{open_attr}><summary>Glosario</summary><ul>{items}</ul></details>'
+    return f'<details class="glossary"{open_attr}><summary>Glossary</summary><ul>{items}</ul></details>'
 
 
 def _mapping_glossary_html(title, mapping):
-    """Glosario generico key->descripcion, mismo estilo visual que
-    _glossary_html pero para un dict arbitrario en vez de columns() +
-    COLUMN_LEGEND - usado por extra_legends (ver render_report), p.ej. el
-    decodificador nombre-corto -> nombre-completo de printer_3d. Este
-    modulo sigue sin saber nada de printer_3d en concreto: solo renderiza
-    el dict que le pasan, quien sea que lo haya generado."""
+    """Generic key->description glossary, same visual style as
+    _glossary_html but for an arbitrary dict instead of columns() +
+    COLUMN_LEGEND - used by extra_legends (see render_report), e.g.
+    printer_3d's short-name -> full-name decoder. This file still doesn't
+    know anything specific about printer_3d: it just renders whatever dict
+    it's handed, whoever generated it."""
     if not mapping:
         return ""
     items = "".join(f"<li><code>{key}</code> &mdash; {value}</li>" for key, value in sorted(mapping.items()))
@@ -346,10 +345,10 @@ def _mapping_glossary_html(title, mapping):
 
 
 def module_table(name, series):
-    """Tabla HTML con la serie temporal completa de un modulo (tick +
-    columns() muestreados cada --print-every ticks) - misma informacion que
-    print_module_row en consola, pero todas las filas juntas en vez de solo
-    la ultima."""
+    """HTML table with a module's full time series (tick + columns()
+    sampled every --print-every ticks) - same information as
+    print_module_row in the console, but all rows together instead of just
+    the last one."""
     if not series:
         return "", []
     keys = [k for k in series[0].keys() if k != "tick"]
@@ -362,25 +361,25 @@ def module_table(name, series):
         sample = series[0][key]
         if isinstance(sample, bool):
             pct_active = 100 * sum(1 for row in series if row[key]) / len(series)
-            bool_stats.append(f"{key}: activo el {pct_active:.1f}% de las filas muestreadas")
+            bool_stats.append(f"{key}: active in {pct_active:.1f}% of sampled rows")
     return table_html, bool_stats
 
 
-# Paleta viva (saturada, distinguible) para las graficas condensadas por
-# modulo - a proposito distinta del ciclo por defecto de line_chart (mas
-# apagado): aqui varias series comparten un mismo eje, asi que necesitan
-# separarse a simple vista.
+# Vivid (saturated, distinguishable) palette for the condensed per-module
+# charts - deliberately different from line_chart's default cycle (more
+# muted): here several series share a single axis, so they need to stand
+# apart at a glance.
 _VIVID_COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
                   "#42d4f4", "#f032e6", "#9a6324", "#000075", "#a9a9a9",
                   "#469990", "#800000", "#808000"]
 
 def _condensed_module_chart(ticks, chart_series, title, figsize=(5.6, 3.2)):
-    """Todas las series de un modulo en un mismo eje, colores vivos +
-    leyenda. Cambia a escala simetrica-logaritmica (symlog, no log puro:
-    admite ceros sin romperse - casi toda columna acumulada empieza en 0)
-    cuando los picos de las distintas series difieren mucho (>50x) - sin
-    esto, una serie en kg y otra en 0-1 en el mismo eje lineal aplasta la
-    mas pequena contra el fondo."""
+    """All of a module's series on the same axis, vivid colors + legend.
+    Switches to a symmetric-log scale (symlog, not plain log: handles zeros
+    without breaking - almost every cumulative column starts at 0) when the
+    different series' peaks differ a lot (>50x) - without this, one series
+    in kg and another in 0-1 on the same linear axis flattens the smaller
+    one against the bottom."""
     fig, ax = plt.subplots(figsize=figsize, facecolor="white")
     ax.grid(True, color="#e6e6e6", linewidth=0.6, zorder=0)
     ax.set_axisbelow(True)
@@ -396,9 +395,9 @@ def _condensed_module_chart(ticks, chart_series, title, figsize=(5.6, 3.2)):
     if len(significant_peaks) >= 2 and max(significant_peaks) / min(significant_peaks) > 50:
         ax.set_yscale("symlog", linthresh=max(1e-3, min(significant_peaks) / 2))
 
-    # Leyenda SIEMPRE fuera del area de datos (debajo, en varias columnas) -
-    # loc="best" se probo primero, pero con varias series + escala symlog
-    # con frecuencia no encontraba un hueco libre y acababa tapando datos.
+    # Legend ALWAYS outside the plot area (below, in several columns) -
+    # loc="best" was tried first, but with several series + a symlog scale
+    # it often couldn't find a free spot and ended up covering data.
     n_cols = min(len(chart_series), 4)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=7,
               frameon=False, ncol=n_cols)
@@ -409,13 +408,13 @@ def _condensed_module_chart(ticks, chart_series, title, figsize=(5.6, 3.2)):
 
 
 def _module_charts(series):
-    """Condensa TODAS las columnas NUMERICAS de un modulo en UNA sola
-    grafica (no una por columna, ni partida en dos - ver
-    _condensed_module_chart para como se mantienen legibles series de
-    escalas muy distintas en el mismo eje) - agnostico al modulo concreto
-    (mismo espiritu que module_table): no necesita saber que significa
-    cada columna. Se saltan bools (ya resumidos como % en bool_stats, ver
-    module_table) y valores no numericos (p.ej. "dish" en Printer3D)."""
+    """Condenses ALL of a module's NUMERIC columns into ONE single chart
+    (not one per column, nor split into two - see _condensed_module_chart
+    for how series with very different scales stay legible on the same
+    axis) - agnostic to the specific module (same spirit as module_table):
+    doesn't need to know what each column means. Skips bools (already
+    summarized as % in bool_stats, see module_table) and non-numeric values
+    (e.g. "dish" in Printer3D)."""
     if not series:
         return []
     ticks = [row["tick"] for row in series]
@@ -426,27 +425,27 @@ def _module_charts(series):
         return []
 
     chart_series = {key: [row[key] for row in series] for key in numeric_keys}
-    img = _condensed_module_chart(ticks, chart_series, "Evolucion de parametros")
-    return [("parametros", img)]
+    img = _condensed_module_chart(ticks, chart_series, "Parameter evolution")
+    return [("parameters", img)]
 
 
 def render_report(meta, rows, module_series, extra_legends=None):
-    """Ensambla el HTML completo. meta: dict con ticks/dias/baseline/etc
-    para la cabecera. rows: serie de mision completa (un dict por tick).
+    """Assembles the complete HTML. meta: dict with ticks/days/baseline/etc
+    for the header. rows: full mission series (one dict per tick).
     module_series: {module_name: [ {tick, **columns()}, ... ]}. extra_legends:
-    {module_name: {key: descripcion}} opcional - glosario extra por modulo
-    ademas del de columns() (p.ej. printer_3d pasa su decodificador de
-    nombres cortos de plato) - este fichero no sabe que significa cada uno,
-    solo los renderiza si vienen."""
+    {module_name: {key: description}} optional - an extra glossary per
+    module in addition to columns()'s (e.g. printer_3d passes its short
+    dish-name decoder) - this file doesn't know what any of it means, it
+    just renders it if it's given."""
     extra_legends = extra_legends or {}
     last = rows[-1] if rows else {}
 
     if rows:
-        summary_html, source_html, reserve_html, autosuf_html = _mission_summary_tables(rows)
+        summary_html, source_html, reserve_html, selfsuf_html = _mission_summary_tables(rows)
         success_html = _success_metrics_table(module_series, rows)
         mission_charts = _mission_charts(rows, module_series)
     else:
-        summary_html = source_html = reserve_html = autosuf_html = success_html = "<p><em>Sin datos.</em></p>"
+        summary_html = source_html = reserve_html = selfsuf_html = success_html = "<p><em>No data.</em></p>"
         mission_charts = []
 
     charts_html = "".join(
@@ -464,7 +463,7 @@ def render_report(meta, rows, module_series, extra_legends=None):
         stats_html = "".join(f"<li>{line}</li>" for line in bool_stats)
         stats_block = f'<ul class="stats">{stats_html}</ul>' if stats_html else ""
         module_glossary_html = _glossary_html(series[0].keys())
-        extra_glossary_html = _mapping_glossary_html("Nombres completos", extra_legends.get(name))
+        extra_glossary_html = _mapping_glossary_html("Full names", extra_legends.get(name))
         module_charts_html = "".join(
             f'<figure class="chart chart-small"><img src="data:image/png;base64,{img}" alt="{key}"></figure>'
             for key, img in _module_charts(series)
@@ -480,10 +479,10 @@ def render_report(meta, rows, module_series, extra_legends=None):
           </section>''')
 
     html = f'''<!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Reporte de mision - Mars to Table</title>
+<title>Mission Report - Mars to Table</title>
 <style>
   body {{
     background: {PAGE}; color: {INK_PRIMARY};
@@ -529,34 +528,34 @@ def render_report(meta, rows, module_series, extra_legends=None):
 </style>
 </head>
 <body>
-  <h1>Mars to Table &mdash; Reporte de Mision</h1>
-  <p class="subtitle">{meta.get("ticks", "?")} ticks simulados ({meta.get("dias", "?")} dias terrestres)
-     {" &mdash; MODO BASELINE (sin cadena ISRU)" if meta.get("baseline") else ""}</p>
+  <h1>Mars to Table &mdash; Mission Report</h1>
+  <p class="subtitle">{meta.get("ticks", "?")} simulated ticks ({meta.get("dias", "?")} Earth days)
+     {" &mdash; BASELINE MODE (no ISRU chain)" if meta.get("baseline") else ""}</p>
 
   <div class="summary">
-    <div class="stat"><span class="label">Tripulacion</span><span class="value">{last.get("crew", "-")}</span></div>
-    <div class="stat"><span class="label">Comida (nivel final)</span><span class="value">{last.get("food", 0):.1f} kg</span></div>
-    <div class="stat"><span class="label">Reserva Tierra restante</span><span class="value">{last.get("food_earth", 0):.1f} kg</span></div>
-    <div class="stat"><span class="label">Reserva producido restante</span><span class="value">{last.get("food_prod", 0):.1f} kg</span></div>
-    <div class="stat"><span class="label">O2 en cabina</span><span class="value">{last.get("o2_pct", 0):.2f}%</span></div>
-    <div class="stat"><span class="label">CO2 en cabina</span><span class="value">{last.get("co2_pct", 0):.2f}%</span></div>
+    <div class="stat"><span class="label">Crew</span><span class="value">{last.get("crew", "-")}</span></div>
+    <div class="stat"><span class="label">Food (final level)</span><span class="value">{last.get("food", 0):.1f} kg</span></div>
+    <div class="stat"><span class="label">Earth reserve remaining</span><span class="value">{last.get("food_earth", 0):.1f} kg</span></div>
+    <div class="stat"><span class="label">Produced reserve remaining</span><span class="value">{last.get("food_prod", 0):.1f} kg</span></div>
+    <div class="stat"><span class="label">Cabin O2</span><span class="value">{last.get("o2_pct", 0):.2f}%</span></div>
+    <div class="stat"><span class="label">Cabin CO2</span><span class="value">{last.get("co2_pct", 0):.2f}%</span></div>
   </div>
 
-  <h2>Vision de Mision</h2>
+  <h2>Mission Overview</h2>
   {mission_glossary_html}
   <div class="chart-grid">{charts_html}</div>
   <div class="tables-grid">
-    <div><h3>Resumen (Min / Max / Final)</h3>{summary_html}</div>
-    <div><h3>Origen de la Comida</h3>{source_html}</div>
-    <div><h3>Reserva Restante por Origen</h3>{reserve_html}</div>
-    <div><h3>Autosuficiencia</h3>{autosuf_html}</div>
-    <div><h3>Criterios de Exito (cadena ISRU)</h3>{success_html}</div>
+    <div><h3>Summary (Min / Max / Final)</h3>{summary_html}</div>
+    <div><h3>Food Origin</h3>{source_html}</div>
+    <div><h3>Remaining Reserve by Origin</h3>{reserve_html}</div>
+    <div><h3>Self-Sufficiency</h3>{selfsuf_html}</div>
+    <div><h3>Success Criteria (ISRU chain)</h3>{success_html}</div>
   </div>
 
-  <h2>Modulos</h2>
+  <h2>Modules</h2>
   {"".join(module_html)}
 
-  <footer>Generado por simulation.py &mdash; sin conexion a internet.</footer>
+  <footer>Generated by simulation.py &mdash; no internet connection.</footer>
 </body>
 </html>'''
     return html

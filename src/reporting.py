@@ -16,11 +16,11 @@ from .biosim_client import read_metrics, read_actual_flow
 MISSION_COLUMNS = ["tick", "food", "food_liof", "food_impr", "food_consumed", "food_earth", "food_prod",
                     "water", "power", "dry_waste", "dirty_water", "o2_pct", "co2_pct", "crew"]
 
-# Agrupa MISSION_COLUMNS (sin "tick", que va aparte como etiqueta de fila -
-# ver print_header/print_row) en bloques con '||' separadores, mismo estilo
-# que print_module_header ya usa para la vista por modulos - una tabla de 13
-# columnas en una sola tira plana es dificil de escanear; agrupada por tema
-# (comida / recursos / aire / tripulacion) se lee de un vistazo.
+# Groups MISSION_COLUMNS (without "tick", which stands apart as the row
+# label - see print_header/print_row) into blocks with '||' separators, the
+# same style print_module_header already uses for the per-module view - a
+# 13-column table in one flat strip is hard to scan; grouped by theme
+# (food / resources / air / crew) it reads at a glance.
 MISSION_COLUMN_GROUPS = [
     ("food", ["food", "food_liof", "food_impr", "food_consumed", "food_earth", "food_prod"]),
     ("resources", ["water", "power", "dry_waste", "dirty_water"]),
@@ -28,155 +28,155 @@ MISSION_COLUMN_GROUPS = [
     ("crew", ["crew"]),
 ]
 
-# Ventana (en ticks) para las tasas "recientes" de self_sufficiency_stats() -
-# el ratio acumulado desde el inicio de la mision esconde si la brecha entre
-# produccion y consumo se esta cerrando o abriendo AHORA; 1000 ticks (~41.6
-# dias) es lo bastante largo para promediar el ciclo de impresion de platos
-# sin ser tan largo como para diluir una tendencia reciente real.
+# Window (in ticks) for self_sufficiency_stats()'s "recent" rates - the
+# ratio accumulated since mission start hides whether the gap between
+# production and consumption is closing or widening RIGHT NOW; 1000 ticks
+# (~41.6 days) is long enough to average out the dish-printing cycle without
+# being so long it dilutes a real recent trend.
 SELF_SUFFICIENCY_WINDOW = 1000
 
-# food_liof/food_impr se muestran como ACUMULADO desde el inicio de la mision
-# (no el flujo instantaneo de ese tick) - con --print-every grande, ver "0.50"
-# o "0.00" en una fila suelta cada 500 ticks apenas dice nada; el acumulado
-# muestra la contribucion real de cada via hasta ese punto. simulation.py es
-# quien lleva la cuenta (suma el flujo instantaneo que devuelve mission_row()
-# tick a tick) y sobreescribe estas dos claves antes de guardar la fila en
-# `rows` - por eso print_mission_summary lee el TOTAL del ultimo row en vez
-# de sumar todos los rows (ya vienen acumulados).
+# food_liof/food_impr are shown as ACCUMULATED since mission start (not the
+# instantaneous flow for that tick) - with a large --print-every, seeing
+# "0.50" or "0.00" in a lone row every 500 ticks says almost nothing; the
+# accumulated total shows each path's real contribution up to that point.
+# simulation.py is the one keeping the running total (adding up the
+# instantaneous flow mission_row() returns tick by tick) and overwrites
+# these two keys before saving the row into `rows` - that's why
+# print_mission_summary reads the TOTAL from the last row instead of
+# summing all rows (they already arrive accumulated).
 CUMULATIVE_COLUMNS = ["food_liof", "food_impr"]
 
-# Glosario plano de columnas (mismo espiritu que la COLUMN LEGEND del
-# proyecto anterior, mars-to-table/tests/test_integration.py, pero generico:
-# no depende de que combinacion de modulos este activa cada vez, asi que
-# print_legend() solo imprime lo que realmente aparece en la tabla de ese
-# run. Claves con el mismo nombre en varios modulos (temp, emerg, viab...)
-# comparten descripcion generica - el contexto lo da el agrupado '||' de
-# print_module_header.
+# Flat column glossary (same spirit as the COLUMN LEGEND from the previous
+# project, mars-to-table/tests/test_integration.py, but generic: it doesn't
+# depend on which combination of modules is active each run, so
+# print_legend() only prints what actually appears in that run's table.
+# Keys shared by name across several modules (temp, emerg, viab...) share a
+# generic description - context comes from print_module_header's '||'
+# grouping.
 COLUMN_LEGEND = {
-    "tick": "tick de simulacion (1 = 1 hora de mision)",
-    "food": "nivel actual de Food_Store",
-    "food_liof": "comida liofilizada -> Food_Store, acumulado desde el inicio",
-    "food_impr": "comida impresa (Printer3D) -> Food_Store, acumulado desde el inicio",
-    "food_consumed": "consumo real de la tripulacion, acumulado desde el inicio",
-    "food_earth": "reserva Tierra restante (inicial+liof, ver split_reserve)",
-    "food_prod": "reserva Producido restante (printer, ver split_reserve)",
-    "water": "nivel actual de Potable_Water_Store",
-    "power": "nivel actual de General_Power_Store",
-    "dry_waste": "nivel actual de Dry_Waste_Store (residuo solido)",
-    "dirty_water": "nivel actual de Dirty_Water_Store (agua sucia)",
-    "o2_pct": "O2 en cabina (%)",
-    "co2_pct": "CO2 en cabina (%)",
-    "crew": "tripulacion viva/total",
-    "co2_cap": "CO2 total capturado (martian_CO2_capturer)",
-    "filt_eff": "eficiencia del filtro (0-1)",
-    "emerg": "modo emergencia activo",
-    "co2_comp": "CO2 total comprimido hacia CO2_Store",
-    "co2_lost": "CO2 perdido en el filtro-compresor",
-    "impur": "impurezas filtradas",
-    "cmp_eff": "eficiencia del compresor (0-1)",
-    "temp": "temperatura del modulo (C)",
-    "press": "presion de salida",
-    "storm": "tormenta de polvo activa",
-    "fault": "fallo VCCR (captador CO2) activo",
-    "culture": "biomasa del cultivo en el biorreactor",
-    "viab": "viabilidad del cultivo (0-1)",
-    "viab_bk": "viabilidad del cultivo de respaldo (0-1)",
-    "batches": "lotes cosechados",
-    "biomass": "biomasa total producida",
-    "phb": "PHB total producido (Cupriavidus)",
-    "acetate": "acetato total producido (Cupriavidus)",
-    "protein": "proteina estimada (Fusarium, 45% de la biomasa)",
-    "co2_ret": "CO2 devuelto a CO2_Store (respiracion Fusarium)",
-    "acetate_in": "acetato de Cupriavidus consumido por Fusarium (fuente de carbono secundaria)",
-    "phb_in": "PHB de Cupriavidus consumido por Fusarium (fuente de carbono terciaria)",
-    "power_tot": "potencia total consumida por esta etapa (injector + climatizacion, F1 tambien incluye el grifo de H2)",
-    "co2_mars": "CO2 marciano consumido por F1 (CO2Consumer directo + grifo de H2/CRS)",
-    "h2_lvl": "nivel actual de H2_Store (restriccion dura de scale en F1)",
-    "visc": "viscosity de la bioink (0-1, optimo 0.70)",
-    "paused": "centrifugado pausado (Biomasa_F2 insuficiente)",
-    "insitu_out": "bioink in-situ producida (centrifugado)",
-    "water_rec": "agua gris recuperada en el centrifugado",
-    "insitu": "fraccion in-situ real de la blend (objetivo 0.60)",
-    "earth": "fraccion terrestre real de la blend (objetivo 0.40)",
-    "quality": "calidad de la bioink (viscosity + ratio nutricional)",
-    "bioink": "bioink final total producida",
-    "dish": "platos producidos desde el ultimo reporte, y cuantos de cada uno ((ninguno) si no se completo ninguno)",
-    "fidel": "fidelidad geometrica del plato en curso (0-1)",
-    "nozzle": "eficiencia de la boquilla (0-1)",
-    "prod": "platos producidos (aceptados) desde el ultimo reporte",
-    "reject": "platos rechazados (fidelidad < minima) desde el ultimo reporte",
-    "prod_tot": "platos producidos (aceptados), acumulado desde el inicio de la mision",
-    "reject_tot": "platos rechazados (fidelidad < minima), acumulado desde el inicio de la mision",
-    "fidel_med": "fidelidad media de la mision",
-    "cal": "calories totales producidas",
-    "divers": "platos distintos servidos con exito",
-    "accept": "aceptabilidad de la tripulacion (diversidad + fidelidad)",
-    "contin": "modo contingencia activo (tripulacion come bioink cruda)",
-    "jam": "atasco de boquilla activo (con o sin duration, ver trigger_nozzle_jam)",
-    "grey_prod": "agua gris de hygiene producida",
-    "potable_used": "agua potable consumida para hygiene",
-    "grey_lvl": "nivel actual de Grey_Water_Store",
-    "potable_lvl": "nivel actual de Potable_Water_Store",
-    "main_lvl": "nivel actual del store principal (General_Power_Store o Potable_Water_Store)",
-    "backup_lvl": "nivel actual del store de respaldo (Backup_Power_Store o Backup_Potable_Water_Store)",
-    "active": "backup (energia o agua) activo este tick",
-    "transferred": "total transferido del backup al store principal (energia o agua)",
-    "regen": "total regenerado en Backup_Potable_Water_Store desde Grey_Water_Store",
-    "selfsuf": "ratio de autosuficiencia acumulado (producido/consumido, %)",
-    "risk": "indice de riesgo derivado 0-100% (CrewWellbeing, ver ese modulo - modelo propio, no simulado por BioSim)",
+    "tick": "simulation tick (1 = 1 mission hour)",
+    "food": "current Food_Store level",
+    "food_liof": "freeze-dried food -> Food_Store, accumulated since start",
+    "food_impr": "printed food (Printer3D) -> Food_Store, accumulated since start",
+    "food_consumed": "actual crew consumption, accumulated since start",
+    "food_earth": "remaining Earth reserve (initial+freeze-dried, see split_reserve)",
+    "food_prod": "remaining Produced reserve (printer, see split_reserve)",
+    "water": "current Potable_Water_Store level",
+    "power": "current General_Power_Store level",
+    "dry_waste": "current Dry_Waste_Store level (solid waste)",
+    "dirty_water": "current Dirty_Water_Store level (grey/dirty water)",
+    "o2_pct": "cabin O2 (%)",
+    "co2_pct": "cabin CO2 (%)",
+    "crew": "crew alive/total",
+    "co2_cap": "total CO2 captured (martian_CO2_capturer)",
+    "filt_eff": "filter efficiency (0-1)",
+    "emerg": "emergency mode active",
+    "co2_comp": "total CO2 compressed into CO2_Store",
+    "co2_lost": "CO2 lost in the filter-compressor",
+    "impur": "filtered impurities",
+    "cmp_eff": "compressor efficiency (0-1)",
+    "temp": "module temperature (C)",
+    "press": "outlet pressure",
+    "storm": "dust storm active",
+    "fault": "CO2-capturer VCCR fault active",
+    "culture": "bioreactor culture biomass",
+    "viab": "culture viability (0-1)",
+    "viab_bk": "backup culture viability (0-1)",
+    "batches": "harvested batches",
+    "biomass": "total biomass produced",
+    "phb": "total PHB produced (Cupriavidus)",
+    "acetate": "total acetate produced (Cupriavidus)",
+    "protein": "estimated protein (Fusarium, 45% of biomass)",
+    "co2_ret": "CO2 returned to CO2_Store (Fusarium respiration)",
+    "acetate_in": "acetate from Cupriavidus consumed by Fusarium (secondary carbon source)",
+    "phb_in": "PHB from Cupriavidus consumed by Fusarium (tertiary carbon source)",
+    "power_tot": "total power consumed by this stage (injector + climate control, F1 also includes the H2 tap)",
+    "co2_mars": "martian CO2 consumed by F1 (direct CO2Consumer + H2/CRS tap)",
+    "h2_lvl": "current H2_Store level (F1's hard scale constraint)",
+    "visc": "bioink viscosity (0-1, optimum 0.70)",
+    "paused": "centrifuging paused (insufficient Biomasa_F2)",
+    "insitu_out": "in-situ bioink produced (centrifuging)",
+    "water_rec": "grey water recovered during centrifuging",
+    "insitu": "real in-situ fraction of the blend (target 0.60)",
+    "earth": "real Earth fraction of the blend (target 0.40)",
+    "quality": "bioink quality (viscosity + nutritional ratio)",
+    "bioink": "total final bioink produced",
+    "dish": "dishes produced since the last report, and how many of each ((none) if none completed)",
+    "fidel": "geometric fidelity of the dish in progress (0-1)",
+    "nozzle": "nozzle efficiency (0-1)",
+    "prod": "dishes produced (accepted) since the last report",
+    "reject": "dishes rejected (fidelity < minimum) since the last report",
+    "prod_tot": "dishes produced (accepted), accumulated since mission start",
+    "reject_tot": "dishes rejected (fidelity < minimum), accumulated since mission start",
+    "fidel_med": "mission-average fidelity",
+    "cal": "total calories produced",
+    "divers": "distinct dishes served successfully",
+    "accept": "crew acceptability (diversity + fidelity)",
+    "contin": "contingency mode active (crew eats raw bioink)",
+    "jam": "nozzle jam active (with or without a duration, see trigger_nozzle_jam)",
+    "grey_prod": "grey water produced by hygiene",
+    "potable_used": "potable water consumed by hygiene",
+    "grey_lvl": "current Grey_Water_Store level",
+    "potable_lvl": "current Potable_Water_Store level",
+    "main_lvl": "current main-store level (General_Power_Store or Potable_Water_Store)",
+    "backup_lvl": "current backup-store level (Backup_Power_Store or Backup_Potable_Water_Store)",
+    "active": "backup (power or water) active this tick",
+    "transferred": "total transferred from backup to the main store (power or water)",
+    "regen": "total regenerated in Backup_Potable_Water_Store from Grey_Water_Store",
+    "selfsuf": "accumulated self-sufficiency ratio (produced/consumed, %)",
+    "risk": "derived risk index 0-100% (CrewWellbeing, see that module - own model, not simulated by BioSim)",
 }
 
 
 def split_reserve(initial_level, earth_delivered_total, produced_total, food_now):
-    """"Reserva protegida": divide el nivel actual de Food_Store en dos
-    origenes contables - Tierra (nivel inicial de Food_Store + comida
-    liofilizada entregada) y Producido (comida impresa) - asumiendo que el
-    consumo de la tripulacion se resta primero de lo Producido, y solo toca
-    la reserva Tierra si lo producido no alcanza para cubrir el consumo
-    acumulado.
+    """"Protected reserve": splits Food_Store's current level into two
+    accounting origins - Earth (Food_Store's initial level + freeze-dried
+    food delivered) and Produced (printed food) - assuming crew consumption
+    is subtracted from Produced first, and only touches the Earth reserve if
+    what's Produced isn't enough to cover accumulated consumption.
 
-    BioSim blend toda la masa en un unico Food_Store sin lotes ni FIFO real,
-    asi que no hay forma de medir fisicamente que unidad de masa concreta se
-    ha comido la tripulacion - esto es una convencion contable derivada por
-    balance de masa exacto (consumido_total se despeja, no se mide
-    directamente), no una medida fisica. Es internamente consistente por
-    construccion: tierra_restante + producido_restante == food_now siempre.
+    BioSim blends all mass into a single Food_Store with no batches or real
+    FIFO, so there's no way to physically measure which specific unit of
+    mass the crew actually ate - this is an accounting convention derived by
+    exact mass balance (total_consumed is solved for, not measured
+    directly), not a physical measurement. It's internally consistent by
+    construction: earth_remaining + produced_remaining == food_now always.
 
-    Devuelve (tierra_restante, producido_restante)."""
-    tierra_total = initial_level + earth_delivered_total
-    consumed_total = tierra_total + produced_total - food_now
+    Returns (earth_remaining, produced_remaining)."""
+    earth_total = initial_level + earth_delivered_total
+    consumed_total = earth_total + produced_total - food_now
     if consumed_total <= produced_total:
-        return tierra_total, produced_total - consumed_total
-    return tierra_total - (consumed_total - produced_total), 0.0
+        return earth_total, produced_total - consumed_total
+    return earth_total - (consumed_total - produced_total), 0.0
 
 
 def self_sufficiency_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
-    """Deriva metricas de autosuficiencia alimentaria a partir de `rows`
-    (una fila por tick, con food_impr/food_consumed ya acumulados desde el
-    inicio - ver CUMULATIVE_COLUMNS/mission_row - y food_earth ya calculado
-    por split_reserve). Pura funcion de rows -> dict, sin tocar BioSim, para
-    poder reusarla tanto en el resumen final como en la linea "ritmo
-    reciente" que se imprime cada --print-every ticks durante la mision
-    (con window = ticks desde el ultimo print, en vez de SELF_SUFFICIENCY_WINDOW).
+    """Derives food self-sufficiency metrics from `rows` (one row per tick,
+    with food_impr/food_consumed already accumulated since start - see
+    CUMULATIVE_COLUMNS/mission_row - and food_earth already computed by
+    split_reserve). Pure function of rows -> dict, never touches BioSim, so
+    it can be reused both for the final summary and for the "recent pace"
+    line printed every --print-every ticks during the mission (with
+    window = ticks since the last print, instead of SELF_SUFFICIENCY_WINDOW).
 
-    - ratio_total/produced_rate_total/consumed_rate_total: promedio sobre
-      TODA la mision desde el tick 1 - esconde la tendencia reciente, solo
-      dice "donde estamos en conjunto". Un fallo que ya termino hace miles
-      de ticks (o que nunca llego a afectar a la produccion, ver
-      docs/modules/malfunctions.md sobre --co2-fault en solitario) puede
-      quedar completamente diluido aqui sin que sea un error de calculo -
-      son promedios de mision completa, no una foto del momento.
-    - produced_rate/consumed_rate/ratio_window: lo mismo pero solo en la
-      ultima `window` de ticks - la tendencia ACTUAL, que es lo que importa
-      para saber si la brecha se esta cerrando o abriendo AHORA MISMO, no en
-      conjunto desde el inicio.
-    - ticks_to_self_sufficiency: ticks estimados (extrapolando el ritmo
-      reciente) hasta que el producido acumulado alcance al consumido
-      acumulado; 0 si ya se ha alcanzado; None si al ritmo reciente nunca se
-      alcanza (superavit reciente <= 0).
-    - buffer_ticks: cuantos ticks aguantaria la reserva Tierra restante
-      (food_earth) si la produccion se parara hoy y el consumo siguiera al
-      ritmo reciente; None si el consumo reciente es 0."""
+    - ratio_total/produced_rate_total/consumed_rate_total: averaged over the
+      WHOLE mission since tick 1 - hides the recent trend, only says "where
+      we stand overall". A fault that ended thousands of ticks ago (or that
+      never actually affected production, see docs/modules/malfunctions.md
+      on --co2-fault alone) can end up completely diluted here without that
+      being a calculation error - these are full-mission averages, not a
+      snapshot of the moment.
+    - produced_rate/consumed_rate/ratio_window: the same but only over the
+      last `window` ticks - the CURRENT trend, which is what matters for
+      knowing whether the gap is closing or widening RIGHT NOW, not overall
+      since the start.
+    - ticks_to_self_sufficiency: estimated ticks (extrapolating the recent
+      pace) until accumulated production catches up with accumulated
+      consumption; 0 if already reached; None if it's never reached at the
+      recent pace (recent surplus <= 0).
+    - buffer_ticks: how many ticks the remaining Earth reserve (food_earth)
+      would last if production stopped today and consumption kept going at
+      the recent pace; None if recent consumption is 0."""
     last = rows[-1]
     produced_total = last["food_impr"]
     consumed_total = last["food_consumed"]
@@ -218,58 +218,57 @@ def self_sufficiency_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
 
 
 def success_metrics(module_series, rows):
-    """Tres metricas de 'exito' de la cadena ISRU completa, derivadas de los
-    totales acumulados (ultima fila) de co2_capturer/cupriavidus_fermenter/
-    fusarium_fermenter/bioink_blend - todas 0 (y por tanto None aqui, ver
-    abajo) en modo --baseline, donde esos modulos nunca llegan a tickear.
-    `rows` (la serie de mision completa, ver mission_row) hace falta para
-    co2_conversion_efficiency - ver abajo el porque.
+    """Three 'success' metrics for the full ISRU chain, derived from the
+    accumulated totals (last row) of co2_capturer/cupriavidus_fermenter/
+    fusarium_fermenter/bioink_blend - all 0 (and therefore None here, see
+    below) in --baseline mode, where those modules never get to tick.
+    `rows` (the full mission series, see mission_row) is needed for
+    co2_conversion_efficiency - see below for why.
 
-    - co2_conversion_efficiency: bioink final producida por cada unidad de
-      CO2 que entra a CO2_Store, sumando las CUATRO fuentes reales (VCCR de
-      soporte vital, captador+compresor ISRU, respiracion de F2, incinerador
-      - ver docs/modules/malfunctions.md) - NO solo la via ISRU
-      (co2_capturer/filter_compressor), a diferencia de la primera version
-      de esta metrica. Se cambio tras detectar en vivo que usar solo esa via
-      producia un ratio enganoso: el VCCR de soporte vital por si solo ya
-      cubre de sobra la demanda de CO2 de F1 (verificado repetidas veces
-      esta sesion), asi que suprimir solo la via ISRU con --co2-fault no
-      afecta nada a la produccion real de comida - pero SI hundia el
-      denominador de la metrica cuanto mas durara el fallo, inflando el
-      ratio x60 sin que el sistema rindiera mejor de verdad (numerador
-      identico en las dos tiradas comparadas). Sumando las 4 fuentes, el
-      denominador ya no depende de cual de ellas este fallando.
-    - energia_marciana: CO2 marciano procesado por F1 (su CO2Consumer
-      directo + lo que gasta indirectamente el grifo de H2/CRS, ver
-      cupriavidus_fermenter.columns()['co2_mars']) por unidad de energia
-      real gastada en fermentar (F1+F2 completos: Injector principal +
-      climatizacion + grifo de H2 de F1) - cuanto CO2 se logra fijar por
-      vatio invertido.
-    - ciclo_co2: fraccion del CO2 marciano que consume F1 que F2 le
-      devuelve via su propia respiracion - cuanto se cierra el ciclo de
-      CO2 entre los dos fermentadores.
+    - co2_conversion_efficiency: final bioink produced per unit of CO2
+      entering CO2_Store, summing all FOUR real inflows (life-support VCCR,
+      ISRU capturer+compressor, F2 respiration, incinerator - see
+      docs/modules/malfunctions.md) - NOT just the ISRU path
+      (co2_capturer/filter_compressor), unlike this metric's first version.
+      Changed after discovering live that using only that path produced a
+      misleading ratio: the life-support VCCR alone already more than
+      covers F1's CO2 demand (verified repeatedly this session), so
+      suppressing only the ISRU path with --co2-fault doesn't affect real
+      food production at all - but it DID crater the metric's denominator
+      the longer the fault lasted, inflating the ratio 60x with no real
+      improvement in system performance (identical numerator across the two
+      compared runs). Summing all 4 sources, the denominator no longer
+      depends on which one of them is faulted.
+    - martian_energy: martian CO2 processed by F1 (its direct CO2Consumer +
+      what the H2/CRS tap spends indirectly, see
+      cupriavidus_fermenter.columns()['co2_mars']) per unit of real energy
+      spent fermenting (both F1+F2: main Injector + climate control + F1's
+      H2 tap) - how much CO2 gets fixed per watt invested.
+    - co2_cycle: fraction of the martian CO2 F1 consumes that F2 returns via
+      its own respiration - how closed the CO2 loop is between the two
+      fermenters.
 
-    Devuelve un dict; cualquier ratio con denominador 0 se devuelve como
-    None (no 0.0) para no confundir "no hay dato" con "ratio nulo real"."""
+    Returns a dict; any ratio with a 0 denominator is returned as None (not
+    0.0) so as not to confuse "no data" with "a genuinely null ratio"."""
     def _last(name, key):
         series = module_series.get(name) or []
         return series[-1].get(key, 0.0) if series else 0.0
 
     last_row = rows[-1] if rows else {}
-    co2_comprimido = _last("filter_compressor", "co2_comp")
+    co2_compressed = _last("filter_compressor", "co2_comp")
     co2_vccr = last_row.get("co2_vccr", 0.0)
-    co2_f2_devuelto = _last("fusarium_fermenter", "co2_ret")
-    co2_incinerador = last_row.get("co2_incinerador", 0.0)
-    co2_total_entrante = co2_comprimido + co2_vccr + co2_f2_devuelto + co2_incinerador
+    co2_f2_returned = _last("fusarium_fermenter", "co2_ret")
+    co2_incinerator = last_row.get("co2_incinerador", 0.0)
+    co2_total_in = co2_compressed + co2_vccr + co2_f2_returned + co2_incinerator
 
-    biotinta_producida = _last("bioink_blend", "bioink")
-    co2_marsiano_usado = _last("cupriavidus_fermenter", "co2_mars")
-    energia_total_fermentacion = _last("cupriavidus_fermenter", "power_tot") + _last("fusarium_fermenter", "power_tot")
+    bioink_produced = _last("bioink_blend", "bioink")
+    martian_co2_used = _last("cupriavidus_fermenter", "co2_mars")
+    total_fermentation_energy = _last("cupriavidus_fermenter", "power_tot") + _last("fusarium_fermenter", "power_tot")
 
     return {
-        "co2_conversion_efficiency": biotinta_producida / co2_total_entrante if co2_total_entrante else None,
-        "energia_marciana": co2_marsiano_usado / energia_total_fermentacion if energia_total_fermentacion else None,
-        "ciclo_co2": co2_f2_devuelto / co2_marsiano_usado if co2_marsiano_usado else None,
+        "co2_conversion_efficiency": bioink_produced / co2_total_in if co2_total_in else None,
+        "martian_energy": martian_co2_used / total_fermentation_energy if total_fermentation_energy else None,
+        "co2_cycle": co2_f2_returned / martian_co2_used if martian_co2_used else None,
     }
 
 
@@ -277,10 +276,10 @@ def format_recent_pace(stats, window_ticks):
     """One-line summary of self_sufficiency_stats() for the periodic
     "since last report" style output during the mission loop (see
     simulation.py) - mirrors the maintenance-events line, same spirit."""
-    return (f"      >>> ritmo (ultimos {window_ticks} ticks): "
-            f"producido {stats['produced_rate']:.2f}/tick, "
-            f"consumido {stats['consumed_rate']:.2f}/tick "
-            f"(autosuf. intervalo {stats['ratio_window']:.1f}%)")
+    return (f"      >>> pace (last {window_ticks} ticks): "
+            f"produced {stats['produced_rate']:.2f}/tick, "
+            f"consumed {stats['consumed_rate']:.2f}/tick "
+            f"(interval self-suf. {stats['ratio_window']:.1f}%)")
 
 
 def print_section_title(title):
@@ -316,14 +315,14 @@ def format_repr(obj, columns):
     return f"{type(obj).__name__}({body})"
 
 
-# Ancho maximo de un valor de texto en las tablas de CONSOLA - por encima
-# de esto se trunca a "item, item, ... +N mas" (ver _format_value). Solo
-# afecta al formateo de consola: columns()/el reporte HTML siguen recibiendo
-# el string completo sin tocar. Pensado para columnas tipo "dish" de
-# printer_3d (desglose "nombre xN, nombre xN, ..." que puede crecer a
-# cientos de caracteres con un catalogo de 70 platos y romper la alineacion
-# de las columnas siguientes en la misma fila) - generico, no especifico de
-# ese modulo, para cualquier columna de texto que crezca demasiado.
+# Max width of a text value in the CONSOLE tables - beyond this it's
+# truncated to "item, item, ... +N more" (see _format_value). Only affects
+# console formatting: columns()/the HTML report still receive the full
+# string untouched. Meant for printer_3d-style "dish" columns (a "name xN,
+# name xN, ..." breakdown that can grow to hundreds of characters with a
+# 70-dish catalog and break the alignment of the following columns in the
+# same row) - generic, not specific to that module, for any text column
+# that grows too large.
 MAX_TEXT_WIDTH = 70
 
 
@@ -345,7 +344,7 @@ def _format_value(value):
             break
         shown.append(item)
     remaining = len(items) - len(shown)
-    return ", ".join(shown) + (f", +{remaining} mas" if remaining else "")
+    return ", ".join(shown) + (f", +{remaining} more" if remaining else "")
 
 
 def column_widths(columns):
@@ -378,12 +377,12 @@ def print_row(row, widths, groups=None):
 
 
 def crew_alive_count(state):
-    """(alive, total) tripulantes en Crew_Quarters_Group. Separado de
-    mission_row para que simulation.py pueda comprobarlo TODOS los ticks
-    (una muerte es un evento puntual - solo se ve en la fila impresa si
-    coincide con --print-every, y mission_row en si solo se llama en modo
-    mision, nunca en --modules) y avisar por consola en el momento exacto,
-    sin esperar a la siguiente fila."""
+    """(alive, total) crew members in Crew_Quarters_Group. Separate from
+    mission_row so simulation.py can check it EVERY tick (a death is a
+    point event - it's only visible in the printed row if it coincides with
+    --print-every, and mission_row itself is only called in mission mode,
+    never in --modules) and warn on the console at the exact moment, without
+    waiting for the next row."""
     crew = state["modules"]["Crew_Quarters_Group"]["properties"]["crewPeople"]
     alive = sum(1 for p in crew if p["currentActivity"]["name"] != "dead")
     return alive, len(crew)
@@ -439,12 +438,12 @@ def mission_row(tick, state):
         "o2_pct": metrics["o2_cab_pct"],
         "co2_pct": metrics["co2_cab_pct"],
         "crew": f"{alive}/{total}",
-        # numericas, no se imprimen en la tabla (no estan en MISSION_COLUMNS)
-        # pero hacen falta para graficar supervivencia en el reporte HTML.
+        # numeric, not printed in the table (not in MISSION_COLUMNS) but
+        # needed to chart crew survival in the HTML report.
         "crew_alive": alive,
         "crew_total": total,
-        # tampoco se imprimen en la tabla mision (van a CO2_Store, no a
-        # Food_Store) - solo para success_metrics(), ver arriba.
+        # also not printed in the mission table (they feed CO2_Store, not
+        # Food_Store) - only used by success_metrics(), see above.
         "co2_vccr": read_actual_flow(state, "VCCR", "producers", "CO2"),
         "co2_incinerador": read_actual_flow(state, "Waste_Incinerator", "producers", "CO2"),
     }
@@ -453,7 +452,7 @@ def mission_row(tick, state):
 def _print_metric_row(label, value_str, widths):
     """One aligned 'label: value' row shared by every sub-block of
     print_mission_summary - value_str is already formatted (number, percent,
-    or free text like 'ya alcanzada'), so every row lines up on the same
+    or free text like 'already reached'), so every row lines up on the same
     column regardless of what kind of value it holds."""
     print(f"  {label:<{widths['metric']}}{value_str:>{widths['min']}}")
 
@@ -477,53 +476,54 @@ def print_mission_summary(rows):
 
     print()
     print(f"  {'food source':<{widths['metric']}}{'total':>{widths['min']}}")
-    # Ya vienen acumulados (ver CUMULATIVE_COLUMNS) - el total de la mision
-    # es el valor de la ultima fila, no la suma de todas (eso contaria cada
-    # tick varias veces).
+    # Already accumulated (see CUMULATIVE_COLUMNS) - the mission total is
+    # the last row's value, not the sum of all rows (that would count each
+    # tick several times over).
     totals = {key: rows[-1][key] for key in CUMULATIVE_COLUMNS}
     combined = sum(totals.values())
     for key in CUMULATIVE_COLUMNS:
         pct = totals[key] / combined * 100 if combined else 0.0
         _print_metric_row(key, f"{totals[key]:.1f}  ({pct:.1f}%)", widths)
 
-    # "cuanto ha entrado en total" (arriba) es una pregunta distinta de
-    # "cuanto queda de cada origen ahora mismo" (esto) - food_earth/food_prod
-    # ya vienen calculados por tick via split_reserve() (ver simulation.py),
-    # asi que basta con leer la ultima fila, igual que food source arriba.
+    # "how much came in overall" (above) is a different question from "how
+    # much of each origin remains right now" (this) - food_earth/food_prod
+    # are already computed per tick via split_reserve() (see
+    # simulation.py), so it's enough to read the last row, same as food
+    # source above.
     print()
-    print(f"  {'food reserve':<{widths['metric']}}{'restante':>{widths['min']}}")
+    print(f"  {'food reserve':<{widths['metric']}}{'remaining':>{widths['min']}}")
     _print_metric_row("earth", f"{rows[-1]['food_earth']:.1f}", widths)
-    _print_metric_row("producido", f"{rows[-1]['food_prod']:.1f}", widths)
+    _print_metric_row("produced", f"{rows[-1]['food_prod']:.1f}", widths)
 
-    # Autosuficiencia: "food source"/"food reserve" arriba dicen cuanto ha
-    # entrado y cuanto queda ahora mismo por origen; esto dice si la cadena
-    # F1->F2->bioink->printer esta ganando terreno sobre el consumo de
-    # la tripulacion, y que tan lejos/cerca esta de bastar por si sola - la
-    # pregunta real de sostenibilidad de la mision. Ver self_sufficiency_stats().
+    # Self-sufficiency: "food source"/"food reserve" above say how much has
+    # come in and how much remains right now by origin; this says whether
+    # the F1->F2->bioink->printer chain is gaining ground on crew
+    # consumption, and how far/close it is to being enough on its own - the
+    # mission's real sustainability question. See self_sufficiency_stats().
     print()
     stats = self_sufficiency_stats(rows)
     window_shown = min(len(rows) - 1, SELF_SUFFICIENCY_WINDOW)
-    print(f"  {'autosuficiencia':<{widths['metric']}}{'valor':>{widths['min']}}   (ultimos {window_shown} ticks)")
-    _print_metric_row("ritmo producido", f"{stats['produced_rate']:.2f} /tick", widths)
-    _print_metric_row("ritmo consumido", f"{stats['consumed_rate']:.2f} /tick", widths)
-    _print_metric_row("ratio acumulado", f"{stats['ratio_total']:.1f}%", widths)
-    _print_metric_row("ratio reciente", f"{stats['ratio_window']:.1f}%", widths)
+    print(f"  {'self-sufficiency':<{widths['metric']}}{'value':>{widths['min']}}   (last {window_shown} ticks)")
+    _print_metric_row("produced pace", f"{stats['produced_rate']:.2f} /tick", widths)
+    _print_metric_row("consumed pace", f"{stats['consumed_rate']:.2f} /tick", widths)
+    _print_metric_row("accumulated ratio", f"{stats['ratio_total']:.1f}%", widths)
+    _print_metric_row("recent ratio", f"{stats['ratio_window']:.1f}%", widths)
 
     if stats["ticks_to_self_sufficiency"] == 0:
-        cruce = "ya alcanzada"
+        crossover = "already reached"
     elif stats["ticks_to_self_sufficiency"] is None:
-        cruce = "no alcanzada al ritmo actual"
+        crossover = "not reached at current pace"
     else:
-        tick_cruce = rows[-1]["tick"] + stats["ticks_to_self_sufficiency"]
-        dias_mas = stats["ticks_to_self_sufficiency"] / 24
-        cruce = f"tick {tick_cruce:.0f}  (~{dias_mas:.0f} dias mas)"
-    _print_metric_row("cruce autosuf.", cruce, widths)
+        crossover_tick = rows[-1]["tick"] + stats["ticks_to_self_sufficiency"]
+        more_days = stats["ticks_to_self_sufficiency"] / 24
+        crossover = f"tick {crossover_tick:.0f}  (~{more_days:.0f} more days)"
+    _print_metric_row("self-suf. crossover", crossover, widths)
 
     if stats["buffer_ticks"] is None:
-        buffer_txt = "n/a (consumo reciente = 0)"
+        buffer_txt = "n/a (recent consumption = 0)"
     else:
-        buffer_txt = f"{stats['buffer_ticks'] / 24:.0f} dias"
-    _print_metric_row("reserva emergencia", buffer_txt, widths)
+        buffer_txt = f"{stats['buffer_ticks'] / 24:.0f} days"
+    _print_metric_row("emergency reserve", buffer_txt, widths)
 
 
 def print_module_header(named_modules, tick_label="tick"):

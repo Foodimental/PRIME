@@ -57,7 +57,7 @@ un-throttled `co2_target` (not `co2_actual`). Live testing (a
 `H2_Store` hitting 0 measurably slowed the CRS's own Methane output
 (self-balancing kicking in, ~60% rate drop) but left `culture`/`biomass`
 completely untouched — H2 scarcity was real and visible in `co2_mars`
-(and hence `energia_marciana`/`ciclo_co2`, see below) but never actually
+(and hence `martian_energy`/`co2_cycle`, see below) but never actually
 threatened F1's growth or the mission's food supply, unlike every other
 resource this fermenter depends on. Folding H2 into `scale` and switching
 the CRS's power sizing to the post-scale `h2_actual` closed that gap: F1's

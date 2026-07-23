@@ -129,12 +129,12 @@ Injector's `consumers/Power` plus its climate Injector's — including while
 `_shutdown_fault` is active (F2 itself draws nothing then, but climate
 keeps running and its power still counts). `columns()` exposes it as
 `power_tot`. Combined with [F1's own `power_tot`](cupriavidus_fermenter.md),
-it's the denominator of `energia_marciana` in
+it's the denominator of `martian_energy` in
 [`src/reporting.py`'s `success_metrics()`](../../src/reporting.py) — see
 [`README.md`](../../README.md) for the formula.
 
 `co2_ret` (CO2 returned to `CO2_Store`) is also the numerator of
-`ciclo_co2` there. **Reading this now needs one more piece of context than
+`co2_cycle` there. **Reading this now needs one more piece of context than
 it used to**: F2's real respiration rate (`CO2_PER_KG_SUBSTRATE = 15.0` mol
 CO2/kg substrate — much higher than F1's own biological fixation,
 `CO2_PER_KG = 0.05`) is real, but as of this session `co2_ret` no longer
@@ -143,7 +143,7 @@ deliberately capped at 1 mol/tick (see [`malfunctions.md`](malfunctions.md)
 for why: it used to make F2's respiration alone able to keep `CO2_Store`
 topped up regardless of the real Martian-capture path, masking ISRU faults
 entirely). So `co2_ret`'s accumulated total is now a *throttled* number,
-not F2's true respiration output — expect `ciclo_co2` to land much closer
+not F2's true respiration output — expect `co2_cycle` to land much closer
 to (or below) 100% rather than the multiples-above-100% it used to show.
 That's expected model behavior,
 not a bug.

@@ -573,8 +573,8 @@ if not selected:
     print_section_title("CRITERIOS DE EXITO (cadena ISRU)")
     for label, key, unit in [
         ("Eficiencia conversion CO2->alimento", "co2_conversion_efficiency", "kg bioink / mol CO2"),
-        ("Autonomia energetica (CO2 marciano/energia)", "energia_marciana", "mol CO2 / Wh"),
-        ("Ratio de cierre del ciclo CO2 (F1<->F2)", "ciclo_co2", "%"),
+        ("Autonomia energetica (CO2 marciano/energia)", "martian_energy", "mol CO2 / Wh"),
+        ("Ratio de cierre del ciclo CO2 (F1<->F2)", "co2_cycle", "%"),
     ]:
         value = metrics[key]
         if value is None:

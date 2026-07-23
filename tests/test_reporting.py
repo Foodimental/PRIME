@@ -88,29 +88,29 @@ def test_print_row_blank_for_false(capsys):
     assert "yes" not in out
 
 
-# --- truncado de texto largo en consola (ver plato en printer_3d) ---
+# --- truncation of long text in the console (see printer_3d's dish column) ---
 
 def test_format_value_leaves_short_text_untouched():
-    assert _format_value("filete x3") == "filete x3"
+    assert _format_value("steak x3") == "steak x3"
 
 
 def test_format_value_truncates_long_comma_list_keeping_whole_items():
-    items = [f"plato_{i} x1" for i in range(30)]
+    items = [f"dish_{i} x1" for i in range(30)]
     text = ", ".join(items)
     assert len(text) > MAX_TEXT_WIDTH
     formatted = _format_value(text)
     assert len(formatted) < len(text)
-    assert "mas" in formatted
-    # cada item mostrado debe estar entero, nunca cortado a mitad
+    assert "more" in formatted
+    # each shown item must be whole, never cut in half
     shown_part = formatted.rsplit(", +", 1)[0]
     for item in shown_part.split(", "):
         assert item in items
 
 
 def test_format_value_truncation_never_exceeds_a_reasonable_margin():
-    text = ", ".join(f"plato_{i} x1" for i in range(50))
+    text = ", ".join(f"dish_{i} x1" for i in range(50))
     formatted = _format_value(text)
-    # margen generoso sobre MAX_TEXT_WIDTH para el sufijo "+N mas"
+    # generous margin over MAX_TEXT_WIDTH for the "+N more" suffix
     assert len(formatted) <= MAX_TEXT_WIDTH + 20
 
 
@@ -153,9 +153,9 @@ def test_mission_row_pulls_the_expected_metrics():
 def test_mission_summary_reports_min_max_final(capsys):
     rows = [mission_row(t, _crew_state(ticks_gone=t)) for t in (1, 2, 3)]
     rows[1]["food"] = 5.0  # force a dip so min != final
-    # print_mission_summary espera food_earth/food_prod ya calculados - en
-    # el driver real (simulation.py) los rellena split_reserve() cada tick
-    # antes de guardar la fila; aqui se simula a mano para el test.
+    # print_mission_summary expects food_earth/food_prod already computed -
+    # in the real driver (simulation.py) split_reserve() fills them in every
+    # tick before saving the row; here it's simulated by hand for the test.
     for row in rows:
         row["food_earth"], row["food_prod"] = split_reserve(10000.0, 0.0, 0.0, row["food"])
     print_mission_summary(rows)
@@ -168,35 +168,36 @@ def test_mission_summary_reports_min_max_final(capsys):
 
 # --- split_reserve ---
 
-def test_split_reserve_keeps_tierra_intact_when_producido_covers_consumption():
-    # 10000 inicial + 0 liof, 500 producido, food_now bajo apenas 100 desde
-    # el maximo teorico (10500) - todo el consumo lo cubre lo producido.
-    tierra, producido = split_reserve(10000.0, 0.0, 500.0, 10400.0)
-    assert tierra == 10000.0
-    assert producido == pytest.approx(400.0)
+def test_split_reserve_keeps_earth_intact_when_produced_covers_consumption():
+    # 10000 initial + 0 freeze-dried, 500 produced, food_now barely 100 below
+    # the theoretical max (10500) - consumption is entirely covered by
+    # what's produced.
+    earth, produced = split_reserve(10000.0, 0.0, 500.0, 10400.0)
+    assert earth == 10000.0
+    assert produced == pytest.approx(400.0)
 
 
-def test_split_reserve_touches_tierra_when_producido_falls_short():
-    # 10000 inicial + 0 liof, 500 producido, pero food_now cayo a 9800 -
-    # el consumo (10500-9800=700) supera lo producido (500), asi que se
-    # toca la reserva Tierra por la diferencia (200).
-    tierra, producido = split_reserve(10000.0, 0.0, 500.0, 9800.0)
-    assert tierra == pytest.approx(9800.0)
-    assert producido == 0.0
+def test_split_reserve_touches_earth_when_produced_falls_short():
+    # 10000 initial + 0 freeze-dried, 500 produced, but food_now dropped to
+    # 9800 - consumption (10500-9800=700) exceeds what was produced (500),
+    # so the Earth reserve is touched for the difference (200).
+    earth, produced = split_reserve(10000.0, 0.0, 500.0, 9800.0)
+    assert earth == pytest.approx(9800.0)
+    assert produced == 0.0
 
 
 def test_split_reserve_with_no_production_matches_food_now_exactly():
-    # Sin nada producido, toda la reserva restante es, por definicion,
-    # exactamente lo que hay en Food_Store ahora mismo.
-    tierra, producido = split_reserve(10000.0, 0.0, 0.0, 7000.0)
-    assert tierra == pytest.approx(7000.0)
-    assert producido == 0.0
+    # With nothing produced, the whole remaining reserve is, by definition,
+    # exactly what's in Food_Store right now.
+    earth, produced = split_reserve(10000.0, 0.0, 0.0, 7000.0)
+    assert earth == pytest.approx(7000.0)
+    assert produced == 0.0
 
 
-def test_split_reserve_includes_liofilizada_in_tierra():
-    tierra, producido = split_reserve(10000.0, 300.0, 0.0, 10300.0)
-    assert tierra == pytest.approx(10300.0)
-    assert producido == 0.0
+def test_split_reserve_includes_freeze_dried_in_earth():
+    earth, produced = split_reserve(10000.0, 300.0, 0.0, 10300.0)
+    assert earth == pytest.approx(10300.0)
+    assert produced == 0.0
 
 
 def test_split_reserve_invariant_sums_to_food_now():
@@ -206,8 +207,8 @@ def test_split_reserve_invariant_sums_to_food_now():
         (10000.0, 250.0, 700.0, 10600.0),
         (5000.0, 0.0, 0.0, 3000.0),
     ]:
-        tierra, producido = split_reserve(initial, liof, prod, food_now)
-        assert tierra + producido == pytest.approx(food_now)
+        earth, produced = split_reserve(initial, liof, prod, food_now)
+        assert earth + produced == pytest.approx(food_now)
 
 
 # --- grouped module table (print_module_header / print_module_row) ---
@@ -240,70 +241,70 @@ def test_module_row_combines_multiple_modules_without_collision(capsys):
 
 # --- self_sufficiency_stats ---
 
-def _rows(n, food_impr_fn, food_consumido_fn, food_earth=1000.0):
-    """Filas sinteticas con food_impr/food_consumed YA acumulados (como los
-    deja simulation.py, ver CUMULATIVE_COLUMNS) - self_sufficiency_stats no
-    los acumula, solo lee lo que ya viene acumulado en cada fila."""
+def _rows(n, food_impr_fn, food_consumed_fn, food_earth=1000.0):
+    """Synthetic rows with food_impr/food_consumed ALREADY accumulated (as
+    simulation.py leaves them, see CUMULATIVE_COLUMNS) - self_sufficiency_stats
+    doesn't accumulate them, it only reads what each row already carries."""
     return [
-        {"tick": t, "food_impr": food_impr_fn(t), "food_consumed": food_consumido_fn(t), "food_earth": food_earth}
+        {"tick": t, "food_impr": food_impr_fn(t), "food_consumed": food_consumed_fn(t), "food_earth": food_earth}
         for t in range(1, n + 1)
     ]
 
 
-def test_autosuficiencia_stats_recent_window_can_differ_from_cumulative_ratio():
-    # Impresora parada los primeros 5 ticks, luego arranca a 6/tick;
-    # consumo constante a 5/tick durante toda la mision - la ventana
-    # reciente (solo la 2a mitad) muestra mejor ratio que el acumulado
-    # (que carga con los primeros 5 ticks sin producir nada).
+def test_self_sufficiency_stats_recent_window_can_differ_from_cumulative_ratio():
+    # Printer stopped for the first 5 ticks, then starts at 6/tick;
+    # consumption constant at 5/tick for the whole mission - the recent
+    # window (just the 2nd half) shows a better ratio than the accumulated
+    # one (which carries the first 5 ticks producing nothing).
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
     stats = self_sufficiency_stats(rows, window=5)
     assert stats["produced_rate"] == pytest.approx(6.0)
     assert stats["consumed_rate"] == pytest.approx(5.0)
-    assert stats["ratio_window"] == pytest.approx(120.0)  # 30/25 en la ventana
-    assert stats["ratio_total"] == pytest.approx(60.0)    # 30/50 acumulado (carga con los 5 primeros ticks a 0)
+    assert stats["ratio_window"] == pytest.approx(120.0)  # 30/25 within the window
+    assert stats["ratio_total"] == pytest.approx(60.0)    # 30/50 accumulated (carries the first 5 ticks at 0)
     assert stats["ratio_window"] > stats["ratio_total"]
 
 
-def test_autosuficiencia_stats_projects_crossover_tick_when_recent_surplus_positive():
+def test_self_sufficiency_stats_projects_crossover_tick_when_recent_surplus_positive():
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
     stats = self_sufficiency_stats(rows, window=5)
-    # deficit acumulado = 50 - 30 = 20; superavit reciente = 6 - 5 = 1/tick
+    # accumulated deficit = 50 - 30 = 20; recent surplus = 6 - 5 = 1/tick
     assert stats["ticks_to_self_sufficiency"] == pytest.approx(20.0)
 
 
-def test_autosuficiencia_stats_returns_none_crossover_when_recent_rate_never_catches_up():
-    # Mismo arranque de printer, pero el consumo reciente (7/tick) supera
-    # al ritmo de produccion reciente (6/tick) - nunca se alcanza asi.
+def test_self_sufficiency_stats_returns_none_crossover_when_recent_rate_never_catches_up():
+    # Same printer startup, but recent consumption (7/tick) exceeds the
+    # recent production pace (6/tick) - it's never reached this way.
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 7.0)
     stats = self_sufficiency_stats(rows, window=5)
     assert stats["ticks_to_self_sufficiency"] is None
 
 
-def test_autosuficiencia_stats_returns_zero_crossover_when_already_self_sufficient():
+def test_self_sufficiency_stats_returns_zero_crossover_when_already_self_sufficient():
     rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0)
     stats = self_sufficiency_stats(rows, window=5)
     assert stats["ticks_to_self_sufficiency"] == 0
 
 
-def test_autosuficiencia_stats_buffer_ticks_uses_recent_consumption_rate():
+def test_self_sufficiency_stats_buffer_ticks_uses_recent_consumption_rate():
     rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0, food_earth=1000.0)
     stats = self_sufficiency_stats(rows, window=5)
     assert stats["buffer_ticks"] == pytest.approx(1000.0 / 5.0)
 
 
-def test_autosuficiencia_stats_buffer_ticks_none_when_recent_consumption_is_zero():
-    rows = _rows(10, lambda t: t * 1.0, lambda t: 50.0)  # consumo no crece en la ventana
+def test_self_sufficiency_stats_buffer_ticks_none_when_recent_consumption_is_zero():
+    rows = _rows(10, lambda t: t * 1.0, lambda t: 50.0)  # consumption doesn't grow within the window
     stats = self_sufficiency_stats(rows, window=5)
     assert stats["buffer_ticks"] is None
 
 
-def test_autosuficiencia_stats_handles_window_larger_than_available_rows():
+def test_self_sufficiency_stats_handles_window_larger_than_available_rows():
     rows = _rows(3, lambda t: t * 1.0, lambda t: t * 2.0)
-    stats = self_sufficiency_stats(rows, window=1000)  # mas que ticks simulados
+    stats = self_sufficiency_stats(rows, window=1000)  # more than simulated ticks
     assert stats["ratio_total"] == pytest.approx(stats["ratio_window"])
 
 
-def test_format_ritmo_reciente_includes_rates_and_window():
+def test_format_recent_pace_includes_rates_and_window():
     stats = {"produced_rate": 1.23, "consumed_rate": 4.56, "ratio_window": 78.9}
     line = format_recent_pace(stats, window_ticks=500)
     assert "1.23" in line
@@ -315,8 +316,8 @@ def test_format_ritmo_reciente_includes_rates_and_window():
 # --- success_metrics ---
 
 def _module_series(**last_row_overrides):
-    """Solo la ultima fila importa (success_metrics siempre lee series[-1]) -
-    una fila previa cualquiera confirma que no se lee por accidente."""
+    """Only the last row matters (success_metrics always reads series[-1]) -
+    any earlier row confirms it isn't read by accident."""
     defaults = {"filter_compressor": {"co2_comp": 0.0}, "bioink_blend": {"bioink": 0.0},
                 "cupriavidus_fermenter": {"co2_mars": 0.0, "power_tot": 0.0},
                 "fusarium_fermenter": {"co2_ret": 0.0, "power_tot": 0.0}}
@@ -331,9 +332,9 @@ def _mission_rows(co2_vccr=0.0, co2_incinerador=0.0):
 
 
 def test_success_metrics_computes_the_three_ratios():
-    # co2_conversion_efficiency suma las 4 fuentes de CO2_Store (compresor
-    # ISRU + VCCR soporte vital + respiracion F2 + incinerador), no solo la
-    # via ISRU - ver el docstring de success_metrics sobre por que.
+    # co2_conversion_efficiency sums the 4 sources feeding CO2_Store
+    # (ISRU compressor + life-support VCCR + F2 respiration + incinerator),
+    # not just the ISRU path - see success_metrics' docstring for why.
     series = _module_series(
         filter_compressor={"co2_comp": 100.0},
         bioink_blend={"bioink": 40.0},
@@ -342,39 +343,39 @@ def test_success_metrics_computes_the_three_ratios():
     )
     rows = _mission_rows(co2_vccr=200.0, co2_incinerador=5.0)
     metrics = success_metrics(series, rows)
-    co2_total_entrante = 100.0 + 200.0 + 10.0 + 5.0
-    assert metrics["co2_conversion_efficiency"] == pytest.approx(40.0 / co2_total_entrante)
-    assert metrics["energia_marciana"] == pytest.approx(50.0 / (25.0 + 5.0))
-    assert metrics["ciclo_co2"] == pytest.approx(10.0 / 50.0)
+    co2_total_in = 100.0 + 200.0 + 10.0 + 5.0
+    assert metrics["co2_conversion_efficiency"] == pytest.approx(40.0 / co2_total_in)
+    assert metrics["martian_energy"] == pytest.approx(50.0 / (25.0 + 5.0))
+    assert metrics["co2_cycle"] == pytest.approx(10.0 / 50.0)
 
 
 def test_success_metrics_returns_none_on_baseline_zero_denominators():
-    # --baseline: la cadena ISRU nunca tickea, todos los totales se quedan
-    # en su valor inicial (0) - los tres ratios deben ser None, no 0/una
-    # ZeroDivisionError. co2_vccr tampoco es 0 en baseline en la practica
-    # (el VCCR sigue siendo nativo), pero aqui se prueba el caso limite 0/0.
+    # --baseline: the ISRU chain never ticks, all totals stay at their
+    # initial value (0) - the three ratios must be None, not 0 / a
+    # ZeroDivisionError. co2_vccr isn't actually 0 in baseline in practice
+    # (the VCCR is still native), but this tests the 0/0 edge case.
     series = _module_series()
     metrics = success_metrics(series, _mission_rows())
-    assert metrics == {"co2_conversion_efficiency": None, "energia_marciana": None, "ciclo_co2": None}
+    assert metrics == {"co2_conversion_efficiency": None, "martian_energy": None, "co2_cycle": None}
 
 
 def test_success_metrics_handles_missing_module_series():
-    # p.ej. --modules con un subconjunto que no incluye estos modulos.
+    # e.g. --modules with a subset that doesn't include these modules.
     metrics = success_metrics({}, [])
-    assert metrics == {"co2_conversion_efficiency": None, "energia_marciana": None, "ciclo_co2": None}
+    assert metrics == {"co2_conversion_efficiency": None, "martian_energy": None, "co2_cycle": None}
 
 
 def test_success_metrics_co2_conversion_efficiency_uses_all_four_co2_sources():
-    # Caso real que motivo el cambio: suprimir SOLO la via ISRU
-    # (co2_capturer/filter_compressor) durante mas tiempo no debe inflar el
-    # ratio si el VCCR (u otra fuente) sigue cubriendo la mayor parte del
-    # CO2 real - antes, con co2_comp como UNICO denominador, esto disparaba
-    # el ratio sin que la produccion cambiara.
+    # Real case that motivated the change: suppressing ONLY the ISRU path
+    # (co2_capturer/filter_compressor) for longer must not inflate the
+    # ratio if the VCCR (or another source) still covers most of the real
+    # CO2 - before, with co2_comp as the ONLY denominator, this would spike
+    # the ratio without production actually changing.
     series = _module_series(
-        filter_compressor={"co2_comp": 1.0},  # via ISRU casi anulada por un fallo largo
-        bioink_blend={"bioink": 40.0},   # produccion SIN cambios (el VCCR ya cubria todo)
+        filter_compressor={"co2_comp": 1.0},  # ISRU path almost zeroed out by a long fault
+        bioink_blend={"bioink": 40.0},   # production UNCHANGED (the VCCR already covered everything)
     )
-    rows = _mission_rows(co2_vccr=5000.0)  # el VCCR domina el total, como en la practica
+    rows = _mission_rows(co2_vccr=5000.0)  # the VCCR dominates the total, as in practice
     metrics = success_metrics(series, rows)
     assert metrics["co2_conversion_efficiency"] == pytest.approx(40.0 / 5001.0)
-    assert metrics["co2_conversion_efficiency"] < 0.01  # no se dispara solo por el fallo del compresor
+    assert metrics["co2_conversion_efficiency"] < 0.01  # doesn't spike just from the compressor fault
