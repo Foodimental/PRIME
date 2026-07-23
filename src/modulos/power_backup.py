@@ -4,55 +4,55 @@ from ..reporting import format_repr
 
 MODULE = "Power_Backup_Transfer"
 
-# Backup de energia: hasta ahora Nuclear_Source era la UNICA fuente de
-# energia del sistema, un punto unico de fallo real (a diferencia del agua,
-# WaterRS x8, o del CO2, 4 fuentes independientes hacia CO2_Store). Un
-# segundo Nuclear_Source vertiendo directamente en General_Power_Store NO
-# protegeria de nada: los fallos de energia existentes atacan el STORE
-# (leak_store/capacity_loss_store sobre General_Power_Store), no el
-# productor, y un store no distingue cuantos productores lo alimentan.
+# Power backup: until now Nuclear_Source was the ONLY power source in the
+# system, a genuine single point of failure (unlike water, WaterRS x8, or
+# CO2, 4 independent sources into CO2_Store). A second Nuclear_Source
+# pouring directly into General_Power_Store would protect against nothing:
+# the existing power faults attack the STORE (leak_store/capacity_loss_store
+# on General_Power_Store), not the producer, and a store doesn't care how
+# many producers feed it.
 #
-# Por eso el backup es un store SEPARADO (Backup_Power_Store), alimentado
-# por una fuente SOLAR independiente (Backup_Solar_Source, ver el XML -
-# fisica real de BioSim, varia con el ciclo dia/noche del entorno, no es una
-# copia disfrazada del nuclear), y este modulo transfiere energia de ahi
-# hacia General_Power_Store SOLO cuando este cae por debajo de un umbral -
-# mismo patron de emergency_mode que ya usan co2_capturer/filter_compressor/
+# So the backup is a SEPARATE store (Backup_Power_Store), fed by an
+# independent SOLAR source (Backup_Solar_Source, see the XML - real BioSim
+# physics, varies with the environment's day/night cycle, not a disguised
+# copy of the nuclear source), and this module transfers energy from there
+# into General_Power_Store ONLY when it drops below a threshold - same
+# emergency_mode pattern already used by co2_capturer/filter_compressor/
 # bioink_blend.
-#
-# LIMITACION real (ver docs/modules/power_backup.md): esto protege contra
-# una FUGA sostenida en General_Power_Store (repone lo que se drena tick a
-# tick), pero NO contra una PERDIDA DE CAPACIDAD en General_Power_Store - si
-# ese store queda con capacidad ~0, ninguna transferencia puede llenarlo,
-# el hueco esta en el store destino, no en la disponibilidad de energia.
 
-# Calibrado en vivo (no un numero arbitrario) tras descubrir que
-# General_Power_Store NUNCA esta realmente lleno: en operacion normal, SIN
-# ningun fallo, se estabiliza solo en ~73000/100000 (Nuclear_Source cubre el
-# consumo real con margen, pero no lo satura) - muy lejos de los 100000
-# iniciales. Una fuga SEVERE apenas lo mueve (~57600-74400 en ticks
-# distintos, con ruido real de otros modulos - p.ej. tormentas de polvo
-# aleatorias de FilterCompressor - de una corrida a otra): el reactor
-# reabastece mas rapido de lo que la fuga drena, asi que un umbral por
-# encima de ese rango (p.ej. los 20000 originales, muy por debajo de todo lo
-# observado) nunca llegaria a cruzarse. El escenario que SI hunde el store
-# de verdad es una perdida de capacidad NO severa (--capacity-loss-store
-# General_Power_Store LOW/MEDIUM): LOW deja capacidad=50000/nivel=45000,
-# MEDIUM deja capacidad=25000/nivel=1000 (4% de llenado) - un fallo real
-# donde el backup si puede ayudar (queda capacidad de sobra que rellenar).
-# 40000 esta por debajo del suelo normal (~73000) y de LOW (45000) - no se
-# activa por fluctuaciones normales ni por un fallo leve - pero muy por
-# encima de MEDIUM (1000), asi que si se activa donde de verdad hace falta.
+# ACTUAL LIMITATION (see docs/modules/power_backup.md): this protects against
+# a sustained LEAK on General_Power_Store (replenishes what drains tick by
+# tick), but NOT against a CAPACITY LOSS on General_Power_Store - if that
+# store's capacity drops to ~0, no transfer can fill it, the gap is in the
+# destination store's capacity, not in power availability.
+
+# Calibrated live (not an arbitrary number) after discovering that
+# General_Power_Store is NEVER actually full: under normal operation, with
+# NO fault active, it settles on its own around ~73000/100000 (Nuclear_Source
+# covers real consumption with margin, but doesn't saturate the store) - far
+# below the initial 100000. A SEVERE leak barely moves it (~57600-74400
+# across different ticks, with real noise from other modules - e.g.
+# FilterCompressor's random dust storms - run to run): the reactor
+# replenishes faster than the leak drains, so a threshold above that range
+# (e.g. the original 20000, well below everything observed) would never
+# actually get crossed. The scenario that DOES genuinely sink the store is a
+# non-severe capacity loss (--capacity-loss-store General_Power_Store
+# LOW/MEDIUM): LOW leaves capacity=50000/level=45000, MEDIUM leaves
+# capacity=25000/level=1000 (4% full) - a real fault where the backup can
+# actually help (there's real headroom left to refill). 40000 sits below the
+# normal floor (~73000) and below LOW (45000) - it doesn't trigger on normal
+# fluctuation or a mild fault - but well above MEDIUM (1000), so it does
+# trigger exactly where it's actually needed.
 ACTIVATION_THRESHOLD = 40000.0
-MAX_TRANSFER = 20000.0          # tope de transferencia por tick (= capacidad de Backup_Power_Store)
+MAX_TRANSFER = 20000.0          # transfer cap per tick (= Backup_Power_Store's capacity)
 
 
 class PowerBackup:
-    """Controla Power_Backup_Transfer: vigila el nivel de
-    General_Power_Store y, si cae por debajo de activation_threshold,
-    transfiere energia desde Backup_Power_Store (fuente solar
-    independiente) para compensar - hasta max_transfer/tick o hasta lo que
-    haya disponible en el backup, lo que sea menor."""
+    """Controls Power_Backup_Transfer: watches General_Power_Store's level
+    and, if it drops below activation_threshold, transfers energy from
+    Backup_Power_Store (an independent solar source) to compensate - up to
+    max_transfer/tick or whatever's available in the backup, whichever is
+    smaller."""
 
     NAME = "power_backup"
 
@@ -63,16 +63,16 @@ class PowerBackup:
         self.backup_active = False
         self.total_energy_transferred = 0.0
 
-        # Niveles ACTUALES (no acumulados) de los dos stores implicados -
-        # para que la grafica del reporte muestre el reciclado/respaldo real,
-        # mismo motivo que grey_lvl/potable_lvl en hygiene_grey_water.py.
+        # CURRENT (not cumulative) levels of the two stores involved - so
+        # the report's chart shows the real recycling/backup activity, same
+        # reason as grey_lvl/potable_lvl in hygiene_grey_water.py.
         self.main_level = 0.0
         self.backup_level = 0.0
 
     def apply(self, sim_id, state):
-        """Decide la transferencia de este tick a partir del nivel actual
-        de los dos stores, la envia a BioSim. Call BEFORE advance_tick.
-        Devuelve la transferencia solicitada."""
+        """Decides this tick's transfer from the two stores' current level
+        and sends it to BioSim. Call BEFORE advance_tick. Returns the
+        requested transfer."""
         self.main_level = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         self.backup_level = state["modules"]["Backup_Power_Store"]["properties"]["currentLevel"]
 
@@ -85,8 +85,8 @@ class PowerBackup:
         return transfer
 
     def record_result(self, state):
-        """Actualiza metricas de produccion a partir del estado leido
-        DESPUES de advance_tick. Devuelve la energia realmente transferida."""
+        """Updates production metrics from the state read AFTER
+        advance_tick. Returns the energy actually transferred."""
         transferred = read_actual_flow(state, MODULE, "producers", "Power")
         self.total_energy_transferred += transferred
         return transferred

@@ -91,9 +91,9 @@ class FilterCompressor:
         self.total_co2_lost = 0.0
         self.total_impurities_filtered = 0.0
         self.emergency_mode = False
-        # ver el comentario en apply()/record_result() - se recalcula cada
-        # apply(), este valor inicial (sin tope) solo importa si alguien
-        # llama a record_result() antes que a apply() alguna vez.
+        # see the comment in apply()/record_result() - recalculated every
+        # apply(), this initial (uncapped) value only matters if someone
+        # ever calls record_result() before apply() has run once.
         self._co2_store_headroom = float("inf")
 
     def clean_filter(self):
@@ -201,21 +201,21 @@ class FilterCompressor:
         buffer_level = state["modules"]["CO2_Compressed_Store"]["properties"]["currentLevel"]
         self.emergency_mode = buffer_level > self.critical_threshold
 
-        # CO2_Store es pequeno a proposito (ver el comentario junto a su
-        # declaracion en el XML) y se satura constantemente en operacion
-        # normal - BioSim reporta en actualFlowRates lo que este modulo
-        # INTENTA empujar, no lo que realmente cupo en el store de destino
-        # (verificado en vivo: forzando 10000/tick contra un store de
-        # capacidad 1000 ya lleno, actualFlowRates sigue devolviendo 10000
-        # cada tick indefinidamente). Sin este tope, total_co2_compressed
-        # crece sin limite fisico ninguno (cientos de miles en pocos
-        # cientos de ticks) - se guarda aqui el hueco real disponible ANTES
-        # de este tick para capar el accounting en record_result().
+        # CO2_Store is deliberately small (see the comment next to its
+        # declaration in the XML) and saturates constantly under normal
+        # operation - BioSim reports in actualFlowRates what this module
+        # ATTEMPTS to push, not what actually fit in the destination store
+        # (verified live: forcing 10000/tick against an already-full
+        # 1000-capacity store, actualFlowRates keeps returning 10000 every
+        # tick indefinitely). Without this cap, total_co2_compressed grows
+        # with no physical limit at all (hundreds of thousands within a few
+        # hundred ticks) - the real headroom available BEFORE this tick is
+        # stashed here to cap the accounting in record_result().
         co2_store = state["modules"].get("CO2_Store", {}).get("properties", {})
         if "currentCapacity" in co2_store and "currentLevel" in co2_store:
             self._co2_store_headroom = max(0.0, co2_store["currentCapacity"] - co2_store["currentLevel"])
         else:
-            self._co2_store_headroom = float("inf")  # tests con estado minimo, sin CO2_Store
+            self._co2_store_headroom = float("inf")  # minimal test state, no CO2_Store present
 
         self._update_storm(sim_id)
 
@@ -266,8 +266,8 @@ class FilterCompressor:
 
     def record_result(self, state):
         """Updates production metrics from the state read AFTER
-        advance_tick. Returns the CO2 actually compressed this tick (capado
-        por el hueco real de CO2_Store - ver el comentario en apply())."""
+        advance_tick. Returns the CO2 actually compressed this tick (capped
+        by CO2_Store's real headroom - see the comment in apply())."""
         actual_intake = read_actual_flow(state, MODULE, "consumers", "CO2")
         actual_output = min(read_actual_flow(state, MODULE, "producers", "CO2"), self._co2_store_headroom)
 

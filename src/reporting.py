@@ -90,7 +90,7 @@ COLUMN_LEGEND = {
     "acetate_in": "acetato de Cupriavidus consumido por Fusarium (fuente de carbono secundaria)",
     "phb_in": "PHB de Cupriavidus consumido por Fusarium (fuente de carbono terciaria)",
     "power_tot": "potencia total consumida por esta etapa (injector + climatizacion, F1 tambien incluye el grifo de H2)",
-    "co2_marc": "CO2 marciano consumido por F1 (CO2Consumer directo + grifo de H2/CRS)",
+    "co2_mars": "CO2 marciano consumido por F1 (CO2Consumer directo + grifo de H2/CRS)",
     "h2_lvl": "nivel actual de H2_Store (restriccion dura de scale en F1)",
     "visc": "viscosity de la bioink (0-1, optimo 0.70)",
     "paused": "centrifugado pausado (Biomasa_F2 insuficiente)",
@@ -241,7 +241,7 @@ def success_metrics(module_series, rows):
       denominador ya no depende de cual de ellas este fallando.
     - energia_marciana: CO2 marciano procesado por F1 (su CO2Consumer
       directo + lo que gasta indirectamente el grifo de H2/CRS, ver
-      cupriavidus_fermenter.columns()['co2_marc']) por unidad de energia
+      cupriavidus_fermenter.columns()['co2_mars']) por unidad de energia
       real gastada en fermentar (F1+F2 completos: Injector principal +
       climatizacion + grifo de H2 de F1) - cuanto CO2 se logra fijar por
       vatio invertido.
@@ -263,13 +263,13 @@ def success_metrics(module_series, rows):
     co2_total_entrante = co2_comprimido + co2_vccr + co2_f2_devuelto + co2_incinerador
 
     biotinta_producida = _last("bioink_blend", "bioink")
-    co2_marciano_usado = _last("cupriavidus_fermenter", "co2_marc")
+    co2_marsiano_usado = _last("cupriavidus_fermenter", "co2_mars")
     energia_total_fermentacion = _last("cupriavidus_fermenter", "power_tot") + _last("fusarium_fermenter", "power_tot")
 
     return {
         "co2_conversion_efficiency": biotinta_producida / co2_total_entrante if co2_total_entrante else None,
-        "energia_marciana": co2_marciano_usado / energia_total_fermentacion if energia_total_fermentacion else None,
-        "ciclo_co2": co2_f2_devuelto / co2_marciano_usado if co2_marciano_usado else None,
+        "energia_marciana": co2_marsiano_usado / energia_total_fermentacion if energia_total_fermentacion else None,
+        "ciclo_co2": co2_f2_devuelto / co2_marsiano_usado if co2_marsiano_usado else None,
     }
 
 

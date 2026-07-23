@@ -318,7 +318,7 @@ def _module_series(**last_row_overrides):
     """Solo la ultima fila importa (success_metrics siempre lee series[-1]) -
     una fila previa cualquiera confirma que no se lee por accidente."""
     defaults = {"filter_compressor": {"co2_comp": 0.0}, "bioink_blend": {"bioink": 0.0},
-                "cupriavidus_fermenter": {"co2_marc": 0.0, "power_tot": 0.0},
+                "cupriavidus_fermenter": {"co2_mars": 0.0, "power_tot": 0.0},
                 "fusarium_fermenter": {"co2_ret": 0.0, "power_tot": 0.0}}
     series = {name: [{"tick": 1, **row}] for name, row in defaults.items()}
     for name, overrides in last_row_overrides.items():
@@ -337,7 +337,7 @@ def test_success_metrics_computes_the_three_ratios():
     series = _module_series(
         filter_compressor={"co2_comp": 100.0},
         bioink_blend={"bioink": 40.0},
-        cupriavidus_fermenter={"co2_marc": 50.0, "power_tot": 25.0},
+        cupriavidus_fermenter={"co2_mars": 50.0, "power_tot": 25.0},
         fusarium_fermenter={"co2_ret": 10.0, "power_tot": 5.0},
     )
     rows = _mission_rows(co2_vccr=200.0, co2_incinerador=5.0)

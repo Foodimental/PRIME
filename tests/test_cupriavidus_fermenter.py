@@ -297,7 +297,7 @@ def test_columns_expose_power_total_and_combined_martian_co2(monkeypatch):
     f.total_co2_consumed_by_h2_tap = 2.0  # simula lo que record_result() derivaria del Methane
     columns = f.columns()
     assert columns["power_tot"] == pytest.approx(f.total_power_consumed)
-    assert columns["co2_marc"] == pytest.approx(f.total_co2_consumed + 2.0)
+    assert columns["co2_mars"] == pytest.approx(f.total_co2_consumed + 2.0)
 
 
 def test_columns_expose_current_h2_store_level(monkeypatch):

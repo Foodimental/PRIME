@@ -56,7 +56,7 @@ un-throttled `co2_target` (not `co2_actual`). Live testing (a
 `--capacity-loss-store H2_Store SEVERE` run) showed the real consequence:
 `H2_Store` hitting 0 measurably slowed the CRS's own Methane output
 (self-balancing kicking in, ~60% rate drop) but left `culture`/`biomass`
-completely untouched — H2 scarcity was real and visible in `co2_marc`
+completely untouched — H2 scarcity was real and visible in `co2_mars`
 (and hence `energia_marciana`/`ciclo_co2`, see below) but never actually
 threatened F1's growth or the mission's food supply, unlike every other
 resource this fermenter depends on. Folding H2 into `scale` and switching
@@ -124,7 +124,7 @@ main Injector (`consumers/Power`), its climate Injector, and the H2 tap
 (CRS) — all three are computed in `apply()` anyway, this just accumulates
 them instead of letting the values be discarded after each `set_flow`.
 `columns()` exposes it as `power_tot`, and a combined Martian-CO2 figure as
-`co2_marc` (`total_co2_consumed` + `total_co2_consumed_by_h2_tap` — both
+`co2_mars` (`total_co2_consumed` + `total_co2_consumed_by_h2_tap` — both
 real consumption paths, see "Why H2 needs a separate tap module" above).
 
 These two exist specifically for
@@ -150,5 +150,5 @@ anything else inside this module.
 | `phb` | total PHB produced |
 | `acetate` | total acetate produced |
 | `power_tot` | total power consumed by this stage (main + climate + H2 tap) |
-| `co2_marc` | total Martian CO2 consumed by F1 (direct + via the H2 tap) |
+| `co2_mars` | total Martian CO2 consumed by F1 (direct + via the H2 tap) |
 | `h2_lvl` | current level of `H2_Store` (a `scale` constraint, see above) |

@@ -2,36 +2,36 @@
 from ..biosim_client import read_metrics
 from ..reporting import format_repr
 
-# Modulo puramente derivado (sin conectores BioSim, no llama set_flow):
-# reune bajo un nombre propio metricas que ya existen en otro sitio
-# (fidelidad/diversidad/aceptabilidad de la dieta, calculadas en
-# Printer3D) y anade un indice de "risk" nuevo - un modelo Python
-# simple y documentado, NO algo que BioSim simule.
+# Purely derived module (no BioSim connectors, never calls set_flow): brings
+# together, under its own name, metrics that already exist elsewhere (diet
+# fidelity/diversity/acceptability, computed in Printer3D) and adds a new
+# "risk" index - a simple, documented Python model, NOT something BioSim
+# simulates.
 #
-# Verificado esta sesion antes de escribir esto: CrewProductivitySensor y
-# los campos caloriesConsumed/potableWaterConsumed de cada CrewPerson son
-# formulas fijas ligadas al horario de actividad programado (dormir/mision/
-# ejercicio...), completamente desconectadas de si Food_Store/
-# Potable_Water_Store tienen algo real que ofrecer - confirmado corriendo
-# un baseline (sin cadena ISRU) y el sistema completo con niveles de comida
-# muy distintos y comparando esos campos: salieron identicos en ambos casos.
-# Por eso `riesgo` no usa ninguna senal nativa de CrewPerson - se construye
-# solo con dos senales que si responden de verdad a lo que hace nuestro
-# sistema: cuanto cubre la produccion local el consumo real de la
-# tripulacion (ratio de autosuficiencia), y que tan variada/fiel es la
-# dieta impresa (crew_acceptability de Printer3D, ya conectada a
-# literatura real sobre monotonia alimentaria en misiones largas).
+# Verified this session before writing this: CrewProductivitySensor and each
+# CrewPerson's caloriesConsumed/potableWaterConsumed fields are fixed
+# formulas tied to the scheduled activity timetable (sleep/mission/
+# exercise...), completely disconnected from whether Food_Store/
+# Potable_Water_Store actually have anything real to offer - confirmed by
+# running a baseline (no ISRU chain) and the full system with very different
+# food levels and comparing those fields: they came out identical in both
+# cases. That's why `risk` doesn't use any native CrewPerson signal - it's
+# built from just two signals that DO genuinely respond to what our system
+# does: how much of the crew's real consumption local production covers
+# (self-sufficiency ratio), and how varied/faithful the printed diet is
+# (Printer3D's crew_acceptability, already tied to real literature on
+# dietary monotony in long-duration missions).
 
-RESERVE_WEIGHT = 0.6   # peso del deficit de autosuficiencia en el riesgo
-DIET_WEIGHT = 0.4     # peso de la monotonia/mala fidelidad de la dieta impresa
+RESERVE_WEIGHT = 0.6   # weight of the self-sufficiency deficit in the risk score
+DIET_WEIGHT = 0.4     # weight of printed-diet monotony/poor fidelity in the risk score
 
 
 class CrewWellbeing:
-    """Agrega fidelidad/diversidad/aceptabilidad de la dieta (ya calculadas
-    en Printer3D, aqui solo se leen) y deriva un indice de riesgo 0-100%
-    combinando cuanto cubre la produccion local el consumo real de la
-    tripulacion con la monotonia de la dieta impresa - un modelo propio y
-    transparente, no una medida que BioSim calcule."""
+    """Aggregates diet fidelity/diversity/acceptability (already computed in
+    Printer3D, only read here) and derives a 0-100% risk index combining how
+    much of the crew's real consumption local production covers with the
+    printed diet's monotony - our own transparent model, not a measure
+    BioSim computes."""
 
     NAME = "crew_wellbeing"
 
@@ -41,19 +41,19 @@ class CrewWellbeing:
         self.risk = 0.0
 
     def apply(self, sim_id, state):
-        """No hay conectores BioSim que fijar aqui - este modulo es
-        derivado puro, pero mantiene la misma forma apply()/record_result()
-        que el resto de modulos para encajar en el bucle de simulation.py
-        sin casos especiales."""
+        """No BioSim connectors to set here - this module is purely
+        derived, but keeps the same apply()/record_result() shape as every
+        other module so it fits into simulation.py's loop with no special
+        cases."""
         return 0.0
 
     def record_result(self, state):
-        """Recalcula el indice de riesgo a partir del estado ya avanzado.
-        Devuelve el riesgo actual (0-100%)."""
+        """Recomputes the risk index from the already-advanced state.
+        Returns the current risk (0-100%)."""
         metrics = read_metrics(state)
-        # food_actual ya viene acumulado desde el inicio de la mision (ver
-        # el comentario extenso en mission_row, reporting.py) - no hace
-        # falta acumularlo aqui.
+        # food_actual already arrives accumulated since mission start (see
+        # the extensive comment in mission_row, reporting.py) - no need to
+        # accumulate it here.
         food_consumed_total = metrics["food_actual"]
         food_produced_total = self.printer.total_food_produced
 
@@ -70,9 +70,9 @@ class CrewWellbeing:
         """Named metrics for tabular reporting (see src/reporting.py). Short
         keys on purpose: printed as column headers, kept readable when
         several modules' columns are combined side by side. fidel_med/
-        divers/acept reusan las mismas claves que Printer3D (mismo
-        concepto, ver COLUMN_LEGEND) - aqui solo se re-exponen agrupadas
-        junto al riesgo derivado."""
+        divers/accept reuse the same keys as Printer3D (same concept, see
+        COLUMN_LEGEND) - here they're just re-exposed grouped together with
+        the derived risk."""
         return {
             "fidel_med": self.printer.accumulated_fidelity,
             "divers": self.printer.menu_diversity(),

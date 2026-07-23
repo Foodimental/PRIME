@@ -5,52 +5,53 @@ from ..reporting import format_repr
 MODULE_INSITU = "BioinkProcessing_Blend_Insitu"
 MODULE_EARTH = "BioinkProcessing_Blend_Earth"
 
-# Segunda etapa del pipeline de bioink (ver src/modulos/bioink_processing.py
-# para la primera): toma la fraccion in-situ ya concentrada y tratada
-# termicamente (Insitu_Bioink_Store) y la blend con la fraccion terrestre
-# importada (Earth_Bioink_Store, incluye MINESA) - un stock pre-posicionado
-# cargado entero al inicio de la mision, sin resupply periodico (un envio
-# Tierra-Marte no es un goteo diario/semanal, ver comentario en el XML), luego
-# homogeneiza y desgasifica el resultado hacia Final_Bioink_Store. Clase
-# aparte de BioinkProcessing (no solo una etapa
-# XML distinta - ver comentario alli sobre el limite de un biomassConsumer/
-# biomassProducer por Injector - sino tambien un control independiente: puede
-# seguir mezclando con lo que ya haya en el buffer de Insitu_Bioink_Store
-# incluso si la etapa de centrifugado esta pausada).
+# Second stage of the bioink pipeline (see src/modulos/bioink_processing.py
+# for the first): takes the in-situ fraction, already concentrated and heat-
+# treated (Insitu_Bioink_Store), and blends it with the imported Earth
+# fraction (Earth_Bioink_Store, includes MINESA) - a pre-positioned stock
+# loaded in full at mission start, with no periodic resupply (an Earth-Mars
+# shipment isn't a daily/weekly drip, see the comment in the XML), then
+# homogenizes and degasses the result into Final_Bioink_Store. A separate
+# class from BioinkProcessing (not just a different XML stage - see the
+# comment there about the one-biomassConsumer/biomassProducer-per-Injector
+# limit - but also independent control: it can keep blending with whatever
+# is already in Insitu_Bioink_Store's buffer even while the centrifuging
+# stage is paused).
 #
-# DOS Injectors reales en paralelo (Mezclado_Insitu y Mezclado_Tierra), no
-# uno solo: ResourceMover empareja producer<->consumer del MISMO tipo dentro
-# del MISMO modulo y no puede combinar dos consumers en un producer (ver
-# comentario extenso en el XML, junto a estos dos Injectors) - un unico
-# Injector con dos biomassConsumer (insitu + tierra) y un biomassProducer
-# solo empujaria lo recogido por UNO de los dos, no la suma. Cada Injector de
-# aqui es un pass-through Biomass->Biomass genuino (mismo tipo en ambos
-# lados), y ambos escriben en Final_Bioink_Store, que suma sus aportes
-# igual que Food_Store ya suma FreezeDried_Food_Injector + Printer3D_Injector.
+# TWO real Injectors in parallel (Blend_Insitu and Blend_Earth), not one:
+# ResourceMover pairs producer<->consumer of the SAME type within the SAME
+# module and can't combine two consumers into one producer (see the
+# extensive comment in the XML, next to these two Injectors) - a single
+# Injector with two biomassConsumers (insitu + earth) and one
+# biomassProducer would only push what ONE of the two collected, not the
+# sum. Each Injector here is a genuine pass-through Biomass->Biomass (same
+# type on both sides), and both write to Final_Bioink_Store, which sums
+# their contributions the same way Food_Store already sums
+# FreezeDried_Food_Injector + Printer3D_Injector.
 #
-# `calidad_biotinta` combina la viscosity (propiedad de COMO se centrifugo
-# la blend in-situ, solo conocida en esa etapa) con el ratio nutricional
-# in-situ/tierra (propiedad de ESTA etapa) - de ahi que este modulo reciba
-# una referencia a su BioinkProcessing upstream y lea su .viscosity cada
-# tick, en vez de recalcularla aqui.
+# `bioink_quality` combines the viscosity (a property of HOW the in-situ
+# blend was centrifuged, only known at that stage) with the in-situ/earth
+# nutritional ratio (a property of THIS stage) - which is why this module
+# holds a reference to its upstream BioinkProcessing and reads its
+# .viscosity every tick, instead of recomputing it here.
 
 RATIO_INSITU_TARGET = 0.60
 RATIO_EARTH_TARGET = 1 - RATIO_INSITU_TARGET
-EARTH_CRITICAL_THRESHOLD = 50.0  # kg/food-units; por debajo, modo emergencia
-EMERGENCY_RATIO_INSITU = 0.90     # en emergencia, se prioriza la fraccion in-situ sobre la terrestre escasa
+EARTH_CRITICAL_THRESHOLD = 50.0  # kg/food-units; below this, emergency mode
+EMERGENCY_RATIO_INSITU = 0.90     # in an emergency, the in-situ fraction is prioritized over the scarce Earth one
 
-MAX_BLEND_THROUGHPUT = 25.0     # kg mezclados / tick a maxima capacidad
-POWER_PER_KG_BLEND = 3.0        # W / kg mezclado (mezclado + homogeneizado + desgasificado)
-DEGAS_LOSS_FRACTION = 0.03       # fraccion de masa mezclada perdida al desgasificar
+MAX_BLEND_THROUGHPUT = 25.0     # kg blended / tick at maximum capacity
+POWER_PER_KG_BLEND = 3.0        # W / kg blended (blending + homogenizing + degassing)
+DEGAS_LOSS_FRACTION = 0.03       # fraction of blended mass lost while degassing
 
 
 class BioinkBlend:
-    """Controla BioinkProcessing_Blend: combina Insitu_Bioink_Store con
-    Earth_Bioink_Store respetando el ratio objetivo (60/40), entra en modo
-    emergencia (mas peso a la fraccion in-situ) si la reserva terrestre esta
-    critica, homogeneiza/desgasifica hacia Final_Bioink_Store, y deriva
-    calidad_biotinta combinando la viscosity de la etapa de centrifugado
-    (ver BioinkProcessing) con el ratio nutricional alcanzado."""
+    """Controls BioinkProcessing_Blend: combines Insitu_Bioink_Store with
+    Earth_Bioink_Store respecting the target ratio (60/40), enters emergency
+    mode (more weight on the in-situ fraction) if the Earth reserve is
+    critical, homogenizes/degasses into Final_Bioink_Store, and derives
+    bioink_quality by combining the centrifuging stage's viscosity (see
+    BioinkProcessing) with the nutritional ratio actually reached."""
 
     NAME = "bioink_blend"
 
@@ -65,10 +66,10 @@ class BioinkBlend:
         self.total_bioink_produced = 0.0
 
     def _blend_earth(self, insitu_available, earth_available, power_available, insitu_ratio_target):
-        """Combina Insitu_Bioink_Store con Earth_Bioink_Store (incluye
-        MINESA) respetando el ratio objetivo (ajustado en emergencia);
-        escala por disponibilidad y potencia. Devuelve las cantidades reales
-        de cada fraccion, la potencia usada y la masa mezclada resultante."""
+        """Combines Insitu_Bioink_Store with Earth_Bioink_Store (includes
+        MINESA) respecting the target ratio (adjusted in an emergency);
+        scales by availability and power. Returns the real amount of each
+        fraction, the power used, and the resulting blended mass."""
         blend_target = MAX_BLEND_THROUGHPUT
         insitu_target = blend_target * insitu_ratio_target
         earth_target = blend_target * (1 - insitu_ratio_target)
@@ -91,16 +92,16 @@ class BioinkBlend:
         return insitu_actual, earth_actual, power_actual, blended_mass
 
     def _homogenize(self, blended_mass):
-        """Desgasifica la blend final (perdida de volatiles); devuelve la
-        masa lista para Final_Bioink_Store."""
+        """Degasses the final blend (loss of volatiles); returns the mass
+        ready for Final_Bioink_Store."""
         return blended_mass * (1 - DEGAS_LOSS_FRACTION)
 
     def apply(self, sim_id, state):
-        """Decide el flujo de esta etapa a partir del estado actual, lo
-        envia a BioSim (a los dos Injectors reales en paralelo, ver
-        MODULE_INSITU/MODULE_EARTH arriba) y actualiza ratios/calidad. Call
-        BEFORE advance_tick (y despues de BioinkProcessing.apply() en el
-        mismo tick, para que .viscosity ya este actualizada)."""
+        """Decides this stage's flow from the current state, sends it to
+        BioSim (to the two real Injectors in parallel, see
+        MODULE_INSITU/MODULE_EARTH above), and updates ratios/quality. Call
+        BEFORE advance_tick (and after BioinkProcessing.apply() in the same
+        tick, so .viscosity is already up to date)."""
         insitu_available = state["modules"]["Insitu_Bioink_Store"]["properties"]["currentLevel"]
         earth_available = state["modules"]["Earth_Bioink_Store"]["properties"]["currentLevel"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
@@ -110,11 +111,10 @@ class BioinkBlend:
 
         insitu_actual, earth_actual, power_actual, blended_mass = self._blend_earth(
             insitu_available, earth_available, power_available, insitu_ratio_target)
-        # Cada Injector aplica su propia parte de la perdida por
-        # desgasificado, sobre su propia fraccion de masa - equivalente a
-        # desgasificar la blend ya combinada, pero sin tener que combinarla
-        # dentro de BioSim (que es justo lo que ResourceMover no puede
-        # hacer).
+        # Each Injector applies its own share of the degassing loss, on its
+        # own fraction of the mass - equivalent to degassing the already-
+        # combined blend, but without having to actually combine it inside
+        # BioSim (which is exactly what ResourceMover can't do).
         insitu_output = self._homogenize(insitu_actual)
         earth_output = self._homogenize(earth_actual)
         final_output = insitu_output + earth_output
@@ -137,10 +137,9 @@ class BioinkBlend:
         return power_actual
 
     def record_result(self, state):
-        """Actualiza metricas de produccion a partir del estado leido
-        DESPUES de advance_tick. Devuelve la bioink final producida (suma
-        de los dos Injectors en paralelo, ambos escriben en
-        Final_Bioink_Store)."""
+        """Updates production metrics from the state read AFTER
+        advance_tick. Returns the final bioink produced (sum of the two
+        parallel Injectors, both write to Final_Bioink_Store)."""
         insitu_out = read_actual_flow(state, MODULE_INSITU, "producers", "Biomass")
         earth_out = read_actual_flow(state, MODULE_EARTH, "producers", "Biomass")
         bioink_out = insitu_out + earth_out

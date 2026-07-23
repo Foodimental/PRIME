@@ -65,12 +65,12 @@ VIABILITY_DECAY_PER_TICK = 0.01
 REINOCULATION_THRESHOLD = 0.30
 REINOCULATION_COST = 0.10
 BACKUP_INITIAL_VIABILITY = 0.85
-# El respaldo se regenera solo (despacio) cuando no hace falta para
-# rescatar - alineado con fusarium_fermenter.py (F2) esta misma sesion: un
-# respaldo de un solo uso (el comportamiento original de F1) lo dejaba sin
-# ninguna red de seguridad el resto de la mision en cuanto se agotaba una
-# vez (verificado en vivo: tras un fallo de CO2 lo bastante largo,
-# viability_backup se quedaba clavado en 0 el resto de la mision entera).
+# The backup regenerates on its own (slowly) whenever it isn't needed to
+# rescue the culture - aligned with fusarium_fermenter.py (F2) this same
+# session: a single-use backup (F1's original behavior) left it with no
+# safety net for the rest of the mission once used up once (verified live:
+# after a long enough CO2 fault, viability_backup stayed pinned at 0 for the
+# rest of the entire mission).
 BACKUP_REGEN_PER_TICK = 0.0005
 
 TICKS_PER_BATCH = 72     # ~3 days: typical batch duration for high-PHB-content C. necator fermentation
@@ -113,19 +113,20 @@ class CupriavidusFermenter:
         self.total_co2_consumed_by_h2_tap = 0.0
         self.total_h2_consumed_by_h2_tap = 0.0
         self.total_biomass_produced = 0.0
-        # Nivel ACTUAL (no acumulado) de H2_Store - mismo motivo que
-        # grey_lvl/potable_lvl en hygiene_grey_water.py: da visibilidad
-        # directa a un store que, si no, no aparece en ningun sitio del
-        # reporte (H2 solo se leia para calcular scale, nunca se guardaba).
+        # CURRENT (not cumulative) level of H2_Store - same reason as
+        # grey_lvl/potable_lvl in hygiene_grey_water.py: gives direct
+        # visibility into a store that would otherwise never appear
+        # anywhere in the report (H2 was only ever read to compute scale,
+        # never stored).
         self.h2_level = 0.0
         self.total_phb_produced = 0.0
         self.total_acetate_produced = 0.0
-        # Suma TODA la potencia real de la etapa F1: el Injector principal +
-        # su climatizacion + el grifo de H2 (CRS) - usado por
-        # reporting.success_metrics() para "autonomia energetica" (cuanto
-        # CO2 marciano se procesa por unidad de energia gastada en
-        # fermentar). Nada mas de este modulo necesitaba el total hasta
-        # ahora (apply() ya calculaba cada termino, solo faltaba acumularlo).
+        # Sums ALL of F1's real power draw: the main Injector + its climate
+        # control + the H2 tap (CRS) - used by reporting.success_metrics()
+        # for "energy autonomy" (how much Martian CO2 gets processed per
+        # unit of energy spent fermenting). Nothing else in this module
+        # needed the total until now (apply() already computed each term,
+        # it just wasn't being accumulated).
         self.total_power_consumed = 0.0
 
     def _temperature_efficiency(self):
@@ -142,8 +143,8 @@ class CupriavidusFermenter:
             return 0.0
 
     def _update_climate(self, sim_id, state):
-        """Devuelve la potencia real pedida por la climatizacion este tick
-        (CLIMATE_POWER o 0.0) - apply() la suma a total_power_consumed."""
+        """Returns the real power requested by climate control this tick
+        (CLIMATE_POWER or 0.0) - apply() adds it to total_power_consumed."""
         cabin_temp = state["modules"]["Crew_Quarters_Environment"]["properties"]["temperature"]
         power_available = state["modules"]["General_Power_Store"]["properties"]["currentLevel"]
         grey_water_available = state["modules"]["Grey_Water_Store"]["properties"]["currentLevel"]
@@ -189,17 +190,17 @@ class CupriavidusFermenter:
             recovered = self.viability_backup * 0.5
             self.viability = min(1.0, self.viability + recovered)
             self.viability_backup = max(0.0, self.viability_backup - REINOCULATION_COST)
-            # Tambien re-siembra biomasa minima si el cultivo principal se ha
-            # extinguido (o casi) - sin esto, un fallo lo bastante largo/
-            # severo hace que STARVATION_MORTALITY (compuesto cada tick con
-            # scale=0) vacie culture_biomass a 0, y el crecimiento logistico
-            # de _grow_culture() es proporcional a la biomasa actual (b * (1
-            # - b/k)) - con b=0 no puede volver a crecer NUNCA, por muy sana
-            # que quede la viabilidad (extincion permanente irreversible,
-            # verificado en vivo esta sesion: culture_biomass se quedaba en
-            # 0.0 mas de 1000 ticks despues de reparar un fallo de 1500
-            # ticks). Un cultivo de respaldo real deberia poder reiniciar una
-            # poblacion extinta, no solo curar la salud de una que ya existe.
+            # Also reseeds a minimum biomass if the main culture has gone
+            # (or nearly gone) extinct - without this, a long/severe enough
+            # fault makes STARVATION_MORTALITY (compounded every tick at
+            # scale=0) drain culture_biomass to 0, and _grow_culture()'s
+            # logistic growth is proportional to current biomass (b * (1 -
+            # b/k)) - at b=0 it can NEVER grow again, no matter how healthy
+            # viability gets (permanent, irreversible extinction, verified
+            # live this session: culture_biomass stayed at 0.0 for over
+            # 1000 ticks after repairing a 1500-tick fault). A real backup
+            # culture should be able to restart an extinct population, not
+            # just heal one that already exists.
             self.culture_biomass = max(self.culture_biomass, CULTURE_INOCULUM)
         elif self.viability_backup < BACKUP_INITIAL_VIABILITY:
             self.viability_backup = min(BACKUP_INITIAL_VIABILITY,
@@ -224,15 +225,15 @@ class CupriavidusFermenter:
         o2_target = co2_target * self.o2_per_co2
         water_target = self.culture_biomass * WATER_PER_KG
         power_target = self.culture_biomass * POWER_PER_KG
-        # h2_target usa la proporcion biologica real (Knallgas, ver
-        # H2_PER_CO2) - F1 no puede consumir H2 por si mismo (ningun
-        # Injector implementa H2Consumer, ver el docstring del modulo), pero
-        # SI puede leer el nivel de H2_Store y usarlo como restriccion dura
-        # mas en scale, igual que CO2/O2/agua/potencia. La extraccion fisica
-        # real sigue pasando por el grifo del CRS mas abajo (h2_tap_power),
-        # ahora dimensionado con h2_actual (post-scale) en vez del target sin
-        # restringir, para que ambos efectos de una escasez de H2 -frenar el
-        # crecimiento real Y pedir menos al CRS- esten alineados.
+        # h2_target uses the real biological ratio (Knallgas, see
+        # H2_PER_CO2) - F1 can't consume H2 by itself (no Injector
+        # implements H2Consumer, see the module docstring), but it CAN read
+        # H2_Store's level and use it as one more hard constraint on scale,
+        # same as CO2/O2/water/power. The real physical draw still goes
+        # through the CRS tap further below (h2_tap_power), now sized with
+        # h2_actual (post-scale) instead of the unconstrained target, so
+        # both effects of an H2 shortage - throttling real growth AND
+        # requesting less from the CRS - stay aligned.
         h2_target = co2_target * self.h2_per_co2
 
         scale = 1.0
@@ -268,9 +269,9 @@ class CupriavidusFermenter:
         set_flow(sim_id, MODULE, "consumers/O2", o2_actual)
         set_flow(sim_id, MODULE, "consumers/CO2", co2_actual)
 
-        # H2 tap: request enough CRS power to draw h2_actual (post-scale, lo
-        # que F1 realmente necesito este tick, no el deseo sin restringir)
-        # mol de H2 (ver module docstring - CRS's own fixed ratio means this
+        # H2 tap: request enough CRS power to draw h2_actual (post-scale,
+        # what F1 actually needed this tick, not the unconstrained desire)
+        # mol of H2 (see module docstring - CRS's own fixed ratio means this
         # also spends CO2, tracked separately in record_result via its
         # Methane output).
         h2_actual = h2_target * scale
@@ -338,10 +339,10 @@ class CupriavidusFermenter:
             "phb": self.total_phb_produced,
             "acetate": self.total_acetate_produced,
             "power_tot": self.total_power_consumed,
-            # CO2 marciano consumido por F1, sumando las dos vias reales
-            # (su propio CO2Consumer + lo que gasta indirectamente el grifo
-            # de H2/CRS) - ver reporting.success_metrics().
-            "co2_marc": self.total_co2_consumed + self.total_co2_consumed_by_h2_tap,
+            # Martian CO2 consumed by F1, summing the two real paths (its
+            # own CO2Consumer + what the H2/CRS tap spends indirectly) -
+            # see reporting.success_metrics().
+            "co2_mars": self.total_co2_consumed + self.total_co2_consumed_by_h2_tap,
             "h2_lvl": self.h2_level,
         }
 
