@@ -40,7 +40,7 @@ CLIMATE_MODULE = "Fusarium_Fermenter_Climate"
 #
 # TERTIARY carbon source: F2 also consumes a small amount of PHB_Store (the
 # same polyhydroxybutyrate F1 produces, normally reserved for
-# BioinkProcessing_Centrifuge as the biotinta binder - see that module).
+# BioinkProcessing_Centrifuge as the bioink binder - see that module).
 # Deliberately the smallest and least efficient of the three sources (see
 # PHB_PER_KG/YIELD_BIOMASS_PHB below) - scaled independently, same pattern
 # as acetate, so it never throttles the primary Biomasa_F1 substrate, and
@@ -74,7 +74,7 @@ O2_PER_KG_ACETATE = 1.0        # mol O2 / kg acetato consumido (respiracion aero
 # filamentosos pueden depolimerizarlo y asimilarlo, aunque de forma marginal
 # frente a un sustrato organico rico. Deliberadamente pequena para no competir
 # con lo que BioinkProcessing_Centrifuge necesita del mismo PHB_Store como
-# aglutinante (ver procesado_biotinta.py) - ver PHB_PER_KG.
+# aglutinante (ver bioink_processing.py) - ver PHB_PER_KG.
 PHB_PER_KG = 0.01               # kg PHB consumido / kg cultivo / tick
 O2_PER_KG_PHB = 1.0             # mol O2 / kg PHB consumido (respiracion aerobica)
 

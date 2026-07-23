@@ -50,7 +50,7 @@ transfer = min(self.max_transfer, self.backup_level) if self.backup_active else 
 
 Same `emergency_mode`-style pattern already used by
 [`co2_capturer`](co2_capturer.md)/[`filter_compressor`](filter_compressor.md)/
-[`mezcla_biotinta`](mezcla_biotinta.md): the backup stays idle
+[`bioink_blend`](bioink_blend.md): the backup stays idle
 (`transfer = 0`) as long as `General_Power_Store` is healthy, and activates
 once its level drops below `activation_threshold`.
 

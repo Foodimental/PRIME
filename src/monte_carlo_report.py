@@ -155,14 +155,14 @@ def _fmt_dias(ticks_value):
 
 def _wellbeing_table(results):
     """Metricas comparables entre baseline e ISRU (a diferencia de
-    bienestar.riesgo, que lee campos de la impresora que en baseline nunca
+    wellbeing.risk, que lee campos de la printer que en baseline nunca
     se actualizan y siempre da 100% de riesgo constante - ver
-    BienestarTripulacion): nivel minimo de comida alcanzado, reserva de
+    CrewWellbeing): nivel minimo de comida alcanzado, reserva de
     emergencia en dias (buffer_ticks: cuanto aguantaria la reserva Tierra
     si la produccion se parase hoy) y el cruce de autosuficiencia
     (ticks_to_self_sufficiency: cuando la produccion acumulada alcanzaria
     al consumo acumulado, al ritmo reciente). Ninguna depende de la
-    impresora en si, solo de stores/consumo que existen igual en los dos
+    printer en si, solo de stores/consumo que existen igual en los dos
     escenarios."""
     baseline_min = [r["baseline_min_food"] for r in results]
     isru_min = [r["isru_min_food"] for r in results]
@@ -358,7 +358,7 @@ def render_report(meta, results):
         water_traj_chart = _trajectory_chart(results, "water", "Potable_Water_Store", "Agua potable en store (media)")
         power_traj_chart = _trajectory_chart(results, "power", "General_Power_Store", "Energia en store (media)")
         production_traj_chart = _trajectory_chart(
-            results, "food_impr_total", "comida impresa acumulada (kg)", "Produccion acumulada por impresora (media)")
+            results, "food_impr_total", "comida impresa acumulada (kg)", "Produccion acumulada por printer (media)")
         crew_traj_chart = _trajectory_chart(results, "crew_alive", "tripulantes vivos", "Tripulacion viva a lo largo de la mision (media)")
 
         trial_detail = _trial_detail_rows(results)
@@ -390,7 +390,7 @@ def render_report(meta, results):
   </div>
 
   <h2>Metricas de exito de mision</h2>
-  <p class="subtitle">"Cobertura local de produccion" es 0% en baseline por construccion (la impresora nunca corre
+  <p class="subtitle">"Cobertura local de produccion" es 0% en baseline por construccion (la printer nunca corre
     alli) - no es un fallo a corregir, es el hecho que motiva la comparacion. "Reserva Tierra protegida" es el score
     pensado para comparar: que fraccion del stock inicial + todo lo reabastecido desde la Tierra sigue intacta al
     final - decae con el consumo normal en los dos escenarios, y mas rapido si earth_supply_cutoff corta el
@@ -403,7 +403,7 @@ def render_report(meta, results):
   </div>
 
   <h2>Bienestar / seguridad de la tripulacion (comparable)</h2>
-  <p class="subtitle">bienestar.riesgo no entra aqui: depende de la impresora, que en baseline nunca corre y da un
+  <p class="subtitle">wellbeing.risk no entra aqui: depende de la printer, que en baseline nunca corre y da un
     100% de riesgo constante por diseno - estas tres si son identicas en su definicion en los dos escenarios.</p>
   <div class="tables-grid"><div>{wellbeing_table}</div></div>
 

@@ -82,7 +82,7 @@ def test_end_store_fault_calls_repair_module(monkeypatch):
 # --- guards: REAL_STORES is a small, LIVE-VERIFIED allowlist (see the long
 # comment next to it in malfunctions.py) - most of the 18 originally
 # catalogued stores (including all three FoodStore-typed ones and the whole
-# biotinta chain) turned out to never respond to a malfunction in practice,
+# bioink chain) turned out to never respond to a malfunction in practice,
 # despite BioSim registering it successfully server-side, so they were
 # dropped rather than kept as a false promise. ---
 

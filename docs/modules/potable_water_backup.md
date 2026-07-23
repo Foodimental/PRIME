@@ -66,7 +66,7 @@ Two real problems, addressed separately below:
   an unrelated backup would just spread the crisis, not solve it.
 
 Both flows are computed and requested explicitly every tick in `apply()` —
-same as `power_backup`. Unlike `higiene_grey_water`'s decoupled
+same as `power_backup`. Unlike `hygiene_grey_water`'s decoupled
 `potableWaterConsumer`/`greyWaterProducer`, this regen flow is kept
 mass-conservative — both connectors are always set to the same requested
 amount, capped up front by real availability, not a compensation hack.
@@ -90,7 +90,7 @@ most of this project's Injector workarounds, just hit from a new angle: **a
 producer only pushes anything if it has a same-type consumer in the same
 module** — normally satisfied by a real matched pair (`WaterRS`-style), or
 by a dummy pairing store when the module only produces one type and
-consumes another (`higiene_grey_water`'s pattern). This module's producer
+consumes another (`hygiene_grey_water`'s pattern). This module's producer
 (`PotableWater`, to the backup) had a consumer of a *different* type
 (`GreyWater`, from the real source) — no same-type pair anywhere, so
 `ResourceMover` never lets the producer fire, no error, no warning.
@@ -99,7 +99,7 @@ Fixed by adding `PotableWater_Backup_Regen_Input_Store` (a near-infinite
 dummy `PotableWaterStore`, same pattern as `GreyWater_Hygiene_Input_Store`)
 and a matching dummy `potableWaterConsumer` on `Water_Backup_Regen`, paired
 with the real `potableWaterProducer`. The real, unpaired connector is the
-`greyWaterConsumer` — same shape as `higiene_grey_water`'s real
+`greyWaterConsumer` — same shape as `hygiene_grey_water`'s real
 `potableWaterConsumer`, just the resource types swapped. Verified live
 after the fix: `regen` climbs at a steady 20/tick once the backup has room
 and `Grey_Water_Store` is healthy.
@@ -123,7 +123,7 @@ genuinely arrives free from the sun; there is no equivalent free source of
 water. Decoupling the regen source from the rest of the mission's water
 supply would mean generating water from nothing, which this project
 deliberately avoids everywhere else (see the mass-conservation discussion
-in [`higiene_grey_water`](higiene_grey_water.md) for the one place a
+in [`hygiene_grey_water`](hygiene_grey_water.md) for the one place a
 compensation hack was accepted, and why the tradeoff was different there).
 
 So, concretely: this backup **does** meaningfully help against a leak, a

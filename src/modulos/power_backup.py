@@ -18,7 +18,7 @@ MODULE = "Power_Backup_Transfer"
 # copia disfrazada del nuclear), y este modulo transfiere energia de ahi
 # hacia General_Power_Store SOLO cuando este cae por debajo de un umbral -
 # mismo patron de emergency_mode que ya usan co2_capturer/filter_compressor/
-# mezcla_biotinta.
+# bioink_blend.
 #
 # LIMITACION real (ver docs/modules/power_backup.md): esto protege contra
 # una FUGA sostenida en General_Power_Store (repone lo que se drena tick a
@@ -65,7 +65,7 @@ class PowerBackup:
 
         # Niveles ACTUALES (no acumulados) de los dos stores implicados -
         # para que la grafica del reporte muestre el reciclado/respaldo real,
-        # mismo motivo que grey_lvl/potable_lvl en higiene_grey_water.py.
+        # mismo motivo que grey_lvl/potable_lvl en hygiene_grey_water.py.
         self.main_level = 0.0
         self.backup_level = 0.0
 

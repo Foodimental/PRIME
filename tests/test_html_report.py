@@ -12,8 +12,8 @@ def _rows(n=10):
             "food": 10000.0 + t * 5,
             "food_liof": t * 0.4,
             "food_impr": t * 0.5,
-            "food_consumido": t * 0.66,
-            "food_tierra": 10000.0,
+            "food_consumed": t * 0.66,
+            "food_earth": 10000.0,
             "food_prod": t * 0.5 - t * 0.1,
             "water": 40000.0,
             "power": 90000.0,
@@ -73,8 +73,8 @@ def test_module_table_empty_series_returns_empty():
 
 
 def test_module_table_handles_text_columns():
-    series = [{"tick": t, "plato": name} for t, name in enumerate(["pure", "pure", "nuggets"], start=1)]
-    table_html, bool_stats = module_table("impresora_3d", series)
+    series = [{"tick": t, "dish": name} for t, name in enumerate(["pure", "pure", "nuggets"], start=1)]
+    table_html, bool_stats = module_table("printer_3d", series)
     assert "pure" in table_html and "nuggets" in table_html
     assert bool_stats == []
 
@@ -154,27 +154,27 @@ def test_module_table_header_has_tooltip_from_column_legend():
 # --- extra_legends (decodificador nombre-corto -> nombre-completo por modulo) ---
 
 def test_render_report_includes_extra_legend_when_given():
-    module_series = {"impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)]}
+    module_series = {"printer_3d": [{"tick": t, "dish": "CheBur x1"} for t in range(1, 4)]}
     html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series,
-                          extra_legends={"impresora_3d": {"CheBur": "Cheese burger"}})
+                          extra_legends={"printer_3d": {"CheBur": "Cheese burger"}})
     assert "Nombres completos" in html
     assert "<code>CheBur</code>" in html
     assert "Cheese burger" in html
 
 
 def test_render_report_omits_extra_legend_when_not_given():
-    module_series = {"impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)]}
+    module_series = {"printer_3d": [{"tick": t, "dish": "CheBur x1"} for t in range(1, 4)]}
     html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series)
     assert "Nombres completos" not in html
 
 
 def test_render_report_extra_legend_does_not_leak_into_other_modules():
     module_series = {
-        "impresora_3d": [{"tick": t, "plato": "CheBur x1"} for t in range(1, 4)],
+        "printer_3d": [{"tick": t, "dish": "CheBur x1"} for t in range(1, 4)],
         "co2_capturer": [{"tick": t, "co2_cap": float(t)} for t in range(1, 4)],
     }
     html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), module_series,
-                          extra_legends={"impresora_3d": {"CheBur": "Cheese burger"}})
+                          extra_legends={"printer_3d": {"CheBur": "Cheese burger"}})
     assert html.count("Nombres completos") == 1
 
 

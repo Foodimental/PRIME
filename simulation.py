@@ -20,11 +20,11 @@ from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 from src.modulos.fusarium_fermenter import FusariumFermenter
-from src.modulos.procesado_biotinta import ProcesadoBiotinta
-from src.modulos.mezcla_biotinta import MezclaBiotinta
-from src.modulos.impresora_3d import Impresora3D, dish_name_legend
-from src.modulos.higiene_grey_water import HigieneGreyWater
-from src.modulos.bienestar_tripulacion import BienestarTripulacion
+from src.modulos.bioink_processing import BioinkProcessing
+from src.modulos.bioink_blend import BioinkBlend
+from src.modulos.printer_3d import Printer3D, dish_name_legend
+from src.modulos.hygiene_grey_water import HygieneGreyWater
+from src.modulos.crew_wellbeing import CrewWellbeing
 from src.modulos.power_backup import PowerBackup
 from src.modulos.potable_water_backup import PotableWaterBackup
 from src.modulos.malfunctions import (
@@ -68,7 +68,7 @@ def parse_arguments(module_names):
                       help="ruta del informe HTML final (con graficas, carpeta creada si no existe); "
                            "se omite en modo --modules")
     sim.add_argument("--baseline", action="store_true",
-                      help="desactiva la cadena ISRU de comida (F1/F2/biotinta/impresora); solo queda "
+                      help="desactiva la cadena ISRU de comida (F1/F2/bioink/printer); solo queda "
                            "el soporte vital + la comida pre-posicionada del XML, para comparar "
                            "autosuficiencia con vs. sin el sistema")
 
@@ -80,9 +80,9 @@ def parse_arguments(module_names):
                         help="ticks entre mantenimientos automaticos del compresor")
     maint.add_argument("--filter-clean-every", type=int, default=30,
                         help="ticks entre limpiezas automaticas del filtro del compresor")
-    maint.add_argument("--boquilla-service-every", type=int, default=20,
+    maint.add_argument("--nozzle-service-every", type=int, default=20,
                         help="ticks activos entre mantenimientos automaticos de la boquilla de la "
-                             "impresora 3D (sin esto, se degrada sin fin y queda en contingencia)")
+                             "printer 3D (sin esto, se degrada sin fin y queda en contingencia)")
     maint.add_argument("--batch-ticks", type=int, default=24,
                         help="ticks por lote del fermentador Cupriavidus antes de cosechar (~1 dia); "
                              "lotes mas cortos evitan el ciclo atracon/hambruna de F2 rio abajo")
@@ -156,15 +156,15 @@ def parse_arguments(module_names):
     inc_shut.add_argument("--incinerator-shutdown-intensity", choices=("LOW", "MEDIUM", "SEVERE"),
                            default="SEVERE", help="severidad del fallo")
 
-    ster = parser.add_argument_group("fallo: esterilizacion (procesado de biotinta)")
+    ster = parser.add_argument_group("fallo: esterilizacion (procesado de bioink)")
     ster.add_argument("--under-sterilization", action="store_true",
-                       help="pone un techo a la viscosidad durante una ventana de ticks - degrada "
+                       help="pone un techo a la viscosity durante una ventana de ticks - degrada "
                             "la calidad de los lotes y, rio abajo, sube el rechazo de platos")
     ster.add_argument("--under-sterilization-tick", type=int, default=30, help="tick en que empieza")
     ster.add_argument("--under-sterilization-duration", type=int, default=50,
                        help="ticks que dura el techo antes de levantarse solo")
 
-    nozzle = parser.add_argument_group("fallo: atasco de boquilla (impresora 3D)")
+    nozzle = parser.add_argument_group("fallo: atasco de boquilla (printer 3D)")
     nozzle.add_argument("--nozzle-jam", action="store_true",
                          help="caida instantanea de eficiencia (a diferencia del desgaste gradual por "
                               "plato) - fuerza contingencia de inmediato y SUSPENDE el mantenimiento "
@@ -185,9 +185,9 @@ def parse_arguments(module_names):
     earth = parser.add_argument_group(
         "fallo: corte del suministro liofilizado desde la Tierra",
         "FreezeDried_Food_Injector no depende de ningun modulo Python (ni del ISRU F1/F2/"
-        "biotinta/impresora) - es la UNICA fuente de comida que sigue funcionando en --baseline. "
+        "bioink/printer) - es la UNICA fuente de comida que sigue funcionando en --baseline. "
         "Cortarlo es la forma de comparar inanicion: en --baseline, Food_Store se queda sin "
-        "ninguna entrada; en el sistema completo, la impresora sigue produciendo comida via ISRU.",
+        "ninguna entrada; en el sistema completo, la printer sigue produciendo comida via ISRU.",
     )
     earth.add_argument("--cut-earth-supply", action="store_true",
                         help="corta TODO el flujo del goteo liofilizado mientras esta activo "
@@ -244,8 +244,8 @@ def parse_arguments(module_names):
 
 
 MODULE_NAMES = [CO2Capturer.NAME, FilterCompressor.NAME, CupriavidusFermenter.NAME,
-                FusariumFermenter.NAME, ProcesadoBiotinta.NAME, MezclaBiotinta.NAME, Impresora3D.NAME,
-                HigieneGreyWater.NAME, BienestarTripulacion.NAME, PowerBackup.NAME, PotableWaterBackup.NAME]
+                FusariumFermenter.NAME, BioinkProcessing.NAME, BioinkBlend.NAME, Printer3D.NAME,
+                HygieneGreyWater.NAME, CrewWellbeing.NAME, PowerBackup.NAME, PotableWaterBackup.NAME]
 args = parse_arguments(MODULE_NAMES)
 
 capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean_every)
@@ -261,15 +261,15 @@ compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenan
                                auto_storms=False)
 fermenter = CupriavidusFermenter(ticks_per_batch=args.batch_ticks)
 fusarium = FusariumFermenter()
-biotinta = ProcesadoBiotinta()
-mezcla = MezclaBiotinta(biotinta)
-impresora = Impresora3D(biotinta, auto_mantenimiento=True,
-                         max_ticks_without_mantenimiento=args.boquilla_service_every)
-higiene = HigieneGreyWater()
-bienestar = BienestarTripulacion(impresora)
+bioink = BioinkProcessing()
+blend = BioinkBlend(bioink)
+printer = Printer3D(bioink, auto_maintenance=True,
+                         max_ticks_without_maintenance=args.nozzle_service_every)
+hygiene = HygieneGreyWater()
+wellbeing = CrewWellbeing(printer)
 power_backup = PowerBackup()
 water_backup = PotableWaterBackup()
-ALL_MODULES = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impresora, higiene, bienestar,
+ALL_MODULES = [capturer, compressor, fermenter, fusarium, bioink, blend, printer, hygiene, wellbeing,
                power_backup, water_backup]
 MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
 # --baseline: solo soporte vital (CO2/agua), sin la cadena ISRU de comida -
@@ -277,18 +277,18 @@ MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
 # funcionando igual (es nativo del XML, no depende de ningun modulo Python
 # de ACTIVE_MODULES), asi que esto por si solo ya modela "sin nuestro
 # sistema": Food_Store solo recibe el nivel inicial + ese goteo fijo.
-# bienestar SIEMPRE esta activo (tambien en baseline): es justo la
-# comparacion que queremos ver - con impresora nunca ticked en baseline, sus
+# wellbeing SIEMPRE esta activo (tambien en baseline): es justo la
+# comparacion que queremos ver - con printer nunca ticked en baseline, sus
 # atributos se quedan en los valores iniciales (aceptabilidad=0, produccion
-# total=0), asi que record_result() de bienestar refleja el peor caso solo,
+# total=0), asi que record_result() de wellbeing refleja el peor caso solo,
 # sin necesitar ningun caso especial aqui. power_backup TAMBIEN siempre
 # activo (tambien en baseline): es resiliencia de soporte vital (energia),
 # no parte de la cadena ISRU de comida que --baseline apaga.
-ACTIVE_MODULES = [capturer, compressor, higiene, bienestar, power_backup, water_backup] if args.baseline else ALL_MODULES
+ACTIVE_MODULES = [capturer, compressor, hygiene, wellbeing, power_backup, water_backup] if args.baseline else ALL_MODULES
 
 print("=== MARS TO TABLE: SIMULACION DE MISION ===")
 if args.baseline:
-    print("[MODO BASELINE: sin cadena ISRU F1->F2->biotinta->impresora, solo stock importado de la Tierra]")
+    print("[MODO BASELINE: sin cadena ISRU F1->F2->bioink->printer, solo stock importado de la Tierra]")
 print(f"Duracion mision: {args.ticks} ticks ({args.ticks / 24:.1f} dias terrestres, tickLength=1h)")
 
 sim_id = start_simulation(str(CONFIG_PATH))
@@ -302,16 +302,16 @@ else:
     legend_columns = MISSION_COLUMNS
 print_legend(legend_columns)
 
-# Decodifica los nombres cortos que aparecen en la columna "plato" (ver
-# resumen_platos_ventana() en impresora_3d.py) - solo tiene sentido cuando
+# Decodifica los nombres cortos que aparecen en la columna "dish" (ver
+# window_dish_summary() en printer_3d.py) - solo tiene sentido cuando
 # esa columna realmente va a aparecer en la tabla de consola, es decir en
-# modo --modules con impresora_3d entre los seleccionados (el modo mision
+# modo --modules con printer_3d entre los seleccionados (el modo mision
 # no muestra columnas por modulo en absoluto).
-if selected and any(name == Impresora3D.NAME for name, _ in selected):
-    print_section_title("LEYENDA DE PLATOS (nombre corto -> nombre)")
+if selected and any(name == Printer3D.NAME for name, _ in selected):
+    print_section_title("DISH LEGEND (nombre corto -> nombre)")
     for short, full in sorted(dish_name_legend().items()):
         print(f"  {short:<10} {full}")
-    print("-" * len("LEYENDA DE PLATOS (nombre corto -> nombre)"))
+    print("-" * len("DISH LEGEND (nombre corto -> nombre)"))
 
 state = read_simulation_state(sim_id)
 rows = []
@@ -329,7 +329,7 @@ food_store_initial_level = state["modules"]["Food_Store"]["properties"]["current
 # (cada ~30 ticks por defecto) inunda la pantalla entre filas de datos. Solo
 # se imprimen en modo --modules (vista detallada en vivo); en la vista de
 # mision por defecto, esta informacion vive en el reporte HTML final.
-maintenance_counts = {"cleaning": 0, "maintenance": 0, "filter_cleaning": 0, "boquilla": 0}
+maintenance_counts = {"cleaning": 0, "maintenance": 0, "filter_cleaning": 0, "nozzle": 0}
 
 # Serie temporal de TODOS los modulos (no solo los seleccionados con
 # --modules), muestreada cada --print-every ticks, para el reporte HTML
@@ -419,12 +419,12 @@ for t in range(1, args.ticks + 1):
     if args.nozzle_jam and t == args.nozzle_jam_tick:
         print(f"      >>> nozzle jam: triggered at tick {t}"
               + (f" (duration={args.nozzle_jam_duration})" if args.nozzle_jam_duration else ""))
-        impresora.trigger_nozzle_jam(duration=args.nozzle_jam_duration)
+        printer.trigger_nozzle_jam(duration=args.nozzle_jam_duration)
 
     if args.under_sterilization and t == args.under_sterilization_tick:
         print(f"      >>> under-sterilization: triggered at tick {t} "
               f"(duration={args.under_sterilization_duration})")
-        biotinta.trigger_under_sterilization(args.under_sterilization_duration)
+        bioink.trigger_under_sterilization(args.under_sterilization_duration)
 
     if args.co2_fault and t == args.co2_fault_tick:
         print(f"      >>> co2 capturer fault: triggered at tick {t} "
@@ -465,7 +465,7 @@ for t in range(1, args.ticks + 1):
     cleaning_before = capturer.ticks_since_cleaning
     maintenance_before = compressor.ticks_since_maintenance
     filter_cleaning_before = compressor.ticks_since_filter_cleaning
-    boquilla_before = impresora.ticks_desde_mantenimiento
+    nozzle_before = printer.ticks_since_maintenance
     for module in ACTIVE_MODULES:
         module.apply(sim_id, state)
     if cleaning_before >= args.clean_every:
@@ -474,10 +474,10 @@ for t in range(1, args.ticks + 1):
         maintenance_counts["maintenance"] += 1
     if filter_cleaning_before >= args.filter_clean_every:
         maintenance_counts["filter_cleaning"] += 1
-    # boquilla_before >= threshold ya NO implica que se haya reparado de
+    # nozzle_before >= threshold ya NO implica que se haya reparado de
     # verdad este tick - un atasco (--nozzle-jam sin --nozzle-jam-duration,
     # o con duration mientras no expire) SUSPENDE el disparo rutinario (ver
-    # trigger_nozzle_jam en impresora_3d.py), asi que el umbral puede
+    # trigger_nozzle_jam en printer_3d.py), asi que el umbral puede
     # cumplirse tick tras tick sin que pase nada. Comprobar en su lugar que
     # el contador realmente bajo respecto al inicio del tick detecta una
     # reparacion real por cualquiera de sus tres vias (rutina, duration
@@ -486,8 +486,8 @@ for t in range(1, args.ticks + 1):
     # incondicional de ese mismo tick), no en 0 como la via de duration/
     # manual (que ocurre DESPUES) - por eso se compara "bajo" en vez de
     # "igual a 0", que se perderia el caso rutinario.
-    if impresora.ticks_desde_mantenimiento < boquilla_before:
-        maintenance_counts["boquilla"] += 1
+    if printer.ticks_since_maintenance < nozzle_before:
+        maintenance_counts["nozzle"] += 1
 
     advance_tick(sim_id)
     state = read_simulation_state(sim_id)
@@ -517,8 +517,8 @@ for t in range(1, args.ticks + 1):
                 events.append(f"compressor serviced x{maintenance_counts['maintenance']}")
             if maintenance_counts["filter_cleaning"]:
                 events.append(f"filter-compressor's filter cleaned x{maintenance_counts['filter_cleaning']}")
-            if maintenance_counts["boquilla"]:
-                events.append(f"3D printer nozzle serviced x{maintenance_counts['boquilla']}")
+            if maintenance_counts["nozzle"]:
+                events.append(f"3D printer nozzle serviced x{maintenance_counts['nozzle']}")
             print(f"      >>> since last report: {', '.join(events)}")
             maintenance_counts = {k: 0 for k in maintenance_counts}
     else:
@@ -526,14 +526,14 @@ for t in range(1, args.ticks + 1):
         # food_liof/food_impr llegan como flujo instantaneo de este tick;
         # se convierten aqui en acumulado desde el inicio de la mision antes
         # de guardar/imprimir la fila (ver comentario de CUMULATIVE_COLUMNS
-        # en src/reporting.py). food_consumido, en cambio, YA llega acumulado
+        # en src/reporting.py). food_consumed, en cambio, YA llega acumulado
         # desde BioSim (ver el comentario de mission_row en reporting.py) -
         # nada que sumar aqui, solo se guarda tal cual.
         food_liof_total += row["food_liof"]
         food_impr_total += row["food_impr"]
         row["food_liof"] = food_liof_total
         row["food_impr"] = food_impr_total
-        row["food_tierra"], row["food_prod"] = split_reserve(
+        row["food_earth"], row["food_prod"] = split_reserve(
             food_store_initial_level, food_liof_total, food_impr_total, row["food"])
         # co2_vccr/co2_incinerador: mismo patron de acumulado que food_liof/
         # food_impr arriba - ver el comentario de mission_row en
@@ -551,28 +551,28 @@ for t in range(1, args.ticks + 1):
             print_row(row, widths, groups=MISSION_COLUMN_GROUPS)
 
     if print_this_tick:
-        # OJO orden: columns() primero, reset_ventana() despues - al reves
+        # OJO orden: columns() primero, reset_window() despues - al reves
         # (como estaba antes), module_series (la fuente de las tablas por
         # modulo del reporte HTML) leia columns() ya reseteado, asi que
-        # "prod"/"rechaz"/"plato" salian siempre vacios/0 en el HTML aunque
+        # "prod"/"reject"/"dish" salian siempre vacios/0 en el HTML aunque
         # la consola (print_module_row, que si llama a columns() antes del
         # reset) los mostrara bien.
         for module in ALL_MODULES:
             module_series[module.NAME].append({"tick": t, **module.columns()})
-        impresora.reset_ventana()
+        printer.reset_window()
 
 if not selected:
-    bienestar_riesgo = bienestar.riesgo
+    bienestar_riesgo = wellbeing.risk
     last = rows[-1]
     print(f"Tripulacion: {last['crew']} vivos")
-    print(f"Comida: {last['food']:.1f} kg  (reserva Tierra: {last['food_tierra']:.1f}, "
+    print(f"Comida: {last['food']:.1f} kg  (reserva Tierra: {last['food_earth']:.1f}, "
           f"producido: {last['food_prod']:.1f})")
-    print(f"Riesgo bienestar (BienestarTripulacion): {bienestar_riesgo:.1f}%")
+    print(f"Riesgo wellbeing (CrewWellbeing): {bienestar_riesgo:.1f}%")
 
     metrics = success_metrics(module_series, rows)
     print_section_title("CRITERIOS DE EXITO (cadena ISRU)")
     for label, key, unit in [
-        ("Eficiencia conversion CO2->alimento", "co2_conversion_efficiency", "kg biotinta / mol CO2"),
+        ("Eficiencia conversion CO2->alimento", "co2_conversion_efficiency", "kg bioink / mol CO2"),
         ("Autonomia energetica (CO2 marciano/energia)", "energia_marciana", "mol CO2 / Wh"),
         ("Ratio de cierre del ciclo CO2 (F1<->F2)", "ciclo_co2", "%"),
     ]:
@@ -586,7 +586,7 @@ if not selected:
 
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
     write_report(args.report, meta, rows, module_series,
-                 extra_legends={Impresora3D.NAME: dish_name_legend()})
+                 extra_legends={Printer3D.NAME: dish_name_legend()})
     print(f"Reporte completo (tablas + graficas de tendencia): {args.report}")
 
 print(f"Simulation finished: {args.ticks} ticks.")

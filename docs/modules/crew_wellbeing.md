@@ -1,12 +1,12 @@
-# `bienestar_tripulacion` — Crew Wellbeing (derived)
+# `crew_wellbeing` — Crew Wellbeing (derived)
 
-Source: [`src/modulos/bienestar_tripulacion.py`](../../src/modulos/bienestar_tripulacion.py)
+Source: [`src/modulos/crew_wellbeing.py`](../../src/modulos/crew_wellbeing.py)
 No XML module — purely derived, calls no BioSim connector.
 
 ## What it is
 
 A pure aggregation/derivation layer: it re-exposes
-[`impresora_3d`](impresora_3d.md)'s diet fidelity/diversity/acceptability
+[`printer_3d`](printer_3d.md)'s diet fidelity/diversity/acceptability
 under its own name, and derives one new number — `riesgo` (risk, 0–100%) —
 that is **not** something BioSim simulates. It keeps the same
 `apply()`/`record_result()`/`columns()` shape as every other module purely
@@ -26,24 +26,24 @@ from two signals that **do** genuinely respond to what this project's own
 system does:
 
 - How much local production covers real crew consumption (self-sufficiency
-  ratio: `impresora.total_food_producido / food_consumido_total`).
-- How varied/faithful the printed diet is (`impresora.aceptabilidad_crew()`,
+  ratio: `printer.total_food_produced / food_consumed_total`).
+- How varied/faithful the printed diet is (`printer.crew_acceptability()`,
   already connected to real literature on dietary monotony in long-duration
   missions).
 
 ```
-reserva_risk = max(0, 1 - ratio_autosuficiencia)
-dieta_risk   = 1 - aceptabilidad_crew()
-riesgo = 100 × (0.6 × reserva_risk + 0.4 × dieta_risk)
+reserve_risk = max(0, 1 - ratio_autosuficiencia)
+diet_risk   = 1 - crew_acceptability()
+riesgo = 100 × (0.6 × reserve_risk + 0.4 × diet_risk)
 ```
 
 ## Known limitation: not comparable across `--baseline` vs. full ISRU
 
-`riesgo` reads `impresora.total_food_producido` and
-`impresora.aceptabilidad_crew()` — both of which sit at their zero/default
-initial values **forever** in `--baseline` mode, because `impresora` is
-instantiated but never ticked there. This makes `reserva_risk` and
-`dieta_risk` provably constant at 1 in baseline, so `riesgo` is a
+`riesgo` reads `printer.total_food_produced` and
+`printer.crew_acceptability()` — both of which sit at their zero/default
+initial values **forever** in `--baseline` mode, because `printer` is
+instantiated but never ticked there. This makes `reserve_risk` and
+`diet_risk` provably constant at 1 in baseline, so `riesgo` is a
 **provable constant 100%** whenever baseline is compared against the full
 system — it isn't a real signal in that comparison, just a fixed ceiling.
 
@@ -59,8 +59,8 @@ printer). `riesgo` remains useful within a single ISRU run (e.g. via
 
 | key | meaning |
 |---|---|
-| `fidel_med` | re-exposed from `impresora_3d` (mission-average fidelity) |
-| `divers` | re-exposed from `impresora_3d` (distinct dishes served) |
-| `acept` | re-exposed from `impresora_3d` (diversity + fidelity) |
+| `fidel_med` | re-exposed from `printer_3d` (mission-average fidelity) |
+| `divers` | re-exposed from `printer_3d` (distinct dishes served) |
+| `acept` | re-exposed from `printer_3d` (diversity + fidelity) |
 | `autosuf` | self-sufficiency ratio, produced/consumed (%) |
 | `riesgo` | derived risk index, 0–100% (see limitation above) |

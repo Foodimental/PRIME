@@ -6,7 +6,7 @@ XML modules: `Fusarium_Fermenter` (Injector), `Fusarium_Fermenter_Climate` (Inje
 ## Role in the chain
 
 Second link of the ISRU food chain (after [F1](cupriavidus_fermenter.md)):
-`F1 → F2 → biotinta → 3D printer → plate`. *Fusarium venenatum* is the
+`F1 → F2 → bioink → 3D printer → plate`. *Fusarium venenatum* is the
 filamentous fungus behind Quorn-style mycoprotein — it respires an organic
 substrate aerobically (no CO2 fixation, unlike F1) and grows as fibrous
 hyphae whose texture mimics meat. Its main substrate is the Biomass
@@ -35,8 +35,8 @@ better matches real continuous mycoprotein fermentation.
   still than acetate (`YIELD_BIOMASS_PHB` 0.2, `CO2_PER_KG_PHB` 10.0 —
   worse on both counts than acetate's own numbers). `PHB_PER_KG` (0.01) is
   deliberately smaller than `ACETATE_PER_KG` (0.02): `PHB_Store` isn't
-  F2's alone to drain — [`procesado_biotinta`](procesado_biotinta.md)
-  needs it as the biotinta binder, so this path is tuned to take only a
+  F2's alone to drain — [`bioink_processing`](bioink_processing.md)
+  needs it as the bioink binder, so this path is tuned to take only a
   small, non-competing slice.
 
 All three sources are scaled **independently**: neither the acetate nor the
@@ -160,6 +160,6 @@ not a bug.
 | `protein` | estimated protein content (45% of biomass, reporting only) |
 | `co2_ret` | total CO2 returned to `CO2_Store` (respiration) |
 | `acetate_in` | total acetate consumed from F1's overflow |
-| `phb_in` | total PHB consumed (tertiary source, shares `PHB_Store` with `procesado_biotinta`) |
+| `phb_in` | total PHB consumed (tertiary source, shares `PHB_Store` with `bioink_processing`) |
 | `power_tot` | total power consumed by this stage (main + climate) |
 | `shutdown` | shutdown fault currently active |

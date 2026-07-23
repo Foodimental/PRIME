@@ -12,7 +12,7 @@ into `CO2_Compressed_Store` — a raw, uncompressed buffer. The next stage,
 gas into the final `CO2_Store` that F1 actually consumes.
 
 This two-stage split (capture → buffer → filter/compress) mirrors the same
-pattern used for biotinta processing: an intermediate store lets two Injectors
+pattern used for bioink processing: an intermediate store lets two Injectors
 each stay within BioSim's one-`biomassConsumer`/one-`biomassProducer` limit.
 
 ## Why only `consumers/Power` is controlled

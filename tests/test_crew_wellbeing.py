@@ -1,27 +1,27 @@
 import pytest
 
 from src.biosim_client import advance_tick, read_simulation_state
-from src.modulos.bienestar_tripulacion import BienestarTripulacion, RESERVA_WEIGHT, DIETA_WEIGHT
-from src.modulos.impresora_3d import Impresora3D
-from src.modulos.procesado_biotinta import ProcesadoBiotinta
-from src.modulos.mezcla_biotinta import MezclaBiotinta
+from src.modulos.crew_wellbeing import CrewWellbeing, RESERVE_WEIGHT, DIET_WEIGHT
+from src.modulos.printer_3d import Printer3D
+from src.modulos.bioink_processing import BioinkProcessing
+from src.modulos.bioink_blend import BioinkBlend
 from src.modulos.fusarium_fermenter import FusariumFermenter
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 
 
 class _StubImpresora:
-    """Stand-in for Impresora3D exposing just what BienestarTripulacion
+    """Stand-in for Printer3D exposing just what CrewWellbeing
     reads from it, so these tests don't need to run the upstream chain."""
     def __init__(self, total_food_producido=0.0, fidelidad_acumulada=0.0, diversidad=0, aceptabilidad=0.0):
-        self.total_food_producido = total_food_producido
-        self.fidelidad_acumulada = fidelidad_acumulada
+        self.total_food_produced = total_food_producido
+        self.accumulated_fidelity = fidelidad_acumulada
         self._diversidad = diversidad
         self._aceptabilidad = aceptabilidad
 
-    def diversidad_menu(self):
+    def menu_diversity(self):
         return self._diversidad
 
-    def aceptabilidad_crew(self):
+    def crew_acceptability(self):
         return self._aceptabilidad
 
 
@@ -57,62 +57,62 @@ def _state(food_actual=0.0):
 
 def test_riesgo_is_maximal_when_nothing_produced_and_no_diet_variety():
     imp = _StubImpresora(total_food_producido=0.0, aceptabilidad=0.0)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))
-    assert b.ratio_autosuficiencia == 0.0
-    assert b.riesgo == pytest.approx(100.0)
+    assert b.self_sufficiency_ratio == 0.0
+    assert b.risk == pytest.approx(100.0)
 
 
 def test_riesgo_is_zero_when_fully_self_sufficient_and_perfect_diet():
     imp = _StubImpresora(total_food_producido=1000.0, aceptabilidad=1.0)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))  # produced > consumed
-    assert b.ratio_autosuficiencia == pytest.approx(2.0)
-    assert b.riesgo == pytest.approx(0.0)
+    assert b.self_sufficiency_ratio == pytest.approx(2.0)
+    assert b.risk == pytest.approx(0.0)
 
 
 def test_riesgo_combines_reserva_and_dieta_with_documented_weights():
     imp = _StubImpresora(total_food_producido=250.0, aceptabilidad=0.5)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=500.0))
     ratio = 250.0 / 500.0
-    reserva_risk = 1 - ratio
-    dieta_risk = 1 - 0.5
-    expected = 100 * (RESERVA_WEIGHT * reserva_risk + DIETA_WEIGHT * dieta_risk)
-    assert b.riesgo == pytest.approx(expected)
+    reserve_risk = 1 - ratio
+    diet_risk = 1 - 0.5
+    expected = 100 * (RESERVE_WEIGHT * reserve_risk + DIET_WEIGHT * diet_risk)
+    assert b.risk == pytest.approx(expected)
 
 
 def test_riesgo_never_negative_when_surplus_is_large():
     imp = _StubImpresora(total_food_producido=100000.0, aceptabilidad=1.0)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=1.0))
-    assert b.riesgo == pytest.approx(0.0)
+    assert b.risk == pytest.approx(0.0)
 
 
 def test_ratio_autosuficiencia_zero_when_nothing_consumed_yet():
     imp = _StubImpresora(total_food_producido=0.0, aceptabilidad=0.0)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=0.0))
-    assert b.ratio_autosuficiencia == 0.0
+    assert b.self_sufficiency_ratio == 0.0
 
 
 # --- columns() / apply() ---
 
 def test_apply_is_a_no_op_with_no_biosim_side_effects():
-    b = BienestarTripulacion(_StubImpresora())
+    b = CrewWellbeing(_StubImpresora())
     assert b.apply(sim_id=1, state=_state()) == 0.0
 
 
 def test_columns_reuses_impresora_diet_metrics():
     imp = _StubImpresora(total_food_producido=100.0, fidelidad_acumulada=0.8, diversidad=3, aceptabilidad=0.6)
-    b = BienestarTripulacion(imp)
+    b = CrewWellbeing(imp)
     b.record_result(_state(food_actual=200.0))
     cols = b.columns()
     assert cols["fidel_med"] == 0.8
     assert cols["divers"] == 3
-    assert cols["acept"] == 0.6
-    assert cols["autosuf"] == pytest.approx(50.0)
-    assert cols["riesgo"] == pytest.approx(b.riesgo)
+    assert cols["accept"] == 0.6
+    assert cols["selfsuf"] == pytest.approx(50.0)
+    assert cols["risk"] == pytest.approx(b.risk)
 
 
 # --- real integration against the BioSim server ---
@@ -127,10 +127,10 @@ def test_riesgo_drops_as_the_full_chain_produces_and_diversifies(sim_id):
         f1.record_result(state)
 
     f2 = FusariumFermenter()
-    p = ProcesadoBiotinta()
-    m = MezclaBiotinta(p)
-    imp = Impresora3D(p, auto_mantenimiento=True, max_ticks_without_mantenimiento=20)
-    b = BienestarTripulacion(imp)
+    p = BioinkProcessing()
+    m = BioinkBlend(p)
+    imp = Printer3D(p, auto_maintenance=True, max_ticks_without_maintenance=20)
+    b = CrewWellbeing(imp)
 
     riesgo_inicial = None
     for i in range(500):
@@ -141,7 +141,7 @@ def test_riesgo_drops_as_the_full_chain_produces_and_diversifies(sim_id):
         for mod in (f2, p, m, imp, b):
             mod.record_result(state)
         if i == 0:
-            riesgo_inicial = b.riesgo
+            riesgo_inicial = b.risk
 
     assert riesgo_inicial == pytest.approx(100.0)  # nada producido/servido todavia
-    assert b.riesgo < riesgo_inicial  # deberia haber bajado con produccion+variedad real
+    assert b.risk < riesgo_inicial  # deberia haber bajado con produccion+variedad real

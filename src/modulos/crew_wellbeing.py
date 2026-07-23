@@ -1,11 +1,11 @@
-# src/modulos/bienestar_tripulacion.py
+# src/modulos/crew_wellbeing.py
 from ..biosim_client import read_metrics
 from ..reporting import format_repr
 
 # Modulo puramente derivado (sin conectores BioSim, no llama set_flow):
 # reune bajo un nombre propio metricas que ya existen en otro sitio
 # (fidelidad/diversidad/aceptabilidad de la dieta, calculadas en
-# Impresora3D) y anade un indice de "riesgo" nuevo - un modelo Python
+# Printer3D) y anade un indice de "risk" nuevo - un modelo Python
 # simple y documentado, NO algo que BioSim simule.
 #
 # Verificado esta sesion antes de escribir esto: CrewProductivitySensor y
@@ -19,26 +19,26 @@ from ..reporting import format_repr
 # solo con dos senales que si responden de verdad a lo que hace nuestro
 # sistema: cuanto cubre la produccion local el consumo real de la
 # tripulacion (ratio de autosuficiencia), y que tan variada/fiel es la
-# dieta impresa (aceptabilidad_crew de Impresora3D, ya conectada a
+# dieta impresa (crew_acceptability de Printer3D, ya conectada a
 # literatura real sobre monotonia alimentaria en misiones largas).
 
-RESERVA_WEIGHT = 0.6   # peso del deficit de autosuficiencia en el riesgo
-DIETA_WEIGHT = 0.4     # peso de la monotonia/mala fidelidad de la dieta impresa
+RESERVE_WEIGHT = 0.6   # peso del deficit de autosuficiencia en el riesgo
+DIET_WEIGHT = 0.4     # peso de la monotonia/mala fidelidad de la dieta impresa
 
 
-class BienestarTripulacion:
+class CrewWellbeing:
     """Agrega fidelidad/diversidad/aceptabilidad de la dieta (ya calculadas
-    en Impresora3D, aqui solo se leen) y deriva un indice de riesgo 0-100%
+    en Printer3D, aqui solo se leen) y deriva un indice de riesgo 0-100%
     combinando cuanto cubre la produccion local el consumo real de la
     tripulacion con la monotonia de la dieta impresa - un modelo propio y
     transparente, no una medida que BioSim calcule."""
 
-    NAME = "bienestar_tripulacion"
+    NAME = "crew_wellbeing"
 
-    def __init__(self, impresora):
-        self.impresora = impresora
-        self.ratio_autosuficiencia = 0.0
-        self.riesgo = 0.0
+    def __init__(self, printer):
+        self.printer = printer
+        self.self_sufficiency_ratio = 0.0
+        self.risk = 0.0
 
     def apply(self, sim_id, state):
         """No hay conectores BioSim que fijar aqui - este modulo es
@@ -54,31 +54,31 @@ class BienestarTripulacion:
         # food_actual ya viene acumulado desde el inicio de la mision (ver
         # el comentario extenso en mission_row, reporting.py) - no hace
         # falta acumularlo aqui.
-        food_consumido_total = metrics["food_actual"]
-        food_producido_total = self.impresora.total_food_producido
+        food_consumed_total = metrics["food_actual"]
+        food_produced_total = self.printer.total_food_produced
 
-        self.ratio_autosuficiencia = (
-            food_producido_total / food_consumido_total if food_consumido_total else 0.0
+        self.self_sufficiency_ratio = (
+            food_produced_total / food_consumed_total if food_consumed_total else 0.0
         )
-        reserva_risk = max(0.0, 1 - self.ratio_autosuficiencia)
-        dieta_risk = 1 - self.impresora.aceptabilidad_crew()
+        reserve_risk = max(0.0, 1 - self.self_sufficiency_ratio)
+        diet_risk = 1 - self.printer.crew_acceptability()
 
-        self.riesgo = 100 * (RESERVA_WEIGHT * reserva_risk + DIETA_WEIGHT * dieta_risk)
-        return self.riesgo
+        self.risk = 100 * (RESERVE_WEIGHT * reserve_risk + DIET_WEIGHT * diet_risk)
+        return self.risk
 
     def columns(self):
         """Named metrics for tabular reporting (see src/reporting.py). Short
         keys on purpose: printed as column headers, kept readable when
         several modules' columns are combined side by side. fidel_med/
-        divers/acept reusan las mismas claves que Impresora3D (mismo
+        divers/acept reusan las mismas claves que Printer3D (mismo
         concepto, ver COLUMN_LEGEND) - aqui solo se re-exponen agrupadas
         junto al riesgo derivado."""
         return {
-            "fidel_med": self.impresora.fidelidad_acumulada,
-            "divers": self.impresora.diversidad_menu(),
-            "acept": self.impresora.aceptabilidad_crew(),
-            "autosuf": self.ratio_autosuficiencia * 100,
-            "riesgo": self.riesgo,
+            "fidel_med": self.printer.accumulated_fidelity,
+            "divers": self.printer.menu_diversity(),
+            "accept": self.printer.crew_acceptability(),
+            "selfsuf": self.self_sufficiency_ratio * 100,
+            "risk": self.risk,
         }
 
     def __repr__(self):

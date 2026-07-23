@@ -114,7 +114,7 @@ class CupriavidusFermenter:
         self.total_h2_consumed_by_h2_tap = 0.0
         self.total_biomass_produced = 0.0
         # Nivel ACTUAL (no acumulado) de H2_Store - mismo motivo que
-        # grey_lvl/potable_lvl en higiene_grey_water.py: da visibilidad
+        # grey_lvl/potable_lvl en hygiene_grey_water.py: da visibilidad
         # directa a un store que, si no, no aparece en ningun sitio del
         # reporte (H2 solo se leia para calcular scale, nunca se guardaba).
         self.h2_level = 0.0

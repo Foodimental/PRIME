@@ -96,7 +96,7 @@ Two different kinds of number appear, labeled explicitly:
 | `martian_CO2_capturer` | consume | up to 5000 W, demand-driven | design constant | |
 | `FilterCompressor_Injector` | consume | up to 2000 W, demand-driven | design constant | |
 
-## Food-chain masses (Biomass / PHB / Acetate / mycoprotein / biotinta / dishes)
+## Food-chain masses (Biomass / PHB / Acetate / mycoprotein / bioink / dishes)
 
 | Module | Direction | Rate | Kind | Notes |
 |---|---|---|---|---|
@@ -104,11 +104,11 @@ Two different kinds of number appear, labeled explicitly:
 | — of each harvest | split | 25% biomass / 65% PHB / 10% acetate | design constant | product partition, consistent with real Cupriavidus PHB-heavy allocation under nutrient limitation |
 | `Fusarium_Fermenter` (F2) | consume (biomass) | 0.08 kg F1-biomass / kg culture / tick | design constant | primary carbon source |
 | `Fusarium_Fermenter` (F2) | consume (acetate, secondary) | 0.02 kg / kg culture / tick | design constant | glyoxylate cycle |
-| `Fusarium_Fermenter` (F2) | consume (PHB, tertiary) | 0.01 kg / kg culture / tick | design constant | deliberately small, doesn't compete with the biotinta binder need |
+| `Fusarium_Fermenter` (F2) | consume (PHB, tertiary) | 0.01 kg / kg culture / tick | design constant | deliberately small, doesn't compete with the bioink binder need |
 | `Fusarium_Fermenter` (F2) | produce (mycoprotein, **continuous**) | 0.5 kg biomass / kg substrate consumed | design constant | chemostat-style, not batched — real difference from F1 |
 | `BioinkProcessing_Centrifuge` | throughput | 1.0 kg F2-biomass/tick at max capacity | design constant | tuned to F2's real pace |
 | `BioinkProcessing_Centrifuge` | yield | 95% mass retained after thermal treatment (5% moisture loss) | design constant | |
-| `Printer3D_Injector` | consume (biotinta per dish) | 3-15 kg depending on dish (pure 3, barra_proteica 4, nuggets 5, hamburguesa 10, filete 15) | design constant | catalog-based, not a flat rate |
+| `Printer3D_Injector` | consume (bioink per dish) | 3-15 kg depending on dish (pure 3, barra_proteica 4, nuggets 5, hamburguesa 10, filete 15) | design constant | catalog-based, not a flat rate |
 | `Printer3D_Injector` | throughput | 1-8 ticks per dish depending on complexity | design constant | |
 
 ## Dry waste

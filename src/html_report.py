@@ -11,7 +11,7 @@ lo que de verdad se beneficia de ver una forma/tendencia de un vistazo. Un
 glosario COMPACTO y plegable por seccion (no uno global) explica las
 claves cortas tipo "co2_cap"/"filt_eff" justo donde se usan.
 
-Este modulo no sabe nada de modulos concretos (co2_capturer, impresora_3d,
+Este modulo no sabe nada de modulos concretos (co2_capturer, printer_3d,
 ...) - solo consume listas de dicts {tick, **columns()} igual que
 reporting.py consume columns() sin conocer el modulo, para no tener que
 tocar este fichero cada vez que se anade un modulo nuevo."""
@@ -24,11 +24,11 @@ matplotlib.use("Agg")  # sin display/X server - solo renderiza a PNG en memoria
 import matplotlib.pyplot as plt
 
 from .reporting import (
-    autosuficiencia_stats, success_metrics, CUMULATIVE_COLUMNS, COLUMN_LEGEND, SELF_SUFFICIENCY_WINDOW,
+    self_sufficiency_stats, success_metrics, CUMULATIVE_COLUMNS, COLUMN_LEGEND, SELF_SUFFICIENCY_WINDOW,
 )
 
 # Nombres legibles para las secciones de modulo - los NAME de cada clase son
-# identificadores snake_case (co2_capturer, bienestar_tripulacion...), no
+# identificadores snake_case (co2_capturer, crew_wellbeing...), no
 # titulos pensados para un lector. Solo cubre los modulos que existen hoy;
 # uno nuevo cae al fallback automatico (_pretty_name) sin romper nada.
 MODULE_TITLES = {
@@ -36,11 +36,11 @@ MODULE_TITLES = {
     "filter_compressor": "Compresor-Filtro",
     "cupriavidus_fermenter": "Fermentador F1 (Cupriavidus necator)",
     "fusarium_fermenter": "Fermentador F2 (Fusarium venenatum)",
-    "procesado_biotinta": "Procesado de Biotinta",
-    "mezcla_biotinta": "Mezcla de Biotinta",
-    "impresora_3d": "Impresora 3D",
-    "higiene_grey_water": "Higiene / Agua Gris",
-    "bienestar_tripulacion": "Bienestar de la Tripulacion",
+    "bioink_processing": "Procesado de Biotinta",
+    "bioink_blend": "Mezcla de Biotinta",
+    "printer_3d": "Impresora 3D",
+    "hygiene_grey_water": "Higiene / Agua Gris",
+    "crew_wellbeing": "Bienestar de la Tripulacion",
     "power_backup": "Backup de Energia (Solar)",
     "potable_water_backup": "Backup de Agua Potable",
 }
@@ -70,7 +70,7 @@ BASELINE = "#c3c2b7"
 STATUS_GOOD = "#0ca30c"
 
 MISSION_NUMERIC_KEYS = ["food", "water", "power", "dry_waste", "dirty_water", "o2_pct", "co2_pct"]
-MISSION_GLOSSARY_KEYS = ["food", "food_liof", "food_impr", "food_consumido", "food_tierra", "food_prod",
+MISSION_GLOSSARY_KEYS = ["food", "food_liof", "food_impr", "food_consumed", "food_earth", "food_prod",
                           "water", "power", "dry_waste", "dirty_water", "o2_pct", "co2_pct"]
 
 
@@ -193,11 +193,11 @@ def _mission_summary_tables(rows):
     source_html = _metric_table(["Origen", "Total", "%"], source_rows)
 
     reserve_html = _metric_table(["Reserva", "Restante"], [
-        ("Tierra", f"{last['food_tierra']:.1f}"),
+        ("Tierra", f"{last['food_earth']:.1f}"),
         ("Producido", f"{last['food_prod']:.1f}"),
     ])
 
-    stats = autosuficiencia_stats(rows)
+    stats = self_sufficiency_stats(rows)
     if stats["ticks_to_self_sufficiency"] == 0:
         cruce = "ya alcanzada"
     elif stats["ticks_to_self_sufficiency"] is None:
@@ -229,7 +229,7 @@ def _success_metrics_table(module_series, mission_rows):
     metrics = success_metrics(module_series, mission_rows)
     rows = []
     for label, key, unit in [
-        ("Eficiencia conversion CO2 -> alimento", "co2_conversion_efficiency", "kg biotinta / mol CO2"),
+        ("Eficiencia conversion CO2 -> alimento", "co2_conversion_efficiency", "kg bioink / mol CO2"),
         ("Autonomia energetica (CO2 marciano / energia)", "energia_marciana", "mol CO2 / Wh"),
         ("Ratio de cierre del ciclo CO2 (F1 <-> F2)", "ciclo_co2", "%"),
     ]:
@@ -266,11 +266,11 @@ def _mission_charts(rows, module_series=None):
     charts.append(("Comida disponible", line_chart(
         ticks, {
             "food": [r["food"] for r in rows],
-            "food_tierra": [r["food_tierra"] for r in rows],
+            "food_earth": [r["food_earth"] for r in rows],
             "food_prod": [r["food_prod"] for r in rows],
         }, "Comida Disponible (total / reserva Tierra / producido)", "kg (Food_Store)")))
 
-    ratios = [100 * r["food_impr"] / r["food_consumido"] if r["food_consumido"] else 0.0 for r in rows]
+    ratios = [100 * r["food_impr"] / r["food_consumed"] if r["food_consumed"] else 0.0 for r in rows]
     charts.append(("Autosuficiencia", line_chart(
         ticks, {"autosuficiencia": ratios}, "Ratio de Autosuficiencia Acumulada", "%",
         hlines=[(100.0, "100% (autosuficiente)", STATUS_GOOD)])))
@@ -336,8 +336,8 @@ def _mapping_glossary_html(title, mapping):
     """Glosario generico key->descripcion, mismo estilo visual que
     _glossary_html pero para un dict arbitrario en vez de columns() +
     COLUMN_LEGEND - usado por extra_legends (ver render_report), p.ej. el
-    decodificador nombre-corto -> nombre-completo de impresora_3d. Este
-    modulo sigue sin saber nada de impresora_3d en concreto: solo renderiza
+    decodificador nombre-corto -> nombre-completo de printer_3d. Este
+    modulo sigue sin saber nada de printer_3d en concreto: solo renderiza
     el dict que le pasan, quien sea que lo haya generado."""
     if not mapping:
         return ""
@@ -415,7 +415,7 @@ def _module_charts(series):
     escalas muy distintas en el mismo eje) - agnostico al modulo concreto
     (mismo espiritu que module_table): no necesita saber que significa
     cada columna. Se saltan bools (ya resumidos como % en bool_stats, ver
-    module_table) y valores no numericos (p.ej. "plato" en Impresora3D)."""
+    module_table) y valores no numericos (p.ej. "dish" en Printer3D)."""
     if not series:
         return []
     ticks = [row["tick"] for row in series]
@@ -435,7 +435,7 @@ def render_report(meta, rows, module_series, extra_legends=None):
     para la cabecera. rows: serie de mision completa (un dict por tick).
     module_series: {module_name: [ {tick, **columns()}, ... ]}. extra_legends:
     {module_name: {key: descripcion}} opcional - glosario extra por modulo
-    ademas del de columns() (p.ej. impresora_3d pasa su decodificador de
+    ademas del de columns() (p.ej. printer_3d pasa su decodificador de
     nombres cortos de plato) - este fichero no sabe que significa cada uno,
     solo los renderiza si vienen."""
     extra_legends = extra_legends or {}
@@ -536,7 +536,7 @@ def render_report(meta, rows, module_series, extra_legends=None):
   <div class="summary">
     <div class="stat"><span class="label">Tripulacion</span><span class="value">{last.get("crew", "-")}</span></div>
     <div class="stat"><span class="label">Comida (nivel final)</span><span class="value">{last.get("food", 0):.1f} kg</span></div>
-    <div class="stat"><span class="label">Reserva Tierra restante</span><span class="value">{last.get("food_tierra", 0):.1f} kg</span></div>
+    <div class="stat"><span class="label">Reserva Tierra restante</span><span class="value">{last.get("food_earth", 0):.1f} kg</span></div>
     <div class="stat"><span class="label">Reserva producido restante</span><span class="value">{last.get("food_prod", 0):.1f} kg</span></div>
     <div class="stat"><span class="label">O2 en cabina</span><span class="value">{last.get("o2_pct", 0):.2f}%</span></div>
     <div class="stat"><span class="label">CO2 en cabina</span><span class="value">{last.get("co2_pct", 0):.2f}%</span></div>

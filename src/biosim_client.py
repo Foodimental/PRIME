@@ -135,7 +135,7 @@ def trigger_immediate_malfunction(sim_id, module, intensity="MEDIUM_MALF", durat
       Injector does, so calling set_flow on it while active is safe (in
       fact required for the degradation to be observable at all).
     - Plain Injector/ResourceMover (every other module - fermenters,
-      biotinta processing, the 3D printer, FilterCompressor_Injector): ALL-
+      bioink processing, the 3D printer, FilterCompressor_Injector): ALL-
       OR-NOTHING - any intensity zeroes every connector's flow rates each
       tick while active, regardless of `duration`. Calling set_flow on such
       a module while a malfunction is active corrupts its post-repair reset

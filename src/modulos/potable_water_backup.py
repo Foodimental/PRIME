@@ -71,7 +71,7 @@ class PotableWaterBackup:
         self.total_water_regenerated = 0.0
 
         # Niveles ACTUALES (no acumulados) - mismo motivo que en
-        # power_backup.py/higiene_grey_water.py.
+        # power_backup.py/hygiene_grey_water.py.
         self.main_level = 0.0
         self.backup_level = 0.0
         self.backup_capacity = 0.0
@@ -101,7 +101,7 @@ class PotableWaterBackup:
         # vivo: sin este par, actualFlowRate del producer se quedaba en 0 pese
         # a pedir el flujo correctamente). El greyWaterConsumer de arriba es
         # el real, sin pareja, controlado aparte - mismo patron que
-        # higiene_grey_water.py.
+        # hygiene_grey_water.py.
         set_flow(sim_id, REGEN_MODULE, "consumers/PotableWater", regen)
         set_flow(sim_id, REGEN_MODULE, "producers/PotableWater", regen)
 

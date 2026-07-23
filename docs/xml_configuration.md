@@ -47,9 +47,9 @@ just inferred):
    tick.** A `biomassProducer` never pushes what a `foodConsumer` on the
    same module collected — resource types don't mix inside one Injector.
    This is why converting Biomass→Food (see
-   [`impresora_3d`](modules/impresora_3d.md)) or combining two input
+   [`printer_3d`](modules/printer_3d.md)) or combining two input
    fractions into one output (see
-   [`mezcla_biotinta`](modules/mezcla_biotinta.md)) each need a workaround
+   [`bioink_blend`](modules/bioink_blend.md)) each need a workaround
    below.
 2. **A producer needs a same-type consumer present on the same module to
    push anything at all**, even when that consumer's store is otherwise
@@ -107,7 +107,7 @@ one processing step's output must simultaneously be the next step's input:
 - **Biotinta**: `BioinkProcessing_Centrifuge` → `Insitu_Bioink_Store`
   (buffer) → `BioinkProcessing_Blend_Insitu` +
   `BioinkProcessing_Blend_Earth` (two parallel Injectors, see
-  [`mezcla_biotinta`](modules/mezcla_biotinta.md)) → `Final_Bioink_Store`
+  [`bioink_blend`](modules/bioink_blend.md)) → `Final_Bioink_Store`
   (final) → `Printer3D_Injector` → `Food_Store`.
 
 ## Backup/contingency stores
@@ -166,13 +166,13 @@ for the full rate inventory this was derived from.
 |---|---|---|
 | `Food_Store` | 500000, starts at 10000 | the crew's real pantry — fed by both `FreezeDried_Food_Injector` and `Printer3D_Injector` |
 | `FreezeDried_Food_Store` | 5000, starts full | Earth-imported freeze-dried food, **no periodic resupply** (a single pre-positioned stock, drip-fed to `Food_Store` at 0.5/tick) |
-| `Earth_Bioink_Store` | 20000, starts full | Earth-imported biotinta supplement (incl. MINESA), also no resupply |
+| `Earth_Bioink_Store` | 20000, starts full | Earth-imported bioink supplement (incl. MINESA), also no resupply |
 | `CO2_Store` | 1000 (deliberately small — see the XML comment at line ~24) | the only store where cutting all 4 CO2 inflows at once is actually observable within a normal mission length |
 | the 9 `REAL_STORES` | varies | see [`malfunctions.md`](modules/malfunctions.md) — the only stores where a fault actually has a measurable effect |
 
 **No cropping system** — `BiomassPS`/`FoodProcessor`/`Biomass_Store` were
 removed from this mission's design entirely. All food comes from exactly
-two sources: the ISRU chain (F1→F2→biotinta→printer) and the
+two sources: the ISRU chain (F1→F2→bioink→printer) and the
 pre-positioned Earth reserve. This is also why `--baseline` mode (disabling
 the ISRU chain) still has *something* to compare against — the Earth
 reserve alone — rather than nothing at all.
@@ -183,7 +183,7 @@ reserve alone — rather than nothing at all.
 named activities (`sleep`, `mission`, `exercise`, `leisure`) with a length
 (hours) and intensity (0–5) — these schedules drive BioSim's own internal
 calorie/water-consumption formulas, which is why
-[`bienestar_tripulacion`](modules/bienestar_tripulacion.md) deliberately
+[`crew_wellbeing`](modules/crew_wellbeing.md) deliberately
 avoids reading them for anything ISRU-related (see that module's doc for
 why).
 

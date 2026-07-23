@@ -3,7 +3,7 @@ import pytest
 from src.reporting import (
     format_repr, column_widths, print_header, print_row,
     mission_row, print_mission_summary, print_module_header, print_module_row,
-    split_reserve, autosuficiencia_stats, format_ritmo_reciente, success_metrics,
+    split_reserve, self_sufficiency_stats, format_recent_pace, success_metrics,
     _format_value, MAX_TEXT_WIDTH,
 )
 
@@ -88,7 +88,7 @@ def test_print_row_blank_for_false(capsys):
     assert "yes" not in out
 
 
-# --- truncado de texto largo en consola (ver plato en impresora_3d) ---
+# --- truncado de texto largo en consola (ver plato en printer_3d) ---
 
 def test_format_value_leaves_short_text_untouched():
     assert _format_value("filete x3") == "filete x3"
@@ -153,11 +153,11 @@ def test_mission_row_pulls_the_expected_metrics():
 def test_mission_summary_reports_min_max_final(capsys):
     rows = [mission_row(t, _crew_state(ticks_gone=t)) for t in (1, 2, 3)]
     rows[1]["food"] = 5.0  # force a dip so min != final
-    # print_mission_summary espera food_tierra/food_prod ya calculados - en
+    # print_mission_summary espera food_earth/food_prod ya calculados - en
     # el driver real (simulation.py) los rellena split_reserve() cada tick
     # antes de guardar la fila; aqui se simula a mano para el test.
     for row in rows:
-        row["food_tierra"], row["food_prod"] = split_reserve(10000.0, 0.0, 0.0, row["food"])
+        row["food_earth"], row["food_prod"] = split_reserve(10000.0, 0.0, 0.0, row["food"])
     print_mission_summary(rows)
     out = capsys.readouterr().out
     assert "Mission summary" in out
@@ -238,14 +238,14 @@ def test_module_row_combines_multiple_modules_without_collision(capsys):
     assert "1.00" in out and "-1.00" in out
 
 
-# --- autosuficiencia_stats ---
+# --- self_sufficiency_stats ---
 
-def _rows(n, food_impr_fn, food_consumido_fn, food_tierra=1000.0):
-    """Filas sinteticas con food_impr/food_consumido YA acumulados (como los
-    deja simulation.py, ver CUMULATIVE_COLUMNS) - autosuficiencia_stats no
+def _rows(n, food_impr_fn, food_consumido_fn, food_earth=1000.0):
+    """Filas sinteticas con food_impr/food_consumed YA acumulados (como los
+    deja simulation.py, ver CUMULATIVE_COLUMNS) - self_sufficiency_stats no
     los acumula, solo lee lo que ya viene acumulado en cada fila."""
     return [
-        {"tick": t, "food_impr": food_impr_fn(t), "food_consumido": food_consumido_fn(t), "food_tierra": food_tierra}
+        {"tick": t, "food_impr": food_impr_fn(t), "food_consumed": food_consumido_fn(t), "food_earth": food_earth}
         for t in range(1, n + 1)
     ]
 
@@ -256,7 +256,7 @@ def test_autosuficiencia_stats_recent_window_can_differ_from_cumulative_ratio():
     # reciente (solo la 2a mitad) muestra mejor ratio que el acumulado
     # (que carga con los primeros 5 ticks sin producir nada).
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
-    stats = autosuficiencia_stats(rows, window=5)
+    stats = self_sufficiency_stats(rows, window=5)
     assert stats["produced_rate"] == pytest.approx(6.0)
     assert stats["consumed_rate"] == pytest.approx(5.0)
     assert stats["ratio_window"] == pytest.approx(120.0)  # 30/25 en la ventana
@@ -266,46 +266,46 @@ def test_autosuficiencia_stats_recent_window_can_differ_from_cumulative_ratio():
 
 def test_autosuficiencia_stats_projects_crossover_tick_when_recent_surplus_positive():
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 5.0)
-    stats = autosuficiencia_stats(rows, window=5)
+    stats = self_sufficiency_stats(rows, window=5)
     # deficit acumulado = 50 - 30 = 20; superavit reciente = 6 - 5 = 1/tick
     assert stats["ticks_to_self_sufficiency"] == pytest.approx(20.0)
 
 
 def test_autosuficiencia_stats_returns_none_crossover_when_recent_rate_never_catches_up():
-    # Mismo arranque de impresora, pero el consumo reciente (7/tick) supera
+    # Mismo arranque de printer, pero el consumo reciente (7/tick) supera
     # al ritmo de produccion reciente (6/tick) - nunca se alcanza asi.
     rows = _rows(10, lambda t: 0.0 if t <= 5 else (t - 5) * 6.0, lambda t: t * 7.0)
-    stats = autosuficiencia_stats(rows, window=5)
+    stats = self_sufficiency_stats(rows, window=5)
     assert stats["ticks_to_self_sufficiency"] is None
 
 
 def test_autosuficiencia_stats_returns_zero_crossover_when_already_self_sufficient():
     rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0)
-    stats = autosuficiencia_stats(rows, window=5)
+    stats = self_sufficiency_stats(rows, window=5)
     assert stats["ticks_to_self_sufficiency"] == 0
 
 
 def test_autosuficiencia_stats_buffer_ticks_uses_recent_consumption_rate():
-    rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0, food_tierra=1000.0)
-    stats = autosuficiencia_stats(rows, window=5)
+    rows = _rows(10, lambda t: t * 10.0, lambda t: t * 5.0, food_earth=1000.0)
+    stats = self_sufficiency_stats(rows, window=5)
     assert stats["buffer_ticks"] == pytest.approx(1000.0 / 5.0)
 
 
 def test_autosuficiencia_stats_buffer_ticks_none_when_recent_consumption_is_zero():
     rows = _rows(10, lambda t: t * 1.0, lambda t: 50.0)  # consumo no crece en la ventana
-    stats = autosuficiencia_stats(rows, window=5)
+    stats = self_sufficiency_stats(rows, window=5)
     assert stats["buffer_ticks"] is None
 
 
 def test_autosuficiencia_stats_handles_window_larger_than_available_rows():
     rows = _rows(3, lambda t: t * 1.0, lambda t: t * 2.0)
-    stats = autosuficiencia_stats(rows, window=1000)  # mas que ticks simulados
+    stats = self_sufficiency_stats(rows, window=1000)  # mas que ticks simulados
     assert stats["ratio_total"] == pytest.approx(stats["ratio_window"])
 
 
 def test_format_ritmo_reciente_includes_rates_and_window():
     stats = {"produced_rate": 1.23, "consumed_rate": 4.56, "ratio_window": 78.9}
-    line = format_ritmo_reciente(stats, window_ticks=500)
+    line = format_recent_pace(stats, window_ticks=500)
     assert "1.23" in line
     assert "4.56" in line
     assert "78.9" in line
@@ -317,7 +317,7 @@ def test_format_ritmo_reciente_includes_rates_and_window():
 def _module_series(**last_row_overrides):
     """Solo la ultima fila importa (success_metrics siempre lee series[-1]) -
     una fila previa cualquiera confirma que no se lee por accidente."""
-    defaults = {"filter_compressor": {"co2_comp": 0.0}, "mezcla_biotinta": {"biotinta": 0.0},
+    defaults = {"filter_compressor": {"co2_comp": 0.0}, "bioink_blend": {"bioink": 0.0},
                 "cupriavidus_fermenter": {"co2_marc": 0.0, "power_tot": 0.0},
                 "fusarium_fermenter": {"co2_ret": 0.0, "power_tot": 0.0}}
     series = {name: [{"tick": 1, **row}] for name, row in defaults.items()}
@@ -336,7 +336,7 @@ def test_success_metrics_computes_the_three_ratios():
     # via ISRU - ver el docstring de success_metrics sobre por que.
     series = _module_series(
         filter_compressor={"co2_comp": 100.0},
-        mezcla_biotinta={"biotinta": 40.0},
+        bioink_blend={"bioink": 40.0},
         cupriavidus_fermenter={"co2_marc": 50.0, "power_tot": 25.0},
         fusarium_fermenter={"co2_ret": 10.0, "power_tot": 5.0},
     )
@@ -372,7 +372,7 @@ def test_success_metrics_co2_conversion_efficiency_uses_all_four_co2_sources():
     # el ratio sin que la produccion cambiara.
     series = _module_series(
         filter_compressor={"co2_comp": 1.0},  # via ISRU casi anulada por un fallo largo
-        mezcla_biotinta={"biotinta": 40.0},   # produccion SIN cambios (el VCCR ya cubria todo)
+        bioink_blend={"bioink": 40.0},   # produccion SIN cambios (el VCCR ya cubria todo)
     )
     rows = _mission_rows(co2_vccr=5000.0)  # el VCCR domina el total, como en la practica
     metrics = success_metrics(series, rows)

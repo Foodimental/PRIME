@@ -3,7 +3,7 @@
 A Python driver for [BioSim](http://biosim-traclabs.sourceforge.net/) — NASA
 Ames' Java life-support simulation engine — that models an **in-situ food
 production chain** for a 15-person Mars habitat: Martian atmosphere → CO2
-capture → two bacterial/fungal fermenters → biotinta (bio-ink) processing →
+capture → two bacterial/fungal fermenters → bioink (bio-ink) processing →
 a 3D food printer → real meals. It also carries a Monte Carlo harness that
 statistically compares this ISRU (In-Situ Resource Utilization) system
 against a `--baseline` mission that relies only on a pre-positioned,
@@ -26,7 +26,7 @@ Mars atmosphere ──▶ CO2 capture ──▶ filter/compress ──▶ CO2_St
                                           F2 (Fusarium venenatum) ──▶ mycoprotein
                                                              │
                                                              ▼
-                                    biotinta processing (centrifuge + blend with Earth stock)
+                                    bioink processing (centrifuge + blend with Earth stock)
                                                              │
                                                              ▼
                                              3D food printer ──▶ Food_Store ──▶ crew
@@ -79,11 +79,11 @@ mars-to-table-2/
 │       ├── filter_compressor.md
 │       ├── cupriavidus_fermenter.md   # F1
 │       ├── fusarium_fermenter.md      # F2
-│       ├── procesado_biotinta.md      # biotinta stage 1/2
-│       ├── mezcla_biotinta.md         # biotinta stage 2/2
-│       ├── impresora_3d.md            # the printer
-│       ├── higiene_grey_water.md
-│       ├── bienestar_tripulacion.md
+│       ├── bioink_processing.md      # bioink stage 1/2
+│       ├── bioink_blend.md         # bioink stage 2/2
+│       ├── printer_3d.md            # the printer
+│       ├── hygiene_grey_water.md
+│       ├── crew_wellbeing.md
 │       ├── power_backup.md            # solar backup power
 │       ├── potable_water_backup.md    # emergency potable water reserve
 │       └── malfunctions.md            # the shared fault catalog
@@ -123,7 +123,7 @@ not a misleading `0`), derived in
 
 | Metric | Formula | What it says |
 |---|---|---|
-| CO2→food conversion efficiency | biotinta produced / total CO2 entering `CO2_Store` (all 4 sources: life-support VCCR + ISRU compressor + F2 respiration + incinerator) | overall CO2-to-food efficiency of the whole chain |
+| CO2→food conversion efficiency | bioink produced / total CO2 entering `CO2_Store` (all 4 sources: life-support VCCR + ISRU compressor + F2 respiration + incinerator) | overall CO2-to-food efficiency of the whole chain |
 | Energy autonomy | Martian CO2 processed by F1 (direct + H2 tap) / total fermentation energy (F1+F2, incl. climate + H2 tap) | how much CO2 gets fixed per watt spent fermenting |
 | CO2 cycle closure | CO2 F2 returns (respiration) / CO2 F1 consumes | how much of F1↔F2's CO2 loop closes — F2's real respiration output is throttled on its way into `CO2_Store` (see [`docs/modules/fusarium_fermenter.md`](docs/modules/fusarium_fermenter.md)), so this now typically lands near or below 100% rather than well above it |
 

@@ -46,7 +46,7 @@ behavior — see `trigger_immediate_malfunction`'s docstring in
 |---|---|---|
 | Plain `Store` (one of the 9 `REAL_STORES`) | continuous leak (`currentLevel -= currentLevel × rate`, rate 5/10/20% for LOW/MEDIUM/SEVERE), never expires on its own | one-off capacity cut (→ ×0/×0.25/×0.5 for SEVERE/MEDIUM/LOW), level rescaled to preserve fill % |
 | VCCR (`martian_CO2_capturer`, `VCCR`) | sustained, **graded** efficiency loss (0.75/0.25/0.0 for LOW/MEDIUM/SEVERE), connector flows never zeroed | same mechanism |
-| Plain Injector (fermenters, biotinta stages, printer, `FilterCompressor_Injector`) | **all-or-nothing** — every connector's flow zeroed each tick while active | same mechanism |
+| Plain Injector (fermenters, bioink stages, printer, `FilterCompressor_Injector`) | **all-or-nothing** — every connector's flow zeroed each tick while active | same mechanism |
 
 None of these expire on their own — `repair_module()` must be called
 explicitly, and it resets the module to its **original XML-declared**

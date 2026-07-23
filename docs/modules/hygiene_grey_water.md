@@ -1,6 +1,6 @@
-# `higiene_grey_water` — Hygiene Grey Water
+# `hygiene_grey_water` — Hygiene Grey Water
 
-Source: [`src/modulos/higiene_grey_water.py`](../../src/modulos/higiene_grey_water.py)
+Source: [`src/modulos/hygiene_grey_water.py`](../../src/modulos/hygiene_grey_water.py)
 XML module: `Hygiene_GreyWater_Injector` (Injector)
 
 ## Why this module exists

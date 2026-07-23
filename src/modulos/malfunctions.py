@@ -10,7 +10,7 @@ convention is applied to the Python object itself instead of via a REST call.
 
 FaultTimer is the shared duration-tracking helper: every fault in this
 project that isn't a single instantaneous hit (store leaks, the CO2
-capturer's VCCR fault, procesado_biotinta's sterilization window) uses one
+capturer's VCCR fault, bioink_processing's sterilization window) uses one
 instead of hand-rolling its own "_ticks_remaining" countdown (the pattern
 FilterCompressor's dust storm originated and that would otherwise get
 copy-pasted for every new timed fault).

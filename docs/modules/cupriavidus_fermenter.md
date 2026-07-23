@@ -7,12 +7,12 @@ XML modules: `Cupriavidus_Fermenter` (Injector), `Cupriavidus_Fermenter_Climate`
 ## Role in the chain
 
 First link of the ISRU food chain: `Mars atmosphere/CO2 → F1 → F2 →
-biotinta → 3D printer → plate`. *Cupriavidus necator* (formerly *Ralstonia
+bioink → 3D printer → plate`. *Cupriavidus necator* (formerly *Ralstonia
 eutropha*) is a chemolithoautotrophic "Knallgas" bacterium — it fixes CO2
 via the Calvin-Benson-Bassham cycle using H2 as electron donor and O2 as
 terminal electron acceptor. Under nutrient limitation it diverts carbon flux
 into polyhydroxybutyrate (PHB, a storage bioplastic used downstream as a
-biotinta binder/viscosity agent) and excretes some acetate as an overflow
+bioink binder/viscosity agent) and excretes some acetate as an overflow
 byproduct that [F2 consumes](fusarium_fermenter.md) as a secondary carbon
 source.
 
@@ -131,7 +131,7 @@ These two exist specifically for
 [`src/reporting.py`'s `success_metrics()`](../../src/reporting.py), which
 derives mission-wide ISRU "success" ratios (CO2→food conversion
 efficiency, energy autonomy, F1↔F2 CO2 cycle closure) from
-`filter_compressor`, `mezcla_biotinta`, F1 and F2's cumulative totals (plus
+`filter_compressor`, `bioink_blend`, F1 and F2's cumulative totals (plus
 the life-support VCCR's and the incinerator's own CO2 output, tracked at
 the mission level in `mission_row()` since neither has a Python module of
 its own) — see [`README.md`](../../README.md) for the formulas. Neither field is used by

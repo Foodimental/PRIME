@@ -1,22 +1,22 @@
-# `procesado_biotinta` — Biotinta Processing, Stage 1/2
+# `bioink_processing` — Biotinta Processing, Stage 1/2
 
-Source: [`src/modulos/procesado_biotinta.py`](../../src/modulos/procesado_biotinta.py)
+Source: [`src/modulos/bioink_processing.py`](../../src/modulos/bioink_processing.py)
 XML module: `BioinkProcessing_Centrifuge` (Injector)
 
 ## Role in the chain
 
-First of two biotinta-processing stages: concentrates F2's mycoprotein
+First of two bioink-processing stages: concentrates F2's mycoprotein
 (`Fusarium_Biomass_Store`) together with F1's PHB (`PHB_Store`, the
 binder/viscosity component) into the in-situ fraction
 (`Insitu_Bioink_Store`), recovering grey water during centrifugation. The
 second stage — blending with the Earth-imported fraction and homogenizing —
-is a separate class, [`mezcla_biotinta`](mezcla_biotinta.md).
+is a separate class, [`bioink_blend`](bioink_blend.md).
 
 **`PHB_Store` has a second consumer**: [`fusarium_fermenter`](fusarium_fermenter.md)
 also draws a small amount as its tertiary carbon source. That path is
 deliberately tuned small (`PHB_PER_KG` well below this stage's own
 `PHB_RATIO_TARGET` draw) specifically so it doesn't meaningfully compete
-with what this stage needs as the biotinta binder — but it does mean
+with what this stage needs as the bioink binder — but it does mean
 `PHB_Store`'s level now reflects two draws, not one, if you're tracing
 where it went.
 
@@ -31,11 +31,11 @@ FilterCompressor_Injector`.
 
 ## Two internal steps
 
-1. **`_centrifugar`**: concentrates F2 biomass + PHB (target ratio
+1. **`_centrifuge`**: concentrates F2 biomass + PHB (target ratio
    `PHB_RATIO_TARGET`, 0.35 kg PHB per kg F2 biomass — the binder recipe),
    consuming process water and **recovering** grey water in the same tick
    (`RECOVERY_WATER_FRACTION` > 1: net dehydration, real for a centrifuge).
-2. **`_tratar_termicamente`**: inactivates microorganisms and evaporates a
+2. **`_heat_treat`**: inactivates microorganisms and evaporates a
    moisture fraction (`MASS_LOSS_THERMAL`, 5%) from the concentrated mass.
    Note: only the F2-biomass fraction converts to `Insitu_Bioink_Store`
    output — the PHB consumed is real (drawn from `PHB_Store`, feeds the
@@ -52,7 +52,7 @@ throughput, ~60× too fast). At that mismatch, the centrifuge would drain any
 accumulation the instant it crossed the pause threshold and immediately
 pause again — `processing_paused=True` almost permanently,
 `Insitu_Bioink_Store` stuck at 0. This was **the** real bottleneck of the
-whole `F1 → F2 → biotinta → printer` chain. `MAX_BIOMASS_THROUGHPUT` is now
+whole `F1 → F2 → bioink → printer` chain. `MAX_BIOMASS_THROUGHPUT` is now
 tuned to match F2's actual pace, with enough margin to draw down a modest
 reserve without emptying it in one tick.
 
@@ -61,9 +61,9 @@ reserve without emptying it in one tick.
 Derived each tick from the PHB fraction actually incorporated
 (`phb_actual / (f2_actual + phb_actual)`), smoothed exponentially
 (`VISCOSITY_SMOOTHING`, 0.2) toward a target of 1.0 when that fraction
-matches the recipe target (`PHB_RATIO_TARGET`). This `viscosidad` property
-is read directly by [`mezcla_biotinta`](mezcla_biotinta.md) (biotinta
-quality) and by [`impresora_3d`](impresora_3d.md) (fidelity/dish
+matches the recipe target (`PHB_RATIO_TARGET`). This `viscosity` property
+is read directly by [`bioink_blend`](bioink_blend.md) (bioink
+quality) and by [`printer_3d`](printer_3d.md) (fidelity/dish
 eligibility) — it is the one property that ties the whole downstream chain
 to how well this stage centrifuged.
 
@@ -73,16 +73,16 @@ The thermal-treatment step exists to "inactivate microorganisms" — a fault
 here (insufficient heater output, short exposure time) leaves a batch
 poorly sterilized. Modeled as a **temporary ceiling on viscosity**, not a
 change to yield (`INSITU_YIELD`): viscosity is what downstream logic
-(`mezcla_biotinta.calidad_biotinta`, `impresora_3d`'s fidelity/eligibility
+(`bioink_blend.bioink_quality`, `printer_3d`'s fidelity/eligibility
 filter) actually reads, so capping the quantity produced wouldn't move that
 logic at all.
 
 ```python
-procesado_biotinta.trigger_under_sterilization(duration, ceiling=0.30)
+bioink_processing.trigger_under_sterilization(duration, ceiling=0.30)
 ```
 
-`0.30` sits below the highest `viscosidad_min` in the catalog (0.65, see
-[`impresora_3d`](impresora_3d.md)'s `CATALOGO_INICIAL`), so any dish
+`0.30` sits below the highest `viscosity_min` in the catalog (0.65, see
+[`printer_3d`](printer_3d.md)'s `INITIAL_CATALOG`), so any dish
 requiring that much becomes ineligible while the fault is active. Self-clears
 when the internal `FaultTimer` expires — no external call needed.
 
@@ -92,6 +92,6 @@ when the internal `FaultTimer` expires — no external call needed.
 |---|---|
 | `visc` | current viscosity (0–1, optimal 0.70 downstream) |
 | `paused` | centrifuging paused (F2 biomass below threshold) |
-| `insitu_out` | total in-situ biotinta produced |
+| `insitu_out` | total in-situ bioink produced |
 | `agua_rec` | total grey water recovered |
 | `steril` | under-sterilization fault currently active |

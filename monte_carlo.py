@@ -1,7 +1,7 @@
 # monte_carlo.py
 # Comparacion Monte Carlo pareada: misma tanda de fallos aleatorios aplicada
 # tanto al escenario --baseline (solo reserva de comida importada de la
-# Tierra) como al sistema ISRU completo (F1->F2->biotinta->impresora), para
+# Tierra) como al sistema ISRU completo (F1->F2->bioink->printer), para
 # ver si el ISRU aguanta mejor el estres que el baseline.
 #
 # simulation.py no es importable como libreria (todo corre a nivel de
@@ -30,11 +30,11 @@ from src.modulos.co2_capturer import CO2Capturer
 from src.modulos.filter_compressor import FilterCompressor
 from src.modulos.cupriavidus_fermenter import CupriavidusFermenter
 from src.modulos.fusarium_fermenter import FusariumFermenter
-from src.modulos.procesado_biotinta import ProcesadoBiotinta
-from src.modulos.mezcla_biotinta import MezclaBiotinta
-from src.modulos.impresora_3d import Impresora3D
-from src.modulos.higiene_grey_water import HigieneGreyWater
-from src.modulos.bienestar_tripulacion import BienestarTripulacion
+from src.modulos.bioink_processing import BioinkProcessing
+from src.modulos.bioink_blend import BioinkBlend
+from src.modulos.printer_3d import Printer3D
+from src.modulos.hygiene_grey_water import HygieneGreyWater
+from src.modulos.crew_wellbeing import CrewWellbeing
 from src.modulos.power_backup import PowerBackup
 from src.modulos.malfunctions import (
     FaultTimer, REAL_STORES,
@@ -44,13 +44,13 @@ from src.modulos.malfunctions import (
     trigger_life_support_vccr_fault, end_life_support_vccr_fault,
     trigger_incinerator_shutdown, end_incinerator_shutdown,
 )
-from src.reporting import mission_row, autosuficiencia_stats, split_reserve, crew_alive_count
+from src.reporting import mission_row, self_sufficiency_stats, split_reserve, crew_alive_count
 from src.monte_carlo_report import write_report
 
 CONFIG_PATH = Path(__file__).resolve().parent / "configuration" / "prime_simulation.biosim"
 
 # Relevantes en los dos escenarios (baseline tambien corre co2_capturer/
-# filter_compressor/higiene/bienestar). earth_supply_cutoff va aqui: es
+# filter_compressor/hygiene/wellbeing). earth_supply_cutoff va aqui: es
 # nativo del XML, no depende de que modulos Python esten activos.
 BOTH_RELEVANT = [
     "dust_storm", "co2_capturer_fault", "life_support_vccr_fault",
@@ -114,8 +114,8 @@ def instantiate_modules():
     """Mismo juego de 9 modulos que simulation.py, siempre instanciados
     completos (incluso en modo baseline) - asi los fallos "solo ISRU" tienen
     un objeto real sobre el que disparar (no hacen nada util si el modulo no
-    esta en active_modules, pero no revientan). auto_mantenimiento=True en
-    la impresora es imprescindible: es la UNICA forma de que nozzle_jam se
+    esta en active_modules, pero no revientan). auto_maintenance=True en
+    la printer es imprescindible: es la UNICA forma de que nozzle_jam se
     recupere solo dentro de la ventana del trial (no tiene su propio
     end_*)."""
     capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=30)
@@ -131,18 +131,18 @@ def instantiate_modules():
                                    auto_storms=False)
     fermenter = CupriavidusFermenter(ticks_per_batch=24)
     fusarium = FusariumFermenter()
-    biotinta = ProcesadoBiotinta()
-    mezcla = MezclaBiotinta(biotinta)
-    impresora = Impresora3D(biotinta, auto_mantenimiento=True, max_ticks_without_mantenimiento=20)
-    higiene = HigieneGreyWater()
-    bienestar = BienestarTripulacion(impresora)
+    bioink = BioinkProcessing()
+    blend = BioinkBlend(bioink)
+    printer = Printer3D(bioink, auto_maintenance=True, max_ticks_without_maintenance=20)
+    hygiene = HygieneGreyWater()
+    wellbeing = CrewWellbeing(printer)
     power_backup = PowerBackup()
-    all_modules = [capturer, compressor, fermenter, fusarium, biotinta, mezcla, impresora, higiene,
-                   bienestar, power_backup]
+    all_modules = [capturer, compressor, fermenter, fusarium, bioink, blend, printer, hygiene,
+                   wellbeing, power_backup]
     return {
         "capturer": capturer, "compressor": compressor, "fermenter": fermenter,
-        "fusarium": fusarium, "biotinta": biotinta, "mezcla": mezcla,
-        "impresora": impresora, "higiene": higiene, "bienestar": bienestar,
+        "fusarium": fusarium, "bioink": bioink, "blend": blend,
+        "printer": printer, "hygiene": hygiene, "wellbeing": wellbeing,
         "power_backup": power_backup,
         "all": all_modules,
     }
@@ -168,9 +168,9 @@ def _trigger_fault(sim_id, entry, mods, fermenters_by_target, timers):
     elif ftype == "fusarium_shutdown":
         mods["fusarium"].trigger_shutdown(sim_id, duration, intensity)
     elif ftype == "under_sterilization":
-        mods["biotinta"].trigger_under_sterilization(duration)
+        mods["bioink"].trigger_under_sterilization(duration)
     elif ftype == "nozzle_jam":
-        mods["impresora"].trigger_nozzle_jam()
+        mods["printer"].trigger_nozzle_jam()
     elif ftype == "culture_contamination":
         trigger_culture_contamination(fermenters_by_target[entry["target"]])
     elif ftype == "life_support_vccr_fault":
@@ -226,8 +226,8 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
     con el juego de modulos de `scenario` ("baseline" o "isru"). Corta el
     bucle en cuanto muere toda la tripulacion (crew_alive==0): ademas de
     ahorrar computo en trials con extincion temprana, evita que
-    autosuficiencia_stats() se calcule sobre ticks posteriores a la muerte,
-    donde food_consumido se congela (nadie que coma) pero food_impr sigue
+    self_sufficiency_stats() se calcule sobre ticks posteriores a la muerte,
+    donde food_consumed se congela (nadie que coma) pero food_impr sigue
     acumulando produccion "fantasma" - eso inflaba el ratio de autosuficiencia
     justo en los trials mas graves.
 
@@ -240,7 +240,7 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
     sim_id = start_simulation(str(CONFIG_PATH))
     mods = instantiate_modules()
     active_modules = (
-        [mods["capturer"], mods["compressor"], mods["higiene"], mods["bienestar"], mods["power_backup"]]
+        [mods["capturer"], mods["compressor"], mods["hygiene"], mods["wellbeing"], mods["power_backup"]]
         if scenario == "baseline" else mods["all"]
     )
     fermenters_by_target = {"f1": mods["fermenter"], "f2": mods["fusarium"]}
@@ -279,7 +279,7 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
         food_impr_total += row["food_impr"]
         row["food_liof"] = food_liof_total
         row["food_impr"] = food_impr_total
-        row["food_tierra"], row["food_prod"] = split_reserve(
+        row["food_earth"], row["food_prod"] = split_reserve(
             food_store_initial_level, food_liof_total, food_impr_total, row["food"])
         rows.append(row)
         min_food = min(min_food, row["food"])
@@ -302,7 +302,7 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
 
     # Score de autosuficiencia comparable entre escenarios (a diferencia de
     # ratio_total = producido/consumido, que en baseline es SIEMPRE 0% por
-    # construccion - la impresora nunca corre alli, no hay nada que arreglar
+    # construccion - la printer nunca corre alli, no hay nada que arreglar
     # ahi, es un hecho, no un bug): que fraccion de la reserva Tierra (stock
     # inicial de Food_Store + todo el liofilizado reabastecido durante la
     # mision - la unica masa finita/no renovable de la mision) sigue intacta
@@ -313,7 +313,7 @@ def run_scenario(schedule, ticks, scenario, sample_points=SAMPLE_POINTS):
     # consumo primero (ver split_reserve), protegiendo la reserva Tierra, asi
     # que decae mucho menos para la misma duracion de mision.
     tierra_total = food_store_initial_level + food_liof_total
-    reserva_protegida_pct = (rows[-1]["food_tierra"] / tierra_total * 100) if tierra_total else 0.0
+    reserva_protegida_pct = (rows[-1]["food_earth"] / tierra_total * 100) if tierra_total else 0.0
 
     return {
         "rows": rows, "crew_alive": alive, "crew_total": total,
@@ -329,8 +329,8 @@ def run_trial(seed, trial_id, ticks):
     baseline = run_scenario(schedule, ticks, "baseline")
     isru = run_scenario(schedule, ticks, "isru")
 
-    baseline_stats = autosuficiencia_stats(baseline["rows"])
-    isru_stats = autosuficiencia_stats(isru["rows"])
+    baseline_stats = self_sufficiency_stats(baseline["rows"])
+    isru_stats = self_sufficiency_stats(isru["rows"])
 
     return {
         "trial_id": trial_id,
