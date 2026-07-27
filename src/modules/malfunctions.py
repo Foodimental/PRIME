@@ -329,22 +329,28 @@ EARTH_SUPPLY_CUTOFF_WEIGHT = 0.8  # see the comment on why it's overweighted, be
 # Both duration and intensity scale together with the requested severity
 # level (simulation.py's --random-faults-severity) - LOW draws short, mostly
 # mild faults; SEVERE draws long, mostly harsh ones; MEDIUM sits in between.
-# Deliberately shorter overall than this used to be (a flat 20-80 tick range
-# regardless of severity): a batch of half a dozen 80-tick faults was too
-# punishing for a quick single-run check.
+# Durations are deliberately long enough to have REAL bite: several faults
+# in the catalog barely register at a few dozen ticks (e.g.
+# earth_supply_cutoff needs thousands of ticks to meaningfully dent
+# Food_Store's large initial reserve, and store_capacity_loss's effect on
+# F1 only compounds over sustained ticks, not a brief blip) - a range that
+# tops out at 70 ticks (an earlier version of this) was too weak to show up
+# in the mission metrics for most fault types.
 SEVERITY_DURATION_RANGES = {
-    "LOW": (10, 25),
-    "MEDIUM": (20, 45),
-    "SEVERE": (35, 70),
+    "LOW": (20, 60),
+    "MEDIUM": (60, 150),
+    "SEVERE": (150, 400),
 }
 # Weights for INTENSITIES (LOW_MALF/MEDIUM_MALF/SEVERE_MALF, in that order) -
 # biased towards the matching intensity rather than picking uniformly, so
 # "severity" genuinely means something (a LOW-severity batch that still rolls
-# 1/3 SEVERE_MALF faults wouldn't feel any lower-stakes than MEDIUM).
+# 1/3 SEVERE_MALF faults wouldn't feel any lower-stakes than MEDIUM). SEVERE
+# leans hard into SEVERE_MALF (80%) rather than just plurality, to make sure
+# a "give me a severe batch" run actually reads as one.
 SEVERITY_INTENSITY_WEIGHTS = {
-    "LOW": [0.6, 0.3, 0.1],
-    "MEDIUM": [0.2, 0.6, 0.2],
-    "SEVERE": [0.1, 0.3, 0.6],
+    "LOW": [0.65, 0.25, 0.10],
+    "MEDIUM": [0.15, 0.55, 0.30],
+    "SEVERE": [0.05, 0.15, 0.80],
 }
 
 
