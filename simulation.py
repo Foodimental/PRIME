@@ -13,6 +13,7 @@
 # Run: python3 simulation.py
 # Requires the BioSim server to be up (docker compose up in /srv/bioinformatica/nasa/biosim).
 import argparse
+import random
 from pathlib import Path
 
 from src.biosim_client import start_simulation, advance_tick, read_simulation_state
@@ -33,6 +34,7 @@ from src.modules.malfunctions import (
     trigger_earth_supply_cutoff, end_earth_supply_cutoff,
     trigger_life_support_vccr_fault, end_life_support_vccr_fault,
     trigger_incinerator_shutdown, end_incinerator_shutdown,
+    build_fault_schedule, dispatch_scheduled_fault, FAULT_LABELS,
 )
 from src.reporting import (
     MISSION_COLUMNS, MISSION_COLUMN_GROUPS, mission_row, crew_alive_count,
@@ -227,6 +229,17 @@ def parse_arguments(module_names):
                               "never self-repairs - stays broken for the rest of the mission, same "
                               "as BioSim's native behavior)")
 
+    random_faults = parser.add_argument_group(
+        "random faults",
+        "draws and applies a batch of 3-6 random, distinct faults (same catalog/pacing "
+        "monte_carlo.py uses per trial - see build_fault_schedule in "
+        "src/modules/malfunctions.py) on top of any manual flags above",
+    )
+    random_faults.add_argument("--random-faults", action="store_true",
+                                help="enable a random batch of faults for this run")
+    random_faults.add_argument("--random-faults-seed", type=int, default=None,
+                                help="seed for the random schedule; omit for a different draw every run")
+
     args = parser.parse_args()
 
     if args.modules:
@@ -373,6 +386,30 @@ capacity_loss_timer = FaultTimer()
 
 FERMENTERS_BY_TARGET = {"f1": fermenter, "f2": fusarium}
 
+# --random-faults: same catalog/dispatcher malfunctions.py shares with
+# monte_carlo.py, but driven from this single-run tick loop instead of a
+# multi-trial batch. random_fault_timers is deliberately separate from the
+# manual-flag timers above (leak_timer etc.) - the two mechanisms don't
+# interact, even if a random draw happens to pick the same fault type as a
+# manual flag. applied_faults collects EVERY fault actually triggered this
+# run (manual flags below AND the random schedule here) for the HTML
+# report's "Faults Applied" table - see write_report() at the end.
+mods = {"capturer": capturer, "compressor": compressor, "fermenter": fermenter,
+        "fusarium": fusarium, "bioink": bioink, "printer": printer}
+random_fault_timers = {}
+applied_faults = []
+random_schedule = []
+if args.random_faults:
+    rng = random.Random(args.random_faults_seed)
+    random_schedule = build_fault_schedule(rng, args.ticks)
+    title = "RANDOM FAULT SCHEDULE"
+    print_section_title(title)
+    for entry in sorted(random_schedule, key=lambda e: e["tick"]):
+        label = FAULT_LABELS.get(entry["type"], entry["type"])
+        extra = ", ".join(f"{k}={v}" for k, v in entry.items() if k not in ("type", "tick"))
+        print(f"  tick {entry['tick']:<6} {label}" + (f" ({extra})" if extra else ""))
+    print("-" * len(title))
+
 # Checked every tick (not just on the rows printed every --print-every, and
 # not just in mission mode - mission_row() isn't even called in --modules)
 # so a death shows up the exact moment it happens, without depending on it
@@ -383,12 +420,15 @@ for t in range(1, args.ticks + 1):
     if args.dust_storm and t == args.storm_tick:
         print(f"      >>> dust storm: triggered at tick {t} (duration={args.storm_duration})")
         compressor.trigger_storm(sim_id, duration=args.storm_duration)
+        applied_faults.append({"type": "dust_storm", "tick": t, "duration": args.storm_duration})
 
     if args.leak_store and t == args.leak_tick:
         print(f"      >>> store leak: triggered on {args.leak_store} at tick {t} "
               f"(duration={args.leak_duration}, intensity={args.leak_intensity})")
         trigger_store_leak(sim_id, args.leak_store, _malf_intensity(args.leak_intensity))
         leak_timer.start(args.leak_duration)
+        applied_faults.append({"type": "store_leak", "tick": t, "duration": args.leak_duration,
+                                "intensity": _malf_intensity(args.leak_intensity), "store": args.leak_store})
     if leak_timer.tick():
         print(f"      >>> store leak: repaired on {args.leak_store} at tick {t}")
         end_store_fault(sim_id, args.leak_store)
@@ -400,6 +440,9 @@ for t in range(1, args.ticks + 1):
         trigger_store_capacity_loss(sim_id, args.capacity_loss_store, _malf_intensity(args.capacity_loss_intensity))
         if args.capacity_loss_duration:
             capacity_loss_timer.start(args.capacity_loss_duration)
+        applied_faults.append({"type": "store_capacity_loss", "tick": t, "duration": args.capacity_loss_duration,
+                                "intensity": _malf_intensity(args.capacity_loss_intensity),
+                                "store": args.capacity_loss_store})
     if capacity_loss_timer.tick():
         print(f"      >>> capacity loss: repaired on {args.capacity_loss_store} at tick {t}")
         end_store_fault(sim_id, args.capacity_loss_store)
@@ -408,12 +451,14 @@ for t in range(1, args.ticks + 1):
         for target in args.contaminate:
             print(f"      >>> culture contamination: triggered on {target} at tick {t}")
             trigger_culture_contamination(FERMENTERS_BY_TARGET[target])
+            applied_faults.append({"type": "culture_contamination", "tick": t, "target": target})
 
     if args.cut_earth_supply and t == args.cut_earth_supply_tick:
         print(f"      >>> earth supply cutoff: triggered at tick {t} "
               f"(duration={args.cut_earth_supply_duration})")
         trigger_earth_supply_cutoff(sim_id)
         earth_supply_timer.start(args.cut_earth_supply_duration)
+        applied_faults.append({"type": "earth_supply_cutoff", "tick": t, "duration": args.cut_earth_supply_duration})
     if earth_supply_timer.tick():
         print(f"      >>> earth supply cutoff: repaired at tick {t}")
         end_earth_supply_cutoff(sim_id)
@@ -422,16 +467,21 @@ for t in range(1, args.ticks + 1):
         print(f"      >>> nozzle jam: triggered at tick {t}"
               + (f" (duration={args.nozzle_jam_duration})" if args.nozzle_jam_duration else ""))
         printer.trigger_nozzle_jam(duration=args.nozzle_jam_duration)
+        applied_faults.append({"type": "nozzle_jam", "tick": t, "duration": args.nozzle_jam_duration})
 
     if args.under_sterilization and t == args.under_sterilization_tick:
         print(f"      >>> under-sterilization: triggered at tick {t} "
               f"(duration={args.under_sterilization_duration})")
         bioink.trigger_under_sterilization(args.under_sterilization_duration)
+        applied_faults.append({"type": "under_sterilization", "tick": t,
+                                "duration": args.under_sterilization_duration})
 
     if args.co2_fault and t == args.co2_fault_tick:
         print(f"      >>> co2 capturer fault: triggered at tick {t} "
               f"(duration={args.co2_fault_duration}, intensity={args.co2_fault_intensity})")
         capturer.trigger_fault(sim_id, args.co2_fault_duration, _malf_intensity(args.co2_fault_intensity))
+        applied_faults.append({"type": "co2_capturer_fault", "tick": t, "duration": args.co2_fault_duration,
+                                "intensity": _malf_intensity(args.co2_fault_intensity)})
 
     if args.life_support_co2_fault and t == args.life_support_co2_fault_tick:
         print(f"      >>> life support VCCR fault: triggered at tick {t} "
@@ -439,6 +489,9 @@ for t in range(1, args.ticks + 1):
               f"intensity={args.life_support_co2_fault_intensity})")
         trigger_life_support_vccr_fault(sim_id, _malf_intensity(args.life_support_co2_fault_intensity))
         life_support_co2_timer.start(args.life_support_co2_fault_duration)
+        applied_faults.append({"type": "life_support_vccr_fault", "tick": t,
+                                "duration": args.life_support_co2_fault_duration,
+                                "intensity": _malf_intensity(args.life_support_co2_fault_intensity)})
     if life_support_co2_timer.tick():
         print(f"      >>> life support VCCR fault: repaired at tick {t}")
         end_life_support_vccr_fault(sim_id)
@@ -454,15 +507,33 @@ for t in range(1, args.ticks + 1):
         # driver like the others.
         fusarium.trigger_shutdown(sim_id, args.fusarium_shutdown_duration,
                                    _malf_intensity(args.fusarium_shutdown_intensity))
+        applied_faults.append({"type": "fusarium_shutdown", "tick": t,
+                                "duration": args.fusarium_shutdown_duration,
+                                "intensity": _malf_intensity(args.fusarium_shutdown_intensity)})
 
     if args.incinerator_shutdown and t == args.incinerator_shutdown_tick:
         print(f"      >>> incinerator shutdown: triggered at tick {t} "
               f"(duration={args.incinerator_shutdown_duration}, intensity={args.incinerator_shutdown_intensity})")
         trigger_incinerator_shutdown(sim_id, _malf_intensity(args.incinerator_shutdown_intensity))
         incinerator_shutdown_timer.start(args.incinerator_shutdown_duration)
+        applied_faults.append({"type": "incinerator_shutdown", "tick": t,
+                                "duration": args.incinerator_shutdown_duration,
+                                "intensity": _malf_intensity(args.incinerator_shutdown_intensity)})
     if incinerator_shutdown_timer.tick():
         print(f"      >>> incinerator shutdown: repaired at tick {t}")
         end_incinerator_shutdown(sim_id)
+
+    for entry in random_schedule:
+        if entry["tick"] == t:
+            label = FAULT_LABELS.get(entry["type"], entry["type"])
+            extra = ", ".join(f"{k}={v}" for k, v in entry.items() if k not in ("type", "tick"))
+            print(f"      >>> {label}: triggered at tick {t}" + (f" ({extra})" if extra else ""))
+            dispatch_scheduled_fault(sim_id, entry, mods, FERMENTERS_BY_TARGET, random_fault_timers)
+            applied_faults.append(entry)
+    for key in [k for k, (timer, _, _) in random_fault_timers.items() if timer.tick()]:
+        _, end_fn, entry = random_fault_timers.pop(key)
+        end_fn()
+        print(f"      >>> {FAULT_LABELS.get(entry['type'], entry['type'])}: repaired at tick {t}")
 
     cleaning_before = capturer.ticks_since_cleaning
     maintenance_before = compressor.ticks_since_maintenance
@@ -588,7 +659,8 @@ if not selected:
 
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
     write_report(args.report, meta, rows, module_series,
-                 extra_legends={Printer3D.NAME: dish_name_legend()})
+                 extra_legends={Printer3D.NAME: dish_name_legend()},
+                 fault_schedule=applied_faults)
     print(f"Full report (tables + trend charts): {args.report}")
 
 print(f"Simulation finished: {args.ticks} ticks.")

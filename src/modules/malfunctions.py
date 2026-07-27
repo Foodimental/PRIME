@@ -290,3 +290,147 @@ def end_store_fault(sim_id, store):
     repair_module() calls reset(): restores both level AND capacity to the
     XML's INITIAL value, not whatever it was right before the fault."""
     return repair_module(sim_id, store)
+
+
+# --- shared fault catalog: random batches, driven from an external tick
+# loop (simulation.py's --random-faults, monte_carlo.py's per-trial
+# schedule) ---
+
+FAULT_LABELS = {
+    "dust_storm": "Dust storm (compressor)",
+    "co2_capturer_fault": "CO2 capturer fault",
+    "life_support_vccr_fault": "Life-support VCCR fault",
+    "incinerator_shutdown": "Incinerator shutdown",
+    "store_leak": "Store leak",
+    "store_capacity_loss": "Store capacity loss",
+    "earth_supply_cutoff": "Earth supply cutoff",
+    "culture_contamination": "Culture contamination",
+    "nozzle_jam": "Nozzle jam",
+    "under_sterilization": "Under-sterilization",
+}
+
+# Relevant to both scenarios (baseline also runs co2_capturer/
+# filter_compressor/hygiene/wellbeing). earth_supply_cutoff belongs here:
+# it's native to the XML, independent of which Python modules are active.
+BOTH_RELEVANT = [
+    "dust_storm", "co2_capturer_fault", "life_support_vccr_fault",
+    "incinerator_shutdown", "store_leak", "store_capacity_loss",
+    "earth_supply_cutoff",
+]
+# Only have an effect on ISRU (harmless no-op in baseline, those modules
+# don't even run there) - left in the catalog on purpose: more possible
+# fault surface on the more complex system is a fair comparison.
+ISRU_ONLY = ["culture_contamination", "nozzle_jam", "under_sterilization", "fusarium_shutdown"]
+
+INTENSITIES = ["LOW_MALF", "MEDIUM_MALF", "SEVERE_MALF"]
+
+EARTH_SUPPLY_CUTOFF_WEIGHT = 0.8  # see the comment on why it's overweighted, below
+
+
+def build_fault_schedule(rng, ticks):
+    """Fault schedule for one run: between 3 and 6 DISTINCT types (no
+    repeats), ~70% from the "both scenarios" pool and the rest from the
+    "ISRU only" pool. Each entry carries its own trigger tick, duration, and
+    intensity (where applicable).
+
+    earth_supply_cutoff is overweighted (80% chance of appearing, instead
+    of the ~1/7 a uniform draw would give it): it's the ONLY fault in the
+    catalog that touches baseline's food (the rest affect CO2/water/power,
+    which baseline never converts into food any way) - without this,
+    baseline's final food barely varied from run to run in an earlier
+    Monte Carlo batch (~7071 kg in nearly all of them), because the vast
+    majority of trials never touched its one food source at all."""
+    total = rng.randint(3, 6)
+    n_both = min(len(BOTH_RELEVANT), max(1, round(total * 0.7)))
+    n_isru = min(len(ISRU_ONLY), total - n_both)
+
+    both_pool = list(BOTH_RELEVANT)
+    both_picks = []
+    if rng.random() < EARTH_SUPPLY_CUTOFF_WEIGHT:
+        both_picks.append("earth_supply_cutoff")
+        both_pool.remove("earth_supply_cutoff")
+    both_picks += rng.sample(both_pool, min(max(0, n_both - len(both_picks)), len(both_pool)))
+
+    fault_types = both_picks + rng.sample(ISRU_ONLY, n_isru)
+
+    schedule = []
+    for fault_type in fault_types:
+        entry = {
+            "type": fault_type,
+            "tick": rng.randint(50, max(51, ticks - 150)),
+            "duration": rng.randint(20, 80),
+            "intensity": rng.choice(INTENSITIES),
+        }
+        if fault_type in ("store_leak", "store_capacity_loss"):
+            entry["store"] = rng.choice(sorted(REAL_STORES))
+        if fault_type == "culture_contamination":
+            entry["target"] = rng.choice(["f1", "f2"])
+        schedule.append(entry)
+    return schedule
+
+
+def dispatch_scheduled_fault(sim_id, entry, mods, fermenters_by_target, timers):
+    """Dispatches one build_fault_schedule() entry to its corresponding
+    object/function. `mods`: dict with keys "capturer"/"compressor"/
+    "fusarium"/"bioink"/"printer" (the module instances to trigger faults
+    on). Self-repairing faults (dust_storm/co2_capturer_fault/
+    fusarium_shutdown/under_sterilization) carry their own internal
+    FaultTimer, nothing to track here. A one-shot fault with no duration
+    (culture_contamination, nozzle_jam) doesn't need a timer either. The
+    rest are "loose": they have no Python class of their own (or don't use
+    it for this), so they need a FaultTimer here + their matching end_*
+    when it expires - the caller owns `timers` (a plain dict) and is
+    responsible for calling `.tick()` on each entry every simulation tick
+    and running the stored `end_fn` when it returns True. Stores
+    `timers[id(entry)] = (timer, end_fn, entry)` - `entry` is included so
+    the caller can identify/label which fault just got repaired. Doesn't
+    print anything - that's the caller's job (this function may be called
+    from a driver that prints per-fault console lines, like simulation.py,
+    or from a silent multi-trial batch, like monte_carlo.py)."""
+    ftype = entry["type"]
+    intensity = entry["intensity"]
+    duration = entry["duration"]
+
+    if ftype == "dust_storm":
+        mods["compressor"].trigger_storm(sim_id, duration=duration, intensity=intensity)
+    elif ftype == "co2_capturer_fault":
+        mods["capturer"].trigger_fault(sim_id, duration, intensity)
+    elif ftype == "fusarium_shutdown":
+        mods["fusarium"].trigger_shutdown(sim_id, duration, intensity)
+    elif ftype == "under_sterilization":
+        mods["bioink"].trigger_under_sterilization(duration)
+    elif ftype == "nozzle_jam":
+        mods["printer"].trigger_nozzle_jam()
+    elif ftype == "culture_contamination":
+        trigger_culture_contamination(fermenters_by_target[entry["target"]])
+    elif ftype == "life_support_vccr_fault":
+        trigger_life_support_vccr_fault(sim_id, intensity)
+        timer = FaultTimer()
+        timer.start(duration)
+        timers[id(entry)] = (timer, lambda: end_life_support_vccr_fault(sim_id), entry)
+    elif ftype == "incinerator_shutdown":
+        trigger_incinerator_shutdown(sim_id, intensity)
+        timer = FaultTimer()
+        timer.start(duration)
+        timers[id(entry)] = (timer, lambda: end_incinerator_shutdown(sim_id), entry)
+    elif ftype == "earth_supply_cutoff":
+        trigger_earth_supply_cutoff(sim_id, intensity)
+        timer = FaultTimer()
+        timer.start(duration)
+        timers[id(entry)] = (timer, lambda: end_earth_supply_cutoff(sim_id), entry)
+    elif ftype == "store_leak":
+        trigger_store_leak(sim_id, entry["store"], intensity)
+        timer = FaultTimer()
+        timer.start(duration)
+        timers[id(entry)] = (timer, lambda store=entry["store"]: end_store_fault(sim_id, store), entry)
+    elif ftype == "store_capacity_loss":
+        # ALWAYS with a duration (unlike simulation.py's own manual
+        # --capacity-loss-store flag, where it's optional) - without this
+        # the store stays broken for the rest of the run, a disproportionate
+        # outcome compared to the other faults in a random batch.
+        trigger_store_capacity_loss(sim_id, entry["store"], intensity)
+        timer = FaultTimer()
+        timer.start(duration)
+        timers[id(entry)] = (timer, lambda store=entry["store"]: end_store_fault(sim_id, store), entry)
+    else:
+        raise ValueError(f"unknown fault type: {ftype}")

@@ -186,6 +186,53 @@ def test_render_report_uses_pretty_module_name_for_unknown_module():
     assert "<h3>New Module X</h3>" in html
 
 
+# --- fault_schedule (faults actually applied this run, see simulation.py) ---
+
+def test_render_report_omits_faults_applied_section_when_not_given():
+    html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), {})
+    assert "Faults Applied" not in html
+
+
+def test_render_report_omits_faults_applied_section_when_empty_list():
+    html = render_report({"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), {}, fault_schedule=[])
+    assert "Faults Applied" not in html
+
+
+def test_render_report_includes_faults_applied_table():
+    fault_schedule = [
+        {"type": "dust_storm", "tick": 30, "duration": 10},
+        {"type": "store_leak", "tick": 145, "duration": 62, "intensity": "SEVERE_MALF", "store": "CO2_Store"},
+        {"type": "nozzle_jam", "tick": 210, "duration": None},
+    ]
+    html = render_report({"ticks": 300, "dias": "12.5", "baseline": False}, _rows(300), {},
+                          fault_schedule=fault_schedule)
+    assert "Faults Applied" in html
+    assert "Dust storm (compressor)" in html  # FAULT_LABELS friendly name, not the raw type
+    assert "Store leak" in html
+    assert "CO2_Store" in html
+    assert "SEVERE" in html  # _MALF suffix stripped for display
+    assert "Nozzle jam" in html
+
+
+def test_render_report_faults_applied_table_is_sorted_by_tick():
+    fault_schedule = [
+        {"type": "nozzle_jam", "tick": 210, "duration": None},
+        {"type": "dust_storm", "tick": 30, "duration": 10},
+    ]
+    html = render_report({"ticks": 300, "dias": "12.5", "baseline": False}, _rows(300), {},
+                          fault_schedule=fault_schedule)
+    assert html.index("Dust storm") < html.index("Nozzle jam")
+
+
+def test_write_report_passes_fault_schedule_through(tmp_path):
+    path = tmp_path / "report.html"
+    fault_schedule = [{"type": "dust_storm", "tick": 30, "duration": 10}]
+    write_report(str(path), {"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), {},
+                 fault_schedule=fault_schedule)
+    content = path.read_text(encoding="utf-8")
+    assert "Faults Applied" in content
+
+
 def test_write_report_writes_file_to_disk(tmp_path):
     path = tmp_path / "report.html"
     write_report(str(path), {"ticks": 3, "dias": "0.1", "baseline": False}, _rows(3), {})

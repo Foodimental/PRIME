@@ -9,9 +9,11 @@ from src.modules.malfunctions import (
     trigger_life_support_vccr_fault, end_life_support_vccr_fault,
     trigger_fusarium_shutdown, end_fusarium_shutdown,
     trigger_incinerator_shutdown, end_incinerator_shutdown,
+    BOTH_RELEVANT, ISRU_ONLY, build_fault_schedule, dispatch_scheduled_fault,
 )
 from src.modules.cupriavidus_fermenter import CupriavidusFermenter
 from src.modules.fusarium_fermenter import FusariumFermenter
+import random
 
 
 # --- FaultTimer ---
@@ -208,7 +210,7 @@ def test_contamination_does_not_raise_viability_if_already_lower():
     f = CupriavidusFermenter()
     f.viability = 0.02
     trigger_culture_contamination(f, viability_floor=0.05)
-    assert f.viability == pytest.approx(0.02)  # min(), no sube
+    assert f.viability == pytest.approx(0.02)  # min(), doesn't go up
 
 
 def test_contamination_leaves_backup_viability_untouched():
@@ -225,6 +227,131 @@ def test_contamination_works_on_either_fermenter_type():
         biomass_before = f.culture_biomass
         trigger_culture_contamination(f)
         assert f.culture_biomass < biomass_before
+
+
+# --- build_fault_schedule / dispatch_scheduled_fault (shared with monte_carlo.py,
+# used by simulation.py's --random-faults) ---
+
+class _StubModule:
+    """Stand-in for the module instances dispatch_scheduled_fault triggers
+    on - just records the call instead of touching BioSim, so these tests
+    verify dispatch's routing (right function, right object, right args),
+    not the underlying trigger behavior (already covered elsewhere in this
+    file/test_printer_3d.py/test_filter_compressor.py/etc.)."""
+    def __init__(self):
+        self.calls = []
+
+    def trigger_storm(self, sim_id, duration=None, intensity=None):
+        self.calls.append(("trigger_storm", sim_id, duration, intensity))
+
+    def trigger_fault(self, sim_id, duration, intensity):
+        self.calls.append(("trigger_fault", sim_id, duration, intensity))
+
+    def trigger_shutdown(self, sim_id, duration, intensity):
+        self.calls.append(("trigger_shutdown", sim_id, duration, intensity))
+
+    def trigger_under_sterilization(self, duration):
+        self.calls.append(("trigger_under_sterilization", duration))
+
+    def trigger_nozzle_jam(self):
+        self.calls.append(("trigger_nozzle_jam",))
+
+
+def _stub_mods():
+    return {"capturer": _StubModule(), "compressor": _StubModule(), "fusarium": _StubModule(),
+            "bioink": _StubModule(), "printer": _StubModule()}
+
+
+def test_build_fault_schedule_draws_between_3_and_6_distinct_types():
+    schedule = build_fault_schedule(random.Random(1), ticks=1000)
+    types = [entry["type"] for entry in schedule]
+    assert 3 <= len(types) <= 6
+    assert len(set(types)) == len(types)  # no repeats
+    assert set(types) <= set(BOTH_RELEVANT) | set(ISRU_ONLY)
+
+
+def test_build_fault_schedule_is_reproducible_with_same_seed():
+    schedule_a = build_fault_schedule(random.Random(42), ticks=1000)
+    schedule_b = build_fault_schedule(random.Random(42), ticks=1000)
+    assert schedule_a == schedule_b
+
+
+def test_build_fault_schedule_populates_store_for_store_faults():
+    rng = random.Random(7)
+    found = False
+    for _ in range(20):  # draw repeatedly until a store-targeted fault shows up
+        for entry in build_fault_schedule(rng, ticks=1000):
+            if entry["type"] in ("store_leak", "store_capacity_loss"):
+                assert entry["store"] in REAL_STORES
+                found = True
+    assert found
+
+
+def test_build_fault_schedule_populates_target_for_culture_contamination():
+    rng = random.Random(3)
+    found = False
+    for _ in range(20):
+        for entry in build_fault_schedule(rng, ticks=1000):
+            if entry["type"] == "culture_contamination":
+                assert entry["target"] in ("f1", "f2")
+                found = True
+    assert found
+
+
+def test_dispatch_scheduled_fault_routes_self_repairing_types_to_their_module():
+    mods = _stub_mods()
+    entry = {"type": "dust_storm", "tick": 10, "duration": 15, "intensity": "MEDIUM_MALF"}
+    timers = {}
+    dispatch_scheduled_fault(1, entry, mods, {}, timers)
+    assert mods["compressor"].calls == [("trigger_storm", 1, 15, "MEDIUM_MALF")]
+    assert timers == {}  # self-repairing, nothing to track in the caller's timers dict
+
+
+def test_dispatch_scheduled_fault_routes_nozzle_jam_with_no_duration_arg():
+    mods = _stub_mods()
+    entry = {"type": "nozzle_jam", "tick": 10, "duration": None, "intensity": "LOW_MALF"}
+    dispatch_scheduled_fault(1, entry, mods, {}, {})
+    assert mods["printer"].calls == [("trigger_nozzle_jam",)]
+
+
+def test_dispatch_scheduled_fault_routes_culture_contamination_by_target():
+    f1 = CupriavidusFermenter()
+    biomass_before = f1.culture_biomass
+    entry = {"type": "culture_contamination", "tick": 10, "duration": 20,
+             "intensity": "MEDIUM_MALF", "target": "f1"}
+    dispatch_scheduled_fault(1, entry, {}, {"f1": f1, "f2": None}, {})
+    assert f1.culture_biomass < biomass_before
+
+
+def test_dispatch_scheduled_fault_tracks_timer_and_end_fn_for_loose_faults(monkeypatch):
+    trigger_calls = []
+    monkeypatch.setattr(
+        "src.modules.malfunctions.trigger_immediate_malfunction",
+        lambda sim_id, module, intensity, length: trigger_calls.append((module, intensity, length)),
+    )
+    repair_calls = []
+    monkeypatch.setattr("src.modules.malfunctions.repair_module",
+                         lambda sim_id, module: repair_calls.append(module))
+
+    entry = {"type": "store_leak", "tick": 10, "duration": 5, "intensity": "SEVERE_MALF", "store": "CO2_Store"}
+    timers = {}
+    dispatch_scheduled_fault(1, entry, {}, {}, timers)
+
+    assert trigger_calls == [("CO2_Store", "SEVERE_MALF", "TEMPORARY_MALF")]
+    assert len(timers) == 1
+    timer, end_fn, stored_entry = next(iter(timers.values()))
+    assert stored_entry is entry  # lets the caller label which fault got repaired
+    for _ in range(4):
+        assert timer.tick() is False
+    assert timer.tick() is True
+    end_fn()
+    assert repair_calls == ["CO2_Store"]
+
+
+def test_dispatch_scheduled_fault_raises_on_unknown_type():
+    with pytest.raises(ValueError):
+        dispatch_scheduled_fault(
+            1, {"type": "not_a_real_fault", "tick": 1, "duration": 1, "intensity": "LOW_MALF"}, {}, {}, {})
 
 
 # --- real integration against the BioSim server ---

@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt
 from .reporting import (
     self_sufficiency_stats, success_metrics, CUMULATIVE_COLUMNS, COLUMN_LEGEND, SELF_SUFFICIENCY_WINDOW,
 )
+from .modules.malfunctions import FAULT_LABELS
 
 # Readable names for module sections - each class's NAME is a snake_case
 # identifier (co2_capturer, crew_wellbeing...), not a reader-facing title.
@@ -243,6 +244,30 @@ def _success_metrics_table(module_series, mission_rows):
     return _metric_table(["Success criterion", "Value", "Unit"], rows)
 
 
+def _fault_schedule_table(fault_schedule):
+    """Table of every fault actually applied during the mission - manual
+    CLI flags (--dust-storm, --co2-fault, ...) and/or --random-faults, see
+    simulation.py's `applied_faults`. Agnostic to which of the two
+    triggered a given entry: both use the same {type, tick, duration,
+    intensity, store/target} shape. Empty string (no section rendered) if
+    nothing was applied this run."""
+    if not fault_schedule:
+        return ""
+    rows = []
+    for entry in sorted(fault_schedule, key=lambda e: e["tick"]):
+        intensity = entry.get("intensity")
+        duration = entry.get("duration")
+        rows.append({
+            "fault": FAULT_LABELS.get(entry["type"], entry["type"]),
+            "tick": entry["tick"],
+            "duration": duration if duration is not None else "-",
+            "intensity": intensity.replace("_MALF", "") if intensity else "-",
+            "target": entry.get("store") or entry.get("target") or "-",
+        })
+    return dict_table(["Fault", "Tick", "Duration", "Intensity", "Target"], rows,
+                       keys=["fault", "tick", "duration", "intensity", "target"])
+
+
 def _mission_charts(rows, module_series=None):
     """Mission trends: food, self-sufficiency, and the main life-support
     stores (water, power, waste, air) - the rest of the detail (min/max/
@@ -429,16 +454,21 @@ def _module_charts(series):
     return [("parameters", img)]
 
 
-def render_report(meta, rows, module_series, extra_legends=None):
+def render_report(meta, rows, module_series, extra_legends=None, fault_schedule=None):
     """Assembles the complete HTML. meta: dict with ticks/days/baseline/etc
     for the header. rows: full mission series (one dict per tick).
     module_series: {module_name: [ {tick, **columns()}, ... ]}. extra_legends:
     {module_name: {key: description}} optional - an extra glossary per
     module in addition to columns()'s (e.g. printer_3d passes its short
     dish-name decoder) - this file doesn't know what any of it means, it
-    just renders it if it's given."""
+    just renders it if it's given. fault_schedule: optional list of the
+    faults simulation.py actually applied this run (see
+    _fault_schedule_table) - omitted from the report entirely if empty."""
     extra_legends = extra_legends or {}
     last = rows[-1] if rows else {}
+    fault_schedule_html = _fault_schedule_table(fault_schedule)
+    fault_schedule_block = (f'<div><h3>Faults Applied</h3>{fault_schedule_html}</div>'
+                             if fault_schedule_html else "")
 
     if rows:
         summary_html, source_html, reserve_html, selfsuf_html = _mission_summary_tables(rows)
@@ -550,6 +580,7 @@ def render_report(meta, rows, module_series, extra_legends=None):
     <div><h3>Remaining Reserve by Origin</h3>{reserve_html}</div>
     <div><h3>Self-Sufficiency</h3>{selfsuf_html}</div>
     <div><h3>Success Criteria (ISRU chain)</h3>{success_html}</div>
+    {fault_schedule_block}
   </div>
 
   <h2>Modules</h2>
@@ -561,8 +592,9 @@ def render_report(meta, rows, module_series, extra_legends=None):
     return html
 
 
-def write_report(path, meta, rows, module_series, extra_legends=None):
-    html = render_report(meta, rows, module_series, extra_legends=extra_legends)
+def write_report(path, meta, rows, module_series, extra_legends=None, fault_schedule=None):
+    html = render_report(meta, rows, module_series, extra_legends=extra_legends,
+                          fault_schedule=fault_schedule)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
