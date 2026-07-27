@@ -9,7 +9,7 @@ from src.modules.malfunctions import (
     trigger_life_support_vccr_fault, end_life_support_vccr_fault,
     trigger_fusarium_shutdown, end_fusarium_shutdown,
     trigger_incinerator_shutdown, end_incinerator_shutdown,
-    BOTH_RELEVANT, ISRU_ONLY, build_fault_schedule, dispatch_scheduled_fault,
+    BOTH_RELEVANT, ISRU_ONLY, SEVERITY_DURATION_RANGES, build_fault_schedule, dispatch_scheduled_fault,
 )
 from src.modules.cupriavidus_fermenter import CupriavidusFermenter
 from src.modules.fusarium_fermenter import FusariumFermenter
@@ -296,6 +296,36 @@ def test_build_fault_schedule_populates_target_for_culture_contamination():
                 assert entry["target"] in ("f1", "f2")
                 found = True
     assert found
+
+
+def test_build_fault_schedule_defaults_to_medium_severity():
+    default_schedule = build_fault_schedule(random.Random(11), ticks=1000)
+    medium_schedule = build_fault_schedule(random.Random(12), ticks=1000, severity="MEDIUM")
+    duration_min, duration_max = SEVERITY_DURATION_RANGES["MEDIUM"]
+    for entry in default_schedule + medium_schedule:
+        assert duration_min <= entry["duration"] <= duration_max
+
+
+def test_build_fault_schedule_severity_scales_duration_range():
+    low_min, low_max = SEVERITY_DURATION_RANGES["LOW"]
+    severe_min, severe_max = SEVERITY_DURATION_RANGES["SEVERE"]
+    low_durations, severe_durations = [], []
+    for seed in range(20):
+        low_durations += [e["duration"] for e in build_fault_schedule(random.Random(seed), ticks=1000, severity="LOW")]
+        severe_durations += [e["duration"] for e in build_fault_schedule(random.Random(seed), ticks=1000, severity="SEVERE")]
+    assert all(low_min <= d <= low_max for d in low_durations)
+    assert all(severe_min <= d <= severe_max for d in severe_durations)
+    assert max(low_durations) < min(severe_durations)  # ranges don't overlap, severity clearly separates them
+
+
+def test_build_fault_schedule_severity_biases_intensity_distribution():
+    low_intensities, severe_intensities = [], []
+    for seed in range(30):
+        low_intensities += [e["intensity"] for e in build_fault_schedule(random.Random(seed), ticks=1000, severity="LOW")]
+        severe_intensities += [e["intensity"] for e in build_fault_schedule(random.Random(seed), ticks=1000, severity="SEVERE")]
+    low_severe_frac = low_intensities.count("SEVERE_MALF") / len(low_intensities)
+    severe_severe_frac = severe_intensities.count("SEVERE_MALF") / len(severe_intensities)
+    assert severe_severe_frac > low_severe_frac  # SEVERE severity rolls SEVERE_MALF far more often than LOW does
 
 
 def test_dispatch_scheduled_fault_routes_self_repairing_types_to_their_module():

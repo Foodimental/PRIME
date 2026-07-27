@@ -239,6 +239,9 @@ def parse_arguments(module_names):
                                 help="enable a random batch of faults for this run")
     random_faults.add_argument("--random-faults-seed", type=int, default=None,
                                 help="seed for the random schedule; omit for a different draw every run")
+    random_faults.add_argument("--random-faults-severity", choices=("LOW", "MEDIUM", "SEVERE"), default="MEDIUM",
+                                help="scales both duration and intensity of the drawn faults together - "
+                                     "LOW: short/mild, MEDIUM: moderate, SEVERE: long/harsh")
 
     args = parser.parse_args()
 
@@ -401,7 +404,7 @@ applied_faults = []
 random_schedule = []
 if args.random_faults:
     rng = random.Random(args.random_faults_seed)
-    random_schedule = build_fault_schedule(rng, args.ticks)
+    random_schedule = build_fault_schedule(rng, args.ticks, severity=args.random_faults_severity)
     title = "RANDOM FAULT SCHEDULE"
     print_section_title(title)
     for entry in sorted(random_schedule, key=lambda e: e["tick"]):

@@ -326,12 +326,35 @@ INTENSITIES = ["LOW_MALF", "MEDIUM_MALF", "SEVERE_MALF"]
 
 EARTH_SUPPLY_CUTOFF_WEIGHT = 0.8  # see the comment on why it's overweighted, below
 
+# Both duration and intensity scale together with the requested severity
+# level (simulation.py's --random-faults-severity) - LOW draws short, mostly
+# mild faults; SEVERE draws long, mostly harsh ones; MEDIUM sits in between.
+# Deliberately shorter overall than this used to be (a flat 20-80 tick range
+# regardless of severity): a batch of half a dozen 80-tick faults was too
+# punishing for a quick single-run check.
+SEVERITY_DURATION_RANGES = {
+    "LOW": (10, 25),
+    "MEDIUM": (20, 45),
+    "SEVERE": (35, 70),
+}
+# Weights for INTENSITIES (LOW_MALF/MEDIUM_MALF/SEVERE_MALF, in that order) -
+# biased towards the matching intensity rather than picking uniformly, so
+# "severity" genuinely means something (a LOW-severity batch that still rolls
+# 1/3 SEVERE_MALF faults wouldn't feel any lower-stakes than MEDIUM).
+SEVERITY_INTENSITY_WEIGHTS = {
+    "LOW": [0.6, 0.3, 0.1],
+    "MEDIUM": [0.2, 0.6, 0.2],
+    "SEVERE": [0.1, 0.3, 0.6],
+}
 
-def build_fault_schedule(rng, ticks):
+
+def build_fault_schedule(rng, ticks, severity="MEDIUM"):
     """Fault schedule for one run: between 3 and 6 DISTINCT types (no
     repeats), ~70% from the "both scenarios" pool and the rest from the
     "ISRU only" pool. Each entry carries its own trigger tick, duration, and
-    intensity (where applicable).
+    intensity (where applicable) - both duration and intensity are drawn
+    from `severity`'s range/weights (see SEVERITY_DURATION_RANGES/
+    SEVERITY_INTENSITY_WEIGHTS above), one of "LOW"/"MEDIUM"/"SEVERE".
 
     earth_supply_cutoff is overweighted (80% chance of appearing, instead
     of the ~1/7 a uniform draw would give it): it's the ONLY fault in the
@@ -353,13 +376,16 @@ def build_fault_schedule(rng, ticks):
 
     fault_types = both_picks + rng.sample(ISRU_ONLY, n_isru)
 
+    duration_min, duration_max = SEVERITY_DURATION_RANGES[severity]
+    intensity_weights = SEVERITY_INTENSITY_WEIGHTS[severity]
+
     schedule = []
     for fault_type in fault_types:
         entry = {
             "type": fault_type,
             "tick": rng.randint(50, max(51, ticks - 150)),
-            "duration": rng.randint(20, 80),
-            "intensity": rng.choice(INTENSITIES),
+            "duration": rng.randint(duration_min, duration_max),
+            "intensity": rng.choices(INTENSITIES, weights=intensity_weights)[0],
         }
         if fault_type in ("store_leak", "store_capacity_loss"):
             entry["store"] = rng.choice(sorted(REAL_STORES))
