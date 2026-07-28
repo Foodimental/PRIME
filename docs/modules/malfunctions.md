@@ -2,9 +2,9 @@
 
 Source: [`src/modules/malfunctions.py`](../../src/modules/malfunctions.py)
 
-Shared fault infrastructure used by every module and by both drivers
-(`simulation.py`'s CLI flags, `monte_carlo.py`'s randomized fault
-schedules). Two building blocks:
+Shared fault infrastructure used by every module and by `simulation.py`
+(both its manual CLI flags and its `--random-faults` randomized batches).
+Two building blocks:
 
 - **Native BioSim faults**: triggered via
   `trigger_immediate_malfunction`/`repair_module` (`src/biosim_client.py`)
@@ -32,8 +32,8 @@ Two usage shapes appear throughout the codebase:
   `apply()` calls `tick()` every tick and repairs itself automatically.
 - **"Loose" faults**: no dedicated Python class owns the affected module
   (e.g. `FreezeDried_Food_Injector`, or any of the 9 `REAL_STORES`) — the
-  caller (`simulation.py`'s main loop, or `monte_carlo.py`'s
-  `_trigger_fault`) owns a `FaultTimer` itself and calls the matching
+  caller (`simulation.py`'s main loop, or `dispatch_scheduled_fault` for
+  `--random-faults`) owns a `FaultTimer` itself and calls the matching
   `end_*` function when it expires.
 
 ## What each native malfunction actually does (by module type)
@@ -111,9 +111,9 @@ seem to:
 ## Fault functions
 
 Each `trigger_*` has a matching `end_*` (except the two one-shot faults,
-which have no window to end). All are re-exported and dispatched from both
-`simulation.py` (CLI flags) and `monte_carlo.py` (`_trigger_fault`, random
-schedules).
+which have no window to end). All are re-exported and dispatched from
+`simulation.py`, both its CLI flags and `dispatch_scheduled_fault` (used by
+`--random-faults`).
 
 | Function | Target | Shape | Notes |
 |---|---|---|---|

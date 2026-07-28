@@ -3,4 +3,3 @@ __pycache__/
 .pytest_cache/
 reports/
 mission_report_*.html
-monte_carlo_results.csv

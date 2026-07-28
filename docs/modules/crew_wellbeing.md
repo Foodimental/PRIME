@@ -47,13 +47,12 @@ instantiated but never ticked there. This makes `reserve_risk` and
 **provable constant 100%** whenever baseline is compared against the full
 system — it isn't a real signal in that comparison, just a fixed ceiling.
 
-This is exactly why the Monte Carlo harness
-([`monte_carlo.py`](../../monte_carlo.py), see the root README) does
-**not** use `risk` for its baseline-vs-ISRU comparison — it uses
-`buffer_ticks`, minimum food level, and `protected_reserve_pct` instead
-(all computed identically in both scenarios, none depending on the
-printer). `risk` remains useful within a single ISRU run (e.g. via
-`simulation.py`'s per-module report), just not as a cross-scenario score.
+If you ever need a baseline-vs-ISRU comparison, don't use `risk` for it —
+use metrics that are computed identically in both scenarios and don't
+depend on the printer, like `buffer_ticks`, minimum food level, or a
+reserve-preservation ratio derived from `split_reserve()`. `risk` remains
+useful within a single ISRU run (e.g. via `simulation.py`'s per-module
+report), just not as a cross-scenario score.
 
 ## Metrics (`columns()`)
 

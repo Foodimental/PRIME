@@ -229,8 +229,8 @@ def test_contamination_works_on_either_fermenter_type():
         assert f.culture_biomass < biomass_before
 
 
-# --- build_fault_schedule / dispatch_scheduled_fault (shared with monte_carlo.py,
-# used by simulation.py's --random-faults) ---
+# --- build_fault_schedule / dispatch_scheduled_fault (used by
+# simulation.py's --random-faults) ---
 
 class _StubModule:
     """Stand-in for the module instances dispatch_scheduled_fault triggers

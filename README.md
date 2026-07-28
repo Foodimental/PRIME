@@ -4,10 +4,10 @@ A Python driver for [BioSim](http://biosim-traclabs.sourceforge.net/) — NASA
 Ames' Java life-support simulation engine — that models an **in-situ food
 production chain** for a 15-person Mars habitat: Martian atmosphere → CO2
 capture → two bacterial/fungal fermenters → bioink (bio-ink) processing →
-a 3D food printer → real meals. It also carries a Monte Carlo harness that
-statistically compares this ISRU (In-Situ Resource Utilization) system
-against a `--baseline` mission that relies only on a pre-positioned,
-non-renewable food reserve shipped from Earth.
+a 3D food printer → real meals. It can also inject a batch of random faults
+into a mission (`--random-faults`) to compare this ISRU (In-Situ Resource
+Utilization) system against a `--baseline` mission that relies only on a
+pre-positioned, non-renewable food reserve shipped from Earth.
 
 BioSim itself is not part of this repository — it runs as a separate Java
 REST server (see [Requirements](#requirements)). This repository only
@@ -53,22 +53,16 @@ configuration this runs against: **[`docs/xml_configuration.md`](docs/xml_config
 
 ## What it's for
 
-1. **`simulation.py`** — run one mission (or a single module in isolation)
-   from the CLI, optionally injecting one or more faults at chosen ticks,
-   and get a detailed HTML report at the end.
-2. **`monte_carlo.py`** — run many *paired* trials (same random fault
-   schedule applied identically to both `--baseline` and the full ISRU
-   system) to statistically demonstrate whether — and how much — the ISRU
-   chain improves mission resilience over relying on the Earth reserve
-   alone, including crew survival, real cause-of-death tracking, and
-   store/production trajectories.
+**`simulation.py`** — run one mission (or a single module in isolation)
+from the CLI, optionally injecting one or more faults at chosen ticks (by
+hand, or a random batch via `--random-faults`), and get a detailed HTML
+report at the end, including exactly which faults were applied.
 
 ## Repository structure
 
 ```
 mars-to-table-2/
 ├── simulation.py              # CLI driver: one mission (or one module), optional fault injection
-├── monte_carlo.py             # batch driver: N paired baseline-vs-ISRU trials under random faults
 ├── requirements.txt
 ├── configuration/
 │   └── prime_simulation.biosim  # BioSim init XML — see docs/xml_configuration.md
@@ -91,7 +85,6 @@ mars-to-table-2/
 │   ├── biosim_client.py       # thin REST wrapper around the BioSim server (the only network boundary)
 │   ├── reporting.py           # shared per-tick metrics, self-sufficiency stats, console tables
 │   ├── html_report.py         # single-mission HTML report (charts + tables)
-│   ├── monte_carlo_report.py  # Monte Carlo batch HTML report (baseline vs ISRU)
 │   └── modules/                # one class per control module — see docs/modules/
 └── tests/                      # pytest; unit tests are mocked, a few integration tests need a live server
 ```
@@ -102,8 +95,8 @@ mars-to-table-2/
   `matplotlib`, `pytest`).
 - A running BioSim server, reachable at `http://localhost:8009` — this
   lives in a separate repository/container (`docker compose up` there).
-  Without it, `simulation.py`/`monte_carlo.py` cannot run, but the unit
-  test suite still works (see [Testing](#testing)).
+  Without it, `simulation.py` cannot run, but the unit test suite still
+  works (see [Testing](#testing)).
 
 ## Usage
 
@@ -182,30 +175,23 @@ group's help text explains what the fault actually does and any gotchas
 [`docs/modules/malfunctions.md`](docs/modules/malfunctions.md) for the
 underlying mechanics.
 
-### Monte Carlo: baseline vs. ISRU under random faults
+### Random fault batches
+
+Instead of picking faults by hand, `--random-faults` draws a batch of 3–6
+distinct fault types (weighted so the one fault that actually affects
+`--baseline`'s food supply, `earth_supply_cutoff`, shows up often enough to
+matter) and applies them over the course of the mission:
 
 ```bash
-python3 monte_carlo.py --trials 20 --ticks 12000 --seed 0 --workers 3
+python3 simulation.py --ticks 12000 --random-faults --random-faults-seed 0 \
+  --random-faults-severity SEVERE
 ```
 
-For each trial, a random schedule of 3–6 distinct fault types (weighted so
-the one fault that actually affects `--baseline`'s food supply,
-`earth_supply_cutoff`, shows up often enough to matter) is generated from a
-seeded RNG and applied **identically** to both a `--baseline` run and a
-full-ISRU run — so any difference in outcome is attributable to the system,
-not to which trial got the worse luck. Trials run concurrently (`--workers`)
-against the same BioSim server.
-
-Produces a console summary and a self-contained HTML report
-(`--report`, default `reports/monte_carlo_report.html`) with: mission-success
-metrics (crew survival, final food, a reserve-preservation score comparable
-across both scenarios), a real cause-of-death breakdown (cross-referenced
-from BioSim's own server log, not inferred), fault frequency/impact
-tables, and mean store/production trajectories comparing baseline vs. ISRU
-over the mission.
-
-`--trials 1` with a small `--ticks` is the fast way to sanity-check a
-change before committing to a long batch.
+`--random-faults-severity` (`LOW`/`MEDIUM`/`SEVERE`) scales both the
+duration and the intensity of the drawn faults together. Works the same in
+`--baseline`. The HTML report always includes a "Faults Applied" table
+listing exactly what was triggered, when, and for how long — whether it
+came from `--random-faults` or a manual flag.
 
 ## Testing
 
@@ -221,15 +207,15 @@ them.
 
 ## Reproducibility note
 
-`monte_carlo.py` uses a seeded `random.Random(seed)` for its fault
+`--random-faults-seed` uses a seeded `random.Random(seed)` for its fault
 schedules. One thing to be aware of if you touch `src/modules/filter_compressor.py`:
 `FilterCompressor` can also roll spontaneous dust storms on its own via
 Python's **global, unseeded** `random` module (`auto_storms=True`, the
-class default). Both `monte_carlo.py` and `simulation.py` explicitly
-disable this (`auto_storms=False`) so runs are reproducible and every dust
-storm comes only from an explicit `--dust-storm`/scripted fault — confirmed
-live after finding two `simulation.py` runs with identical flags disagree
-by a few kg of final food (17448 vs 17450) purely from this uncontrolled
-randomness, before the fix. There's still no `--seed` flag on
-`simulation.py`, so this only removes *this* source of noise, not full
-determinism end-to-end.
+class default). `simulation.py` explicitly disables this (`auto_storms=False`)
+so runs are reproducible and every dust storm comes only from an explicit
+`--dust-storm`/scripted fault — confirmed live after finding two
+`simulation.py` runs with identical flags disagree by a few kg of final
+food (17448 vs 17450) purely from this uncontrolled randomness, before the
+fix. Note this only covers `--dust-storm`/`--random-faults`: the rest of
+`simulation.py`'s own execution (BioSim's physics) isn't seeded, so this
+doesn't give full determinism end-to-end.

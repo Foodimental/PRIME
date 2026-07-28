@@ -231,9 +231,9 @@ def parse_arguments(module_names):
 
     random_faults = parser.add_argument_group(
         "random faults",
-        "draws and applies a batch of 3-6 random, distinct faults (same catalog/pacing "
-        "monte_carlo.py uses per trial - see build_fault_schedule in "
-        "src/modules/malfunctions.py) on top of any manual flags above",
+        "draws and applies a batch of 3-6 random, distinct faults (see "
+        "build_fault_schedule in src/modules/malfunctions.py) on top of any "
+        "manual flags above",
     )
     random_faults.add_argument("--random-faults", action="store_true",
                                 help="enable a random batch of faults for this run")
@@ -272,8 +272,7 @@ capturer = CO2Capturer(auto_cleaning=True, max_ticks_without_cleaning=args.clean
 # --dust-storm or any seed - that made two runs with the same flags produce
 # different results (verified live this session: 17448 vs 17450 kg of food
 # across two identical runs). All storms in a simulation.py mission now come
-# ONLY from --dust-storm; monte_carlo.py already did the same for the same
-# reason.
+# ONLY from --dust-storm/--random-faults.
 compressor = FilterCompressor(auto_maintenance=True, max_ticks_without_maintenance=args.service_every,
                                auto_filter_cleaning=True, max_ticks_without_filter_cleaning=args.filter_clean_every,
                                auto_storms=False)
@@ -389,14 +388,13 @@ capacity_loss_timer = FaultTimer()
 
 FERMENTERS_BY_TARGET = {"f1": fermenter, "f2": fusarium}
 
-# --random-faults: same catalog/dispatcher malfunctions.py shares with
-# monte_carlo.py, but driven from this single-run tick loop instead of a
-# multi-trial batch. random_fault_timers is deliberately separate from the
-# manual-flag timers above (leak_timer etc.) - the two mechanisms don't
-# interact, even if a random draw happens to pick the same fault type as a
-# manual flag. applied_faults collects EVERY fault actually triggered this
-# run (manual flags below AND the random schedule here) for the HTML
-# report's "Faults Applied" table - see write_report() at the end.
+# --random-faults: catalog/dispatcher from src/modules/malfunctions.py,
+# driven from this single-run tick loop. random_fault_timers is deliberately
+# separate from the manual-flag timers above (leak_timer etc.) - the two
+# mechanisms don't interact, even if a random draw happens to pick the same
+# fault type as a manual flag. applied_faults collects EVERY fault actually
+# triggered this run (manual flags below AND the random schedule here) for
+# the HTML report's "Faults Applied" table - see write_report() at the end.
 mods = {"capturer": capturer, "compressor": compressor, "fermenter": fermenter,
         "fusarium": fusarium, "bioink": bioink, "printer": printer}
 random_fault_timers = {}

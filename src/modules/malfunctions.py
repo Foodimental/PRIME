@@ -292,9 +292,8 @@ def end_store_fault(sim_id, store):
     return repair_module(sim_id, store)
 
 
-# --- shared fault catalog: random batches, driven from an external tick
-# loop (simulation.py's --random-faults, monte_carlo.py's per-trial
-# schedule) ---
+# --- fault catalog for random batches, driven from an external tick loop
+# (simulation.py's --random-faults) ---
 
 FAULT_LABELS = {
     "dust_storm": "Dust storm (compressor)",
@@ -366,9 +365,9 @@ def build_fault_schedule(rng, ticks, severity="MEDIUM"):
     of the ~1/7 a uniform draw would give it): it's the ONLY fault in the
     catalog that touches baseline's food (the rest affect CO2/water/power,
     which baseline never converts into food any way) - without this,
-    baseline's final food barely varied from run to run in an earlier
-    Monte Carlo batch (~7071 kg in nearly all of them), because the vast
-    majority of trials never touched its one food source at all."""
+    baseline's final food barely varied across an earlier batch of runs
+    (~7071 kg in nearly all of them), because the vast majority of draws
+    never touched its one food source at all."""
     total = rng.randint(3, 6)
     n_both = min(len(BOTH_RELEVANT), max(1, round(total * 0.7)))
     n_isru = min(len(ISRU_ONLY), total - n_both)
@@ -416,9 +415,8 @@ def dispatch_scheduled_fault(sim_id, entry, mods, fermenters_by_target, timers):
     and running the stored `end_fn` when it returns True. Stores
     `timers[id(entry)] = (timer, end_fn, entry)` - `entry` is included so
     the caller can identify/label which fault just got repaired. Doesn't
-    print anything - that's the caller's job (this function may be called
-    from a driver that prints per-fault console lines, like simulation.py,
-    or from a silent multi-trial batch, like monte_carlo.py)."""
+    print anything - that's the caller's job (simulation.py prints a line
+    per fault triggered/repaired)."""
     ftype = entry["type"]
     intensity = entry["intensity"]
     duration = entry["duration"]

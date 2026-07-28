@@ -4,8 +4,8 @@ Source: [`configuration/prime_simulation.biosim`](../configuration/prime_simulat
 
 This file is BioSim's native init format (an XML validated against
 `BiosimInitSchema.xsd`) — it declares every store, native module, and crew
-member that exists in a simulation. `simulation.py`/`monte_carlo.py` POST
-its raw bytes to `/simulation/start` and get back a `simId`; from then on,
+member that exists in a simulation. `simulation.py` POSTs its raw bytes to
+`/simulation/start` and gets back a `simId`; from then on,
 Python only *reads* state and *sets flow rates* on top of what this file
 declared. Nothing in this file changes at runtime except via
 `set_flow`/`trigger_immediate_malfunction`/`repair_module`.

@@ -74,20 +74,6 @@ MISSION_GLOSSARY_KEYS = ["food", "food_liof", "food_impr", "food_consumed", "foo
                           "water", "power", "dry_waste", "dirty_water", "o2_pct", "co2_pct"]
 
 
-def _style_axes(ax):
-    ax.set_facecolor(SURFACE)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(BASELINE)
-    ax.grid(True, color=GRIDLINE, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.tick_params(colors=INK_MUTED, labelsize=8)
-    ax.title.set_color(INK_PRIMARY)
-    ax.xaxis.label.set_color(INK_SECONDARY)
-    ax.yaxis.label.set_color(INK_SECONDARY)
-
-
 def _fig_to_base64(fig):
     buf = io.BytesIO()
     # High dpi (~2x what on-screen size would call for) on purpose: the
@@ -110,9 +96,9 @@ def line_chart(x, series, title, ylabel, figsize=(6.4, 3.2), hlines=None):
     report's charts look like the previous project's (tests/
     test_integration.py -> graficar_integration, see
     plots/resultados_integration.png there: a dense grid of plain panels,
-    not "designed" charts). Deliberately doesn't use _style_axes/CATEGORICAL
-    (the brand palette) - monte_carlo_report.py still uses those for its own
-    charts, untouched."""
+    not "designed" charts). Deliberately doesn't use the brand palette -
+    see BRAND_PRIMARY/BRAND_ACCENT below, used only in the HTML/CSS
+    template, not in this chart."""
     fig, ax = plt.subplots(figsize=figsize, facecolor="white")
     ax.grid(True, color="#e6e6e6", linewidth=0.7, zorder=0)
     ax.set_axisbelow(True)

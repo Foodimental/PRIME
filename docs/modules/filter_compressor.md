@@ -64,10 +64,11 @@ zeroes **all** of its flows at once (no graded severity like the VCCR-based
 - `auto_storms=True` (constructor flag, **default**): each tick with no
   storm active, there's a `STORM_START_PROBABILITY` (1%) chance one starts
   spontaneously, via Python's **global, unseeded** `random` module.
-  **This bypasses any seeded RNG the caller might be using** — `monte_carlo.py`
-  explicitly disables it (`auto_storms=False`) to keep its paired trials
-  reproducible; see [`malfunctions.md`](malfunctions.md) and the project
-  README's reproducibility note.
+  **This bypasses any seeded RNG the caller might be using** —
+  `simulation.py` explicitly disables it (`auto_storms=False`) to keep
+  `--random-faults-seed` runs reproducible; see
+  [`malfunctions.md`](malfunctions.md) and the project README's
+  reproducibility note.
 
 **Critical discipline while a storm is active**: `apply()` must not call
 `set_flow` at all. BioSim's `ResourceMover.performMalfunctions()` zeroes
