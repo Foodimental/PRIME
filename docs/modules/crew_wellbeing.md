@@ -32,27 +32,54 @@ system does:
   missions).
 
 ```
-reserve_risk = max(0, 1 - self_sufficiency_ratio)
-diet_risk   = 1 - crew_acceptability()
+if printer.total_food_produced:
+    reserve_risk = max(0, 1 - self_sufficiency_ratio)
+else:
+    # no local production yet to measure a margin against - fall back to
+    # signals that DO move under --baseline's active modules instead of
+    # pinning at the worst case regardless of what's actually happening
+    reserve_depletion = max(0, 1 - current_food_level / initial_food_level)
+    backup_stress = ticks_with_backup_active / ticks_elapsed
+    reserve_risk = 0.5 × min(1, reserve_depletion) + 0.5 × backup_stress
+diet_risk = 1 - crew_acceptability()
 risk = 100 × (0.6 × reserve_risk + 0.4 × diet_risk)
 ```
 
-## Known limitation: not comparable across `--baseline` vs. full ISRU
+`power_backup`/`water_backup` are optional constructor arguments
+(`CrewWellbeing(printer, power_backup, water_backup)`) supplying the
+`backup_stress` term above; without them `backup_stress` is always 0 and
+`reserve_risk` falls back to reserve depletion alone. `simulation.py`
+passes both.
 
-`risk` reads `printer.total_food_produced` and
-`printer.crew_acceptability()` — both of which sit at their zero/default
-initial values **forever** in `--baseline` mode, because `printer` is
-instantiated but never ticked there. This makes `reserve_risk` and
-`diet_risk` provably constant at 1 in baseline, so `risk` is a
-**provable constant 100%** whenever baseline is compared against the full
-system — it isn't a real signal in that comparison, just a fixed ceiling.
+## Comparing `--baseline` vs. full ISRU
 
-If you ever need a baseline-vs-ISRU comparison, don't use `risk` for it —
-use metrics that are computed identically in both scenarios and don't
-depend on the printer, like `buffer_ticks`, minimum food level, or a
-reserve-preservation ratio derived from `split_reserve()`. `risk` remains
-useful within a single ISRU run (e.g. via `simulation.py`'s per-module
-report), just not as a cross-scenario score.
+`risk` used to read `printer.total_food_produced` and
+`printer.crew_acceptability()` only — both of which sit at their
+zero/default initial values **forever** in `--baseline` mode, because
+`printer` is instantiated but never ticked there. That made `reserve_risk`
+and `diet_risk` provably constant at 1 in baseline, so `risk` used to be a
+**provable constant 100%** regardless of which fault was applied — not a
+real signal, just a fixed ceiling (see
+[`docs/baseline_vs_isru_report.md`](../baseline_vs_isru_report.md) for
+where this was first found to be a problem).
+
+The fallback above fixes that: whenever `total_food_produced` is still
+zero, `reserve_risk` is derived from the Earth food reserve's depletion
+and how often the power/water backups had to activate — both real signals
+in `--baseline`, where the ISRU/printer chain never runs but capturer,
+compressor, and the two backup modules still do. So `risk` now
+discriminates between baseline fault scenarios that hit those modules
+(e.g. a long Earth supply cutoff) — but it still reads close to the
+control value for faults that only affect the ISRU chain (CO2_Store,
+fermenter contamination), since those genuinely have nothing to act on
+when that chain isn't running. That's a real result, not a modeling gap:
+baseline has no fault-response capacity for faults outside what it
+actually runs.
+
+`diet_risk` is still always at its maximum (1) in `--baseline`, since
+`crew_acceptability()` depends entirely on the printer. It only
+contributes to `risk` (via `DIET_WEIGHT = 0.4`) once local production
+starts.
 
 ## Metrics (`columns()`)
 
@@ -62,4 +89,4 @@ report), just not as a cross-scenario score.
 | `divers` | re-exposed from `printer_3d` (distinct dishes served) |
 | `accept` | re-exposed from `printer_3d` (diversity + fidelity) |
 | `selfsuf` | self-sufficiency ratio, produced/consumed (%) |
-| `risk` | derived risk index, 0–100% (see limitation above) |
+| `risk` | derived risk index, 0–100% (see "Comparing `--baseline` vs. full ISRU" above) |

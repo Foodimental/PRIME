@@ -58,6 +58,26 @@ from the CLI, optionally injecting one or more faults at chosen ticks (by
 hand, or a random batch via `--random-faults`), and get a detailed HTML
 report at the end, including exactly which faults were applied.
 
+## Baseline vs. ISRU: fault resilience comparison
+
+[`docs/baseline_vs_isru_report.md`](docs/baseline_vs_isru_report.md) runs
+five fault scenarios (control, CO2_Store capacity loss, Earth supply
+cutoff, fermenter contamination, a random severe batch) once with
+`--baseline` and once with the full ISRU chain, everything else held
+identical, and compares final food, `CrewWellbeing` risk, and how much of
+the Earth-imported reserve each mode actually had to spend.
+
+Headline result: full ISRU produced **150–279%** more food than baseline
+across every scenario tested, and — because local production covered
+consumption throughout — **never consumed a single gram** of its
+Earth-imported reserve, even under fault. Baseline, with no other food
+source, draws down its reserve continuously by construction and has
+essentially no fault-response capacity outside faults that hit Earth
+resupply logistics or the power/water backups directly. See the report
+for full methodology, per-scenario numbers, and known caveats on specific
+metrics (denominator sensitivity on the CO2→food ratio, run-to-run
+variance in one compressor metric).
+
 ## Repository structure
 
 ```
@@ -68,6 +88,7 @@ mars-to-table-2/
 │   └── prime_simulation.biosim  # BioSim init XML — see docs/xml_configuration.md
 ├── docs/
 │   ├── xml_configuration.md   # how the BioSim XML is structured, and why
+│   ├── baseline_vs_isru_report.md  # --baseline vs. full ISRU under 5 fault scenarios
 │   └── modules/                # one doc per Python control module
 │       ├── co2_capturer.md
 │       ├── filter_compressor.md
@@ -106,8 +127,9 @@ mars-to-table-2/
 python3 simulation.py
 ```
 
-Runs 80 ticks (1 tick = 1 hour) of the full ISRU system by default, prints a
-console mission summary, and writes `reports/mission_report.html` (the
+Runs 12330 ticks (1 tick = 1 hour, ~500 Martian sols) of the full ISRU
+system by default, prints a console mission summary, and writes
+`reports/mission_report.html` (the
 folder is created automatically if it doesn't exist). Both the console
 summary and the report include three ISRU "success" ratios (`0` in
 `--baseline`, since none of these modules ever tick there — shown as `n/a`,
@@ -126,6 +148,14 @@ ratio: the life-support VCCR alone already covers F1's tiny CO2 demand, so suppr
 `--co2-fault` doesn't change food production at all, but it does shrink that one denominator — the ratio could
 swing ~60× between two runs with identical food output, just from how long the fault lasted. See
 [`docs/modules/malfunctions.md`](docs/modules/malfunctions.md) for the 4 CO2 sources.
+
+Even summing all 4 sources, a fault that suppresses just one of them can still make the ratio *rise* while
+absolute food output *falls*, if the denominator shrinks faster than the numerator. `success_metrics()` also
+computes this same ratio over just the last `SELF_SUFFICIENCY_WINDOW` ticks and flags
+`co2_efficiency_diverging` when the recent ratio is higher than the whole-mission ratio while the recent bioink
+production rate is lower than the whole-mission rate — `simulation.py` and the HTML report print a warning when
+that happens, instead of relying on someone noticing it across scenario tables (see
+[`docs/baseline_vs_isru_report.md`](docs/baseline_vs_isru_report.md) for a worked example).
 
 Common flags:
 

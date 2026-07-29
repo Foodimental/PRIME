@@ -144,3 +144,10 @@ points of failure in this architecture.
 | `active` | backup transfer active this tick |
 | `transferred` | total water transferred from backup to main store |
 | `regen` | total water regenerated into the backup from `Grey_Water_Store` |
+
+`backup_active` (the underlying attribute behind `active`) is also read
+directly by [`crew_wellbeing`](crew_wellbeing.md), passed in at
+construction — alongside [`power_backup`](power_backup.md)'s own
+`backup_active`, it's one of the two signals `reserve_risk` falls back to
+whenever there's no local food production to measure a margin against
+(chiefly `--baseline`).

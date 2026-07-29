@@ -108,3 +108,10 @@ reserve can independently be attacked too.
 | `backup_lvl` | current level of `Backup_Power_Store` |
 | `active` | backup transfer active this tick |
 | `transferred` | total energy transferred from backup to main store |
+
+`backup_active` (the underlying attribute behind `active`) is also read
+directly by [`crew_wellbeing`](crew_wellbeing.md), passed in at
+construction — it's one of the two signals `reserve_risk` falls back to
+whenever there's no local food production to measure a margin against
+(chiefly `--baseline`), alongside [`potable_water_backup`](potable_water_backup.md)'s
+own `backup_active`.
