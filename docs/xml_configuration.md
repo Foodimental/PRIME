@@ -59,12 +59,7 @@ just inferred):
    `Cupriavidus_Biomass_Input_Store`, `GreyWater_Hygiene_Input_Store`,
    `Printer3D_Output_Input_Store`, `PotableWater_Backup_Regen_Input_Store`).
    Look for the `*_Input_Store` naming convention — every one of them exists
-   for this reason alone. Found the hard way with the last one: without it,
-   `Water_Backup_Regen`'s real `potableWaterProducer` requested its flow
-   correctly (`desiredFlowRates` showed the right number) but
-   `actualFlowRates` stayed at 0 forever — a producer with no same-type
-   consumer in the same module silently never produces anything, no error,
-   no warning. See [`potable_water_backup`](modules/potable_water_backup.md).
+   for this reason alone.
 3. **A consumer does *not* need a matching producer to drain its store** —
    this pairing rule only applies to the producer side. F2's real
    `dryWasteConsumer` on `Acetate_Store` (see
