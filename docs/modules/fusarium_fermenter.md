@@ -44,9 +44,7 @@ PHB path's own scale ever throttles the primary substrate path (or each
 other). `Acetate_Store`/`PHB_Store` both start empty or low and only fill
 from F1's harvests, so folding either into the main `scale` calculation
 would strangle *all* of F2's production for lack of a merely-secondary/
-tertiary resource — a bug caught while writing this module's original
-integration test (for acetate; the same fix was applied to PHB by
-construction).
+tertiary resource.
 
 ## Culture growth
 
@@ -134,19 +132,15 @@ it's the denominator of `martian_energy` in
 [`README.md`](../../README.md) for the formula.
 
 `co2_ret` (CO2 returned to `CO2_Store`) is also the numerator of
-`co2_cycle` there. **Reading this now needs one more piece of context than
-it used to**: F2's real respiration rate (`CO2_PER_KG_SUBSTRATE = 15.0` mol
-CO2/kg substrate — much higher than F1's own biological fixation,
-`CO2_PER_KG = 0.05`) is real, but as of this session `co2_ret` no longer
-reflects it directly — F2's `CO2Producer` connector into `CO2_Store` is
-deliberately capped at 1 mol/tick (see [`malfunctions.md`](malfunctions.md)
-for why: it used to make F2's respiration alone able to keep `CO2_Store`
-topped up regardless of the real Martian-capture path, masking ISRU faults
-entirely). So `co2_ret`'s accumulated total is now a *throttled* number,
-not F2's true respiration output — expect `co2_cycle` to land much closer
-to (or below) 100% rather than the multiples-above-100% it used to show.
-That's expected model behavior,
-not a bug.
+`co2_cycle` there. F2's real respiration rate (`CO2_PER_KG_SUBSTRATE = 15.0`
+mol CO2/kg substrate — much higher than F1's own biological fixation,
+`CO2_PER_KG = 0.05`) is real, but its `CO2Producer` connector into
+`CO2_Store` is deliberately capped at 1 mol/tick (see
+[`malfunctions.md`](malfunctions.md) for why: without the cap, F2's
+respiration alone could keep `CO2_Store` topped up regardless of the real
+Martian-capture path, masking ISRU faults entirely). So `co2_ret`'s
+accumulated total reflects that *throttled* contribution, not F2's true
+respiration output — expect `co2_cycle` to land near or below 100%.
 
 ## Metrics (`columns()`)
 

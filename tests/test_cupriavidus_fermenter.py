@@ -282,8 +282,7 @@ def test_h2_scarcity_limits_scale_and_throttles_real_growth(monkeypatch):
 def test_h2_tap_power_scales_with_overall_scale_not_the_unrestricted_target(monkeypatch):
     # co2=0 forces scale=0 even though H2_Store is healthy - the CRS tap
     # should request 0 power (h2_actual = h2_target*scale = 0), not the
-    # unrestricted amount it would request if it still used h2_target
-    # alone (the bug that was just fixed).
+    # unrestricted amount it would request if it used h2_target alone.
     sent = {}
     monkeypatch.setattr("src.modules.cupriavidus_fermenter.set_flow",
                          lambda sim_id, module, connector, value: sent.setdefault(module, {}).update({connector: value}))

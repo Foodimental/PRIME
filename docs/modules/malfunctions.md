@@ -127,37 +127,29 @@ which have no window to end). All are re-exported and dispatched from
 | `trigger_store_capacity_loss` | any of `REAL_STORES` | one-shot capacity cut | the *reliable* way to force real scarcity (see below) |
 | `trigger_culture_contamination` | F1 or F2 (Python object, not BioSim) | one-shot | kills half the standing biomass, craters viability; deliberately doesn't touch `viability_backup` |
 
-## Why CO2 faults used to barely move F1 — and why that changed
+## Why the Martian capture path is a necessary CO2 contributor
 
 `CO2_Store` has **four independent inflows**: the life-support `VCCR`
 (cabin CO2 recycling), `martian_CO2_capturer` → `filter_compressor` (the
 real Martian ISRU path), F2's own respiration, and the incinerator
 (negligible, ~0.02/tick).
 
-Originally, VCCR (up to 15000/tick declared) and F2's respiration
-(15.0 mol CO2/kg substrate, uncapped into the store) so vastly outsized
 F1's real demand (`co2_target = culture_biomass × 0.05 × efficiency ×
-viability`, only ~1.4–2.55 mol/tick for this mission's culture sizes) that
-either one *alone* could cover F1 indefinitely. A captador-only outage was
-invisible — F1 never noticed, because it was never really depending on the
-ISRU path for anything.
-
-**This was fixed deliberately, not discovered as a bug**: measuring the
-real per-source contribution with `CO2_Store`'s capacity artificially
-removed (see [`docs/food_production_characterization.md`](../food_production_characterization.md))
-showed the captador was never weak — with room to actually register, it
-captures ~44 mol/tick, more than VCCR (~15) and F2 (~13.4) combined. It
-just never had anywhere to prove that, because VCCR+F2 alone already
-saturated the tiny shared store on their own. The fix wasn't to grow the
-store (that just produces a multi-tonne buffer nobody ever really draws
-down) — it was to throttle VCCR's and F2's own `CO2Producer` connectors
-into `CO2_Store` down to **1 mol/tick each** (see the connector comments in
-`configuration/prime_simulation.biosim`). This doesn't touch either
-module's real function (VCCR still scrubs the cabin fully — capping its
-*output* connector doesn't reduce how much CO2 it *gathers* from cabin air,
-verified against `VCCRLinear.java`'s `gatherCO2()`/`pushCO2()` split; F2's
-real respiration is unchanged too) — it only limits how much of that
-already-produced CO2 gets routed into the tank shared with F1.
+viability`) is only ~1.4–2.55 mol/tick for this mission's culture sizes —
+far below what VCCR or F2's respiration could each supply on their own if
+left uncapped. So VCCR's and F2's own `CO2Producer` connectors into
+`CO2_Store` are throttled to **1 mol/tick each** (see the connector
+comments in `configuration/prime_simulation.biosim`), leaving the Martian
+capture path (with room to register, it captures ~44 mol/tick, more than
+VCCR and F2 combined at their uncapped rates — see
+[`docs/food_production_characterization.md`](../food_production_characterization.md))
+as the dominant, necessary source rather than a symbolic one. This doesn't
+touch either module's real function: VCCR still scrubs the cabin fully —
+capping its *output* connector doesn't reduce how much CO2 it *gathers*
+from cabin air, verified against `VCCRLinear.java`'s
+`gatherCO2()`/`pushCO2()` split; F2's real respiration is unchanged too —
+it only limits how much of that already-produced CO2 gets routed into the
+tank shared with F1.
 
 With VCCR+F2 capped at ~2 mol/tick combined — below F1's real demand even
 at the low end — the captador chain is now a **necessary** contributor, not

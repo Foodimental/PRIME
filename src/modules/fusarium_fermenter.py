@@ -130,9 +130,8 @@ STARVATION_MORTALITY = 0.01
 # to ~0.96-0.99 (a healthier culture grows faster, which changes its own
 # substrate demand and therefore scale itself - feedback the offline
 # simulation didn't capture). Lowered to 0.006/0.003 (2:1) and reconfirmed
-# live: real equilibrium ~0.83-0.90. The asymmetry still favors growth, not
-# decline like in the original bug above, so there's no risk of repeating
-# that collapse.
+# live: real equilibrium ~0.83-0.90. The asymmetry still favors growth,
+# not decline, so there's no risk of the earlier collapse described above.
 VIABILITY_GROWTH_PER_TICK = 0.006
 VIABILITY_DECAY_PER_TICK = 0.003
 REINOCULATION_THRESHOLD = 0.30
@@ -315,8 +314,7 @@ class FusariumFermenter:
         # does NOT enter here (see block below): Acetate_Store starts empty
         # and takes a while to fill (only fed by F1's harvests), so folding
         # it into this same scale would strangle ALL of F2's production for
-        # lack of a resource that's only secondary - exactly the bug caught
-        # while writing this change's integration test.
+        # lack of a resource that's only secondary.
         scale = 1.0
         for available, target in (
             (substrate_available, substrate_target), (o2_available, o2_target),

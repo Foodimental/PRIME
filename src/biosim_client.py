@@ -12,11 +12,10 @@ _session = requests.Session()
 # BioSim's server reuses a single non-reentrant XML parser instance for
 # /simulation/start (verified live: 4 concurrent startups return 1 success
 # and 3 server-side SAXException/NullPointerException, "parse may not be
-# called while parsing" - a real BioSim concurrency bug, not this client's).
-# start_simulation() is the ONLY call that touches that parser, so it's
-# enough to serialize just THAT call - the rest of the requests (set_flow,
-# advance_tick, reads...) for already-started simulations don't share that
-# state and keep running in parallel.
+# called while parsing"). start_simulation() is the ONLY call that touches
+# that parser, so it's enough to serialize just THAT call - the rest of the
+# requests (set_flow, advance_tick, reads...) for already-started
+# simulations don't share that state and keep running in parallel.
 _start_lock = threading.Lock()
 
 _RETRY_ATTEMPTS = 3

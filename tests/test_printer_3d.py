@@ -124,8 +124,7 @@ def test_needs_maintenance_false_when_below_threshold():
 
 def test_needs_maintenance_false_without_threshold_configured():
     # Without max_ticks_without_maintenance, the nozzle only ever degrades
-    # and there's no automatic trigger - exactly the bug that caused
-    # permanent contingency before this mechanism was added.
+    # and there's no automatic trigger.
     imp = Printer3D(_StubProcessing())
     imp.ticks_since_maintenance = 10000
     assert imp.needs_maintenance() is False

@@ -71,37 +71,24 @@ same as `power_backup`. Unlike `hygiene_grey_water`'s decoupled
 mass-conservative — both connectors are always set to the same requested
 amount, capped up front by real availability, not a compensation hack.
 
-### Bug found while building this: a producer needs a same-type consumer to produce *anything*
+### Why `Water_Backup_Regen` needs a dummy pairing store
 
-First implementation of `Water_Backup_Regen` had just two connectors:
-`greyWaterConsumer` (real, from `Grey_Water_Store`) and
-`potableWaterProducer` (real, to `Backup_Potable_Water_Store`) — no
-same-type pair for either. It looked correct: `set_flow` calls succeeded,
-`desiredFlowRates` showed the right numbers every tick. But `regen` stayed
-at exactly 0.0 for an entire 12000-tick mission, even with plenty of room
-in the backup and `Grey_Water_Store` healthy.
-
-Live debugging (reading the raw connector state after `advance_tick`)
-found it: the `GreyWater` consumer's `actualFlowRates` was correct (it
-really drew from `Grey_Water_Store`), but the `PotableWater` producer's
-`actualFlowRates` was pinned at `[0.0]` regardless of what was requested.
-This is [the connector-pairing rule](../xml_configuration.md) that shapes
-most of this project's Injector workarounds, just hit from a new angle: **a
-producer only pushes anything if it has a same-type consumer in the same
+Per [the connector-pairing rule](../xml_configuration.md), **a producer
+only pushes anything if it has a same-type consumer in the same
 module** — normally satisfied by a real matched pair (`WaterRS`-style), or
 by a dummy pairing store when the module only produces one type and
-consumes another (`hygiene_grey_water`'s pattern). This module's producer
-(`PotableWater`, to the backup) had a consumer of a *different* type
-(`GreyWater`, from the real source) — no same-type pair anywhere, so
-`ResourceMover` never lets the producer fire, no error, no warning.
+consumes another (`hygiene_grey_water`'s pattern). `Water_Backup_Regen`
+produces `PotableWater` (to the backup) but consumes `GreyWater` (from the
+real source) — different types, so its `potableWaterProducer` needs its
+own same-type consumer to fire at all.
 
-Fixed by adding `PotableWater_Backup_Regen_Input_Store` (a near-infinite
-dummy `PotableWaterStore`, same pattern as `GreyWater_Hygiene_Input_Store`)
-and a matching dummy `potableWaterConsumer` on `Water_Backup_Regen`, paired
-with the real `potableWaterProducer`. The real, unpaired connector is the
-`greyWaterConsumer` — same shape as `hygiene_grey_water`'s real
-`potableWaterConsumer`, just the resource types swapped. Verified live
-after the fix: `regen` climbs at a steady 20/tick once the backup has room
+That's what `PotableWater_Backup_Regen_Input_Store` is for: a
+near-infinite dummy `PotableWaterStore`, same pattern as
+`GreyWater_Hygiene_Input_Store`, paired with a dummy `potableWaterConsumer`
+on `Water_Backup_Regen` alongside the real `potableWaterProducer`. The
+real, unpaired connector is the `greyWaterConsumer` — same shape as
+`hygiene_grey_water`'s real `potableWaterConsumer`, just the resource
+types swapped. `regen` climbs at a steady 20/tick once the backup has room
 and `Grey_Water_Store` is healthy.
 
 ## Known limitation: still doesn't survive a *permanent* failure of the regeneration source itself

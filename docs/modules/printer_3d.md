@@ -101,17 +101,15 @@ altogether and enters **contingency**: crew consumes raw bioink directly
 (`CONTINGENCY_RATE` kg/tick, only `CONTINGENCY_YIELD` — 60% — counted as
 usable food).
 
-**`ticks_since_maintenance` must advance every tick, not just while
-printing** — found live: a `--nozzle-jam` run showed `food_prod` frozen at
-0 for 2500+ ticks after the jam despite `auto_maintenance=True`. Root
-cause: the counter used to be incremented only inside the normal-printing
-branch of `apply()`; once `contingency_active` becomes `True`, that branch
-never runs again, so the counter froze at whatever value it had when the
-jam hit and `needs_maintenance()` could never become `True` again — the
-printer got stuck in contingency forever, contradicting the very premise of
-`auto_maintenance`. Fixed by moving the increment to run unconditionally,
-once per `apply()` call, right after computing `contingency_active` —
-confirmed live afterward: `food_prod` recovers and tracks the no-fault
+**`ticks_since_maintenance` advances every tick, not just while
+printing** — the increment runs unconditionally, once per `apply()` call,
+right after computing `contingency_active`. This matters because once
+`contingency_active` becomes `True`, the normal-printing branch of
+`apply()` stops running; if the counter only advanced there, it would
+freeze at whatever value it had when a jam hit, `needs_maintenance()`
+could never become `True` again, and the printer would stay in
+contingency forever regardless of `auto_maintenance`. With the
+unconditional increment, `food_prod` recovers and tracks the no-fault
 mission almost exactly once `ticks_since_maintenance` reaches
 `max_ticks_without_maintenance`.
 
@@ -128,8 +126,7 @@ The default (0.12) sits just below `CONTINGENCY_EFFICIENCY_THRESHOLD`
 
 **Routine `auto_maintenance` is suspended for the whole duration of a
 jam** (`self._nozzle_jammed`, gating the automatic check in `apply()`) —
-found live, after fixing the freeze bug above: with the counter now
-advancing correctly, routine maintenance (`max_ticks_without_maintenance`,
+without this, routine maintenance (`max_ticks_without_maintenance`,
 20 ticks by default) would repair *any* jam almost immediately regardless
 of `duration`, making that parameter nearly meaningless (at best it could
 shave a few ticks off an already-short routine window). Suspending the
@@ -153,13 +150,13 @@ suspended) nor later:
 not just while a `duration` timer happens to be running), same pattern as
 `bioink_processing`'s `steril` key.
 
-`simulation.py`'s `maintenance_counts["nozzle"]` display counter had a
-matching bug: it used to count "threshold reached" as "serviced", which
-broke once routine maintenance could be suspended (the threshold stays
-reached on every tick of a jam without anything actually happening). Fixed
-to instead check whether `ticks_since_maintenance` actually dropped
-within that tick — catches all three repair paths (routine, `duration`
-expiry, manual) and none of the suspended-but-not-repaired ticks.
+`simulation.py`'s `maintenance_counts["nozzle"]` display counter counts a
+tick as serviced by checking whether `ticks_since_maintenance` actually
+dropped within that tick, rather than whether the threshold was reached —
+the threshold stays reached on every tick of a suspended jam without
+anything actually happening, so counting on the drop instead catches all
+three repair paths (routine, `duration` expiry, manual) and none of the
+suspended-but-not-repaired ticks.
 
 ## Metrics (`columns()`)
 

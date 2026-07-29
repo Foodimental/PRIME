@@ -19,18 +19,16 @@ a daily/weekly drip (~6–9 month transit, launch windows every ~26 months).
 
 ## Why this is two Injectors, not one
 
-Verified against BioSim's real `ResourceMover.getAndPushResources()`
-behavior: an Injector **never combines connector types** — each resource
-channel is independent, and a `foodProducer`/`biomassProducer` pushes
-*exactly* what its own same-type consumer collected that tick, never what a
-different-type consumer on the same module collected. An earlier single-
-Injector design (one `foodConsumer` for Earth + one `biomassConsumer` for
-Insitu → one `foodProducer` for Final) silently dropped the entire in-situ
-fraction: `Final_Bioink_Store` only ever received the Earth fraction
-(confirmed live — the measured final/insitu ratio matched exactly what that
-bug predicts).
+Per BioSim's real `ResourceMover.getAndPushResources()` behavior, an
+Injector **never combines connector types** — each resource channel is
+independent, and a `foodProducer`/`biomassProducer` pushes *exactly* what
+its own same-type consumer collected that tick, never what a
+different-type consumer on the same module collected. A single Injector
+with one consumer for the Earth fraction and a different-type consumer
+for the Insitu fraction would only ever forward one of the two fractions
+into `Final_Bioink_Store`.
 
-The fix: two real Injectors running in parallel, each with its own
+So this stage runs two real Injectors in parallel, each with its own
 `Biomass → Biomass` pass-through (same type on both sides, no combining
 needed), both writing into `Final_Bioink_Store` — the same pattern
 `Food_Store` already uses for its two independent producers

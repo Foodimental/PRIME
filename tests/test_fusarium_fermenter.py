@@ -216,10 +216,9 @@ def test_repeated_contamination_lets_f2_backup_recover_between_hits():
 # --- total shutdown (generic Injector, see malfunctions.py) ---
 # Fusarium_Fermenter is a generic Injector like FilterCompressor_Injector:
 # any malfunction zeroes ALL its flows, and apply() MUST avoid calling
-# set_flow entirely while it lasts (calling it corrupts initialFlowRates -
-# see the comment in fusarium_fermenter.py.__init__ and the real bug this
-# caused: F2 grew without limit during the shutdown itself instead of
-# staying stopped, because apply() kept sending set_flow without knowing).
+# set_flow entirely while it lasts - calling it corrupts initialFlowRates,
+# which would let F2 grow without limit during the shutdown instead of
+# staying stopped (see the comment in fusarium_fermenter.py.__init__).
 
 def test_trigger_shutdown_starts_the_timer_and_calls_native_malfunction(monkeypatch):
     calls = []
