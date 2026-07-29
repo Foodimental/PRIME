@@ -19,10 +19,7 @@ is the fault applied and whether the ISRU chain is active.
   2. **CO2_Store capacity loss** — `SEVERE` intensity, 300 ticks, starting
      at tick 500.
   3. **Earth supply cutoff** — 8,000 ticks (65% of the mission), starting
-     at tick 500. Widened from an original 1,000-tick draft that turned out
-     to be absorbed without incident by both modes' starting reserves (see
-     the per-scenario note below) — this longer cutoff is the one actually
-     reported here.
+     at tick 500.
   4. **Fermenter contamination** — both F1 and F2 contaminated at tick 500.
   5. **Random severe fault batch** — `--random-faults
      --random-faults-severity SEVERE --random-faults-seed 100`, so the
