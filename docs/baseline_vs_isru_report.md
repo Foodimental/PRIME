@@ -35,16 +35,16 @@ is the fault applied and whether the ISRU chain is active.
 
 | Scenario | Baseline food (kg) | Baseline wellbeing risk | ISRU food (kg) | ISRU wellbeing risk | ISRU vs. baseline |
 |---|---:|---:|---:|---:|---:|
-| Control | 6,854.16 | 49.4% | 18,081.66 | 2.5% | +163.8% |
-| CO2_Store capacity loss | 6,854.16 | 49.4% | 17,249.71 | 2.5% | +151.7% |
-| Earth supply cutoff | 4,023.10 | 57.9% | 15,246.16 | 2.5% | +279.0% |
-| Fermenter contamination (F1+F2) | 6,854.16 | 49.4% | 17,782.30 | 2.5% | +159.4% |
-| Random severe batch | 6,854.16 | 49.4% | 18,018.81 | 3.9% | +162.9% |
+| Control | 5,358.3 | 51.1% | 16,580.9 | 2.5% | +209.4% |
+| CO2_Store capacity loss | 5,358.3 | 51.1% | 15,749.0 | 2.5% | +193.9% |
+| Earth supply cutoff | 2,523.4 | 61.1% | 13,746.2 | 2.5% | +444.7% |
+| Fermenter contamination (F1+F2) | 5,358.3 | 51.1% | 16,281.4 | 2.5% | +203.9% |
+| Random severe batch | 5,358.3 | 51.1% | 16,518.0 | 3.9% | +208.3% |
 
-Crew survival was 15/15 in **every single run**, including baseline. None
-of these five fault scenarios were severe enough on their own to kill
-crew members over 500 sols — the real story here is food security, margin,
-and crew wellbeing risk, not survival.
+Crew survival is 15/15 in every scenario in this comparison. None of these
+five fault scenarios are severe enough on their own to kill crew members
+over 500 sols — the real story here is food security, margin, and crew
+wellbeing risk, not survival.
 
 `CrewWellbeing` risk combines how much of the crew's consumption is
 covered by local production (or, when there is none, how much of the
@@ -64,20 +64,21 @@ under-sterilization fault degrades dish quality rather than raw output.
 - Baseline: [`control_baseline.html`](../reports/comparison/control_baseline.html)
 - ISRU: [`control_isru.html`](../reports/comparison/control_isru.html)
 
-With no faults at all, ISRU ends the mission with **2.6x** the food of
-baseline (18,081.7 kg vs 6,854.2 kg), and its Earth reserve (`food_earth`)
-sits untouched at 15,000.0 kg — every gram consumed by the crew came out
+With no faults at all, ISRU ends the mission with **3.1x** the food of
+baseline (16,580.9 kg vs 5,358.3 kg), and its Earth reserve (`food_earth`)
+sits untouched at 13,500.0 kg — every gram consumed by the crew came out
 of the Produced reserve. Baseline, by contrast, has already burned through
-45% of its cumulative Earth deliveries (11,854 kg initial + delivered,
-down to 6,854 kg) just to survive the mission with no faults at all. This
-is the reference case the other four scenarios are measured against.
+60% of its cumulative Earth deliveries (8,500 kg initial reserve + 5,000 kg
+freeze-dried, down to 5,358 kg) just to survive the mission with no faults
+at all. This is the reference case the other four scenarios are measured
+against.
 
 ### 2. CO2_Store capacity loss
 - Baseline: [`co2_store_baseline.html`](../reports/comparison/co2_store_baseline.html)
 - ISRU: [`co2_store_isru.html`](../reports/comparison/co2_store_isru.html)
 
-This is the fault with the clearest effect on ISRU: -832.0 kg of final
-food versus control ISRU (-4.6%). Baseline is completely unaffected
+This is the fault with the clearest effect on ISRU: -831.9 kg of final
+food versus control ISRU (-5.0%). Baseline is completely unaffected
 (identical to control to the decimal, including its wellbeing risk):
 `CO2_Store` capacity has no bearing on a mode where the CO2
 capture/compression chain isn't feeding anything.
@@ -89,32 +90,32 @@ capture/compression chain isn't feeding anything.
 Cutting the freeze-dried Earth drip for 8,000 of 12,330 ticks (65% of the
 mission) is the only fault in this set that measurably affects baseline:
 
-- **Baseline** loses **2,831.1 kg** of final food versus control
-  (6,854.2 → 4,023.1 kg, **-41.3%**) — with no other food source, every
+- **Baseline** loses **2,834.9 kg** of final food versus control
+  (5,358.3 → 2,523.4 kg, **-52.9%**) — with no other food source, every
   tick of the cutoff comes straight out of the crew's dwindling reserve.
-  Wellbeing risk rises from 49.4% (control) to **57.9%**, the only
+  Wellbeing risk rises from 51.1% (control) to **61.1%**, the only
   baseline figure in this table that differs from control.
-- **ISRU** loses **2,835.5 kg** of final food versus control
-  (18,081.7 → 15,246.2 kg, **-15.7%**) — but this is *not* a production
+- **ISRU** loses **2,834.7 kg** of final food versus control
+  (16,580.9 → 13,746.2 kg, **-17.1%**) — but this is *not* a production
   effect: the printer's own output (`food_prod`) is essentially unchanged
-  (3,081.7 → 3,080.7 kg, a 0.03% difference). ISRU's Earth reserve
-  (`food_earth`) finishes at 12,165.5 kg instead of the usual 15,000.0 kg —
-  still fully *unconsumed* (local production covered 100% of crew intake
-  throughout, same as every other ISRU run here), just smaller, because
-  8,000 fewer ticks of freeze-dried drip ever entered the system to sit
-  unused. ISRU wellbeing risk is unaffected (2.5%, identical to control).
+  (3,080.9 → 3,080.7 kg). ISRU's Earth reserve (`food_earth`) finishes at
+  10,665.5 kg instead of the usual 13,500.0 kg — still fully *unconsumed*
+  (local production covered 100% of crew intake throughout, same as every
+  other ISRU run here), just smaller, because 8,000 fewer ticks of
+  freeze-dried drip ever entered the system to sit unused. ISRU wellbeing
+  risk is unaffected (2.5%, identical to control).
 
 This scenario shows the clearest gap between the two modes: a fault
-baseline cannot compensate for at all (-41.3% food, +8.5 points of
-wellbeing risk) versus one ISRU absorbs almost for free (-15.7% in total
+baseline cannot compensate for at all (-52.9% food, +10 points of
+wellbeing risk) versus one ISRU absorbs almost for free (-17.1% in total
 mass, ~0% in its own production).
 
 ### 4. Fermenter contamination (F1 + F2)
 - Baseline: [`fermenter_contamination_baseline.html`](../reports/comparison/fermenter_contamination_baseline.html)
 - ISRU: [`fermenter_contamination_isru.html`](../reports/comparison/fermenter_contamination_isru.html)
 
-Contaminating both fermenters at tick 500 costs ISRU 299.4 kg of final
-food versus control (-1.7%) — a real but modest hit, smaller than the
+Contaminating both fermenters at tick 500 costs ISRU 299.5 kg of final
+food versus control (-1.8%) — a real but modest hit, smaller than the
 CO2_Store fault despite hitting the production chain more directly, which
 suggests the fermenters recover (or are compensated for downstream) faster
 than a prolonged CO2 supply shortage. Baseline shows zero effect:
@@ -127,7 +128,7 @@ running.
 
 Four independently-drawn severe/medium faults spread across roughly a
 third of the mission (ticks 7152–11050) reduced ISRU's final food by only
-62.9 kg versus control (-0.3%) — a smaller hit than either the single
+62.9 kg versus control (-0.4%) — a smaller hit than either the single
 CO2_Store fault or the fermenter contamination. It did, however, push
 `CrewWellbeing` risk up to 3.9%, the highest of any ISRU run in this set:
 the under-sterilization fault (duration 392 ticks, the longest single
@@ -144,8 +145,8 @@ meaningfully touch the freeze-dried drip baseline actually depends on.
 scenario, `food_earth` finishes the mission exactly equal to whatever was
 delivered (initial stock + freeze-dried drip received) — none of it was
 ever drawn down to cover a shortfall. In four of the five scenarios that
-means it sits untouched at 15,000.0 kg; under the Earth supply cutoff
-(scenario 3) it finishes lower, at 12,165.5 kg, simply because 8,000 fewer
+means it sits untouched at 13,500.0 kg; under the Earth supply cutoff
+(scenario 3) it finishes lower, at 10,665.5 kg, simply because 8,000 fewer
 ticks of drip ever entered the system to begin with — not because local
 production failed to keep up. Baseline, meanwhile, draws down its reserve
 continuously in every scenario by construction, since it has no other
@@ -173,20 +174,20 @@ reliable signals in this comparison.
 ## Conclusion
 
 Across all five scenarios, full ISRU consistently outproduces baseline by
-150–279%, keeps crew wellbeing risk in the low single digits (2.5–3.9%)
-versus baseline's 49.4–57.9%, and — in every single run — finishes the
+190–445%, keeps crew wellbeing risk in the low single digits (2.5–3.9%)
+versus baseline's 51.1–61.1%, and — in every single run — finishes the
 mission without ever having had to consume a gram of its Earth-imported
 reserve, giving it a margin baseline simply doesn't have. The faults that
 specifically target the ISRU chain (CO2_Store capacity loss, fermenter
-contamination) do cost it real food (-4.6% and -1.7% respectively), which
+contamination) do cost it real food (-5.0% and -1.8% respectively), which
 is the expected trade-off of running a more complex, more failure-exposed
 production chain — but even at its worst tested point here, ISRU still
-produced over 2x what baseline produced with no faults at all. The Earth
-supply cutoff scenario shows the widest gap of all: baseline has no way
-to compensate for it (-41.3% final food, its worst result in this set by
-far, and the only scenario where its wellbeing risk moves), while ISRU's
-own production is essentially unaffected (-0.03%) — the total-mass hit it
-does show (-15.7%) is purely a smaller Earth-imported pool, not a
+produced over 2.5x what baseline produced with no faults at all. The
+Earth supply cutoff scenario shows the widest gap of all: baseline has no
+way to compensate for it (-52.9% final food, its worst result in this set
+by far, and the only scenario where its wellbeing risk moves), while
+ISRU's own production is essentially unaffected — the total-mass hit it
+does show (-17.1%) is purely a smaller Earth-imported pool, not a
 production failure. Taken together, this set of runs supports the same
 conclusion the project has reached elsewhere: for a mission this long,
 ISRU is the materially more resilient architecture, not just the

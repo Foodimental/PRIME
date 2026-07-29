@@ -137,9 +137,9 @@ CO2_Store (F1's real CO2 supply) has four independent producers: the life-suppor
 
 | Store | Capacity | Notes |
 |---|---|---|
-| `Food_Store` | 500000, starts at 10000 | the crew's real pantry — fed by both `FreezeDried_Food_Injector` and `Printer3D_Injector` |
+| `Food_Store` | 500000, starts at 8500 | the crew's real pantry, starting with an emergency food reserve — fed by both `FreezeDried_Food_Injector` and `Printer3D_Injector` |
 | `FreezeDried_Food_Store` | 5000, starts full | Earth-imported freeze-dried food, **no periodic resupply** (a single pre-positioned stock, drip-fed to `Food_Store` at 0.5/tick) |
-| `Earth_Bioink_Store` | 20000, starts full | Earth-imported bioink supplement (incl. MINESA), also no resupply |
+| `Earth_Bioink_Store` | 7000, starts full | Earth-imported bioink supplement (incl. MINESA), also no resupply |
 | `CO2_Store` | 1000 (deliberately small — see the XML comment at line ~24) | the only store where cutting all 4 CO2 inflows at once is actually observable within a normal mission length |
 | the 9 `REAL_STORES` | varies | see [`malfunctions.md`](modules/malfunctions.md) — the only stores where a fault actually has a measurable effect |
 
