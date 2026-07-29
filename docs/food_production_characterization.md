@@ -6,7 +6,7 @@ submission format the challenge portal ends up requiring. Detailed
 submission guidelines aren't published yet — this is a reusable inventory
 of our model's real rates, not a final answer to a format we don't have.
 
-## Units — confirmed, not assumed
+## Units
 
 Verified directly against BioSim's Java source (not inferred from
 behavior):
@@ -119,19 +119,3 @@ Two different kinds of number appear, labeled explicitly:
 | `Waste_Incinerator` | consume | 0.02 kg/tick (desired), 0.05 max | design constant | tuned just above the real crew rate |
 
 ---
-
-## Open questions before this can be finalized
-
-1. **Which numbers they actually want** — design constants (the dynamic
-   model's coefficients) or measured steady-state averages (what a live
-   12000-tick mission actually produces)? They may want both, or a specific
-   one depending on how their 100-scenario benchmark works.
-2. **Batch/interval resources** — F1's PHB/acetate/biomass harvest is
-   genuinely interval-based (every 72 ticks); does their schema support
-   that natively (like the "or at a regular interval" example suggests), or
-   does everything need to be flattened to an average rate?
-3. **Dynamic dependencies** — none of our real rates are truly constant
-   (they scale with culture size, viability, temperature, resource
-   availability). If their format only accepts fixed numbers, we lose real
-   model behavior (e.g. F1 self-throttling under stress) in translation —
-   worth flagging back to them once we can ask.
