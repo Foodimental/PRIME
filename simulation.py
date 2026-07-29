@@ -59,7 +59,9 @@ def parse_arguments(module_names):
     )
 
     sim = parser.add_argument_group("simulation and reporting")
-    sim.add_argument("--ticks", type=int, default=80, help="number of ticks to simulate")
+    sim.add_argument("--ticks", type=int, default=12330,
+                      help="number of ticks to simulate (default: 12330, ~500 Martian sols at "
+                           "1 tick = 1 hour)")
     sim.add_argument("--print-every", type=int, default=500,
                       help="print a row every N ticks (always plus the last one); "
                            "the final summary still uses every tick regardless")
@@ -283,9 +285,11 @@ blend = BioinkBlend(bioink)
 printer = Printer3D(bioink, auto_maintenance=True,
                          max_ticks_without_maintenance=args.nozzle_service_every)
 hygiene = HygieneGreyWater()
-wellbeing = CrewWellbeing(printer)
 power_backup = PowerBackup()
 water_backup = PotableWaterBackup()
+# power_backup/water_backup passed in so CrewWellbeing has a fault-responsive
+# fallback for baseline mode - see the class docstring in crew_wellbeing.py.
+wellbeing = CrewWellbeing(printer, power_backup, water_backup)
 ALL_MODULES = [capturer, compressor, fermenter, fusarium, bioink, blend, printer, hygiene, wellbeing,
                power_backup, water_backup]
 MODULES_BY_NAME = {module.NAME: module for module in ALL_MODULES}
@@ -657,6 +661,10 @@ if not selected:
             print(f"  {label:<44} {value * 100:.1f}%")
         else:
             print(f"  {label:<44} {value:.4f} {unit}")
+    if metrics["co2_efficiency_diverging"]:
+        print("  /!\\ CO2->food efficiency is rising recently while bioink output is "
+              "falling - a suppressed CO2 source is shrinking the ratio's denominator, "
+              "not real gains. Read it alongside absolute food totals, not instead of them.")
 
     meta = {"ticks": args.ticks, "dias": f"{args.ticks / 24:.1f}", "baseline": args.baseline}
     write_report(args.report, meta, rows, module_series,

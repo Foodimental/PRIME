@@ -211,7 +211,9 @@ def _mission_summary_tables(rows):
 def _success_metrics_table(module_series, mission_rows):
     """Table of the full ISRU chain's 3 'success' metrics (see
     reporting.success_metrics) - None (--baseline, those modules never tick)
-    is shown as 'n/a' instead of a misleading 0."""
+    is shown as 'n/a' instead of a misleading 0. Appends a warning note when
+    co2_efficiency_diverging is True - see that key's docstring in
+    reporting.success_metrics for why the ratio alone can be misleading."""
     metrics = success_metrics(module_series, mission_rows)
     rows = []
     for label, key, unit in [
@@ -227,7 +229,15 @@ def _success_metrics_table(module_series, mission_rows):
         else:
             value_txt = f"{value:.4f}"
         rows.append((label, value_txt, "" if value is None else unit))
-    return _metric_table(["Success criterion", "Value", "Unit"], rows)
+    table_html = _metric_table(["Success criterion", "Value", "Unit"], rows)
+    if metrics["co2_efficiency_diverging"]:
+        table_html += (
+            '<p class="note-warn">&#9888; CO2-&gt;food efficiency is rising recently while '
+            "bioink output is falling - a suppressed CO2 source is shrinking the ratio's "
+            "denominator, not real gains. Read it alongside absolute food totals, not "
+            "instead of them.</p>"
+        )
+    return table_html
 
 
 def _fault_schedule_table(fault_schedule):
@@ -535,6 +545,10 @@ def render_report(meta, rows, module_series, extra_legends=None, fault_schedule=
   details.glossary ul {{ margin: 0.5rem 0 0; padding-left: 1.1rem; }}
   details.glossary code {{ color: {BRAND_PRIMARY}; }}
   .table-wrap {{ overflow-x: auto; background: {SURFACE}; border: 1px solid {GRIDLINE}; border-radius: 8px; }}
+  .note-warn {{
+    background: rgba(255, 216, 128, 0.35); border-left: 4px solid {BRAND_ACCENT}; border-radius: 4px;
+    padding: 0.5rem 0.9rem; font-size: 0.85rem; color: {INK_SECONDARY}; margin: 0.5rem 0 1rem;
+  }}
   table {{ border-collapse: collapse; width: 100%; font-size: 0.85rem; white-space: nowrap; }}
   th, td {{ text-align: right; padding: 0.35rem 0.7rem; border-bottom: 1px solid {GRIDLINE}; }}
   th:first-child, td:first-child {{ text-align: left; }}

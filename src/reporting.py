@@ -217,7 +217,20 @@ def self_sufficiency_stats(rows, window=SELF_SUFFICIENCY_WINDOW):
     }
 
 
-def success_metrics(module_series, rows):
+def _cumulative_at_or_before(series, key, target_tick):
+    """Cumulative value of `key` in a module_series list ({"tick": t, ...}
+    entries, sampled every --print-every ticks) at the last sampled point
+    with tick <= target_tick. 0.0 if the series starts after target_tick or
+    is empty - same "no data yet" convention as the rest of this module."""
+    value = 0.0
+    for entry in series or []:
+        if entry["tick"] > target_tick:
+            break
+        value = entry.get(key, 0.0)
+    return value
+
+
+def success_metrics(module_series, rows, window=SELF_SUFFICIENCY_WINDOW):
     """Three 'success' metrics for the full ISRU chain, derived from the
     accumulated totals (last row) of co2_capturer/cupriavidus_fermenter/
     fusarium_fermenter/bioink_blend - all 0 (and therefore None here, see
@@ -239,6 +252,24 @@ def success_metrics(module_series, rows):
       improvement in system performance (identical numerator across the two
       compared runs). Summing all 4 sources, the denominator no longer
       depends on which one of them is faulted.
+
+      Still not fault-invariant, though: a fault that suppresses just ONE of
+      the four sources (e.g. CO2_Store capacity loss) shrinks the
+      denominator without a proportional change in bioink output, so the
+      ratio can rise even while absolute food output falls (see
+      docs/baseline_vs_isru_report.md). co2_conversion_efficiency_window/
+      co2_efficiency_diverging below exist to flag exactly that case instead
+      of relying on a human noticing it across scenario tables.
+    - co2_conversion_efficiency_window: the same ratio, but computed only
+      from the deltas of the last `window` ticks (mirrors
+      self_sufficiency_stats's ratio_window) - the CURRENT trend rather than
+      the whole-mission average.
+    - co2_efficiency_diverging: True when the recent ratio is higher than
+      the whole-mission ratio WHILE the recent bioink production rate is
+      lower than the whole-mission average rate - i.e. the ratio is
+      improving only because its denominator shrank, not because more food
+      is actually being made. False (never diverging) whenever either ratio
+      is None (no data).
     - martian_energy: martian CO2 processed by F1 (its direct CO2Consumer +
       what the H2/CRS tap spends indirectly, see
       cupriavidus_fermenter.columns()['co2_mars']) per unit of real energy
@@ -255,6 +286,7 @@ def success_metrics(module_series, rows):
         return series[-1].get(key, 0.0) if series else 0.0
 
     last_row = rows[-1] if rows else {}
+    last_tick = last_row.get("tick", 0)
     co2_compressed = _last("filter_compressor", "co2_comp")
     co2_vccr = last_row.get("co2_vccr", 0.0)
     co2_f2_returned = _last("fusarium_fermenter", "co2_ret")
@@ -265,8 +297,35 @@ def success_metrics(module_series, rows):
     martian_co2_used = _last("cupriavidus_fermenter", "co2_mars")
     total_fermentation_energy = _last("cupriavidus_fermenter", "power_tot") + _last("fusarium_fermenter", "power_tot")
 
+    base_row = rows[max(0, len(rows) - 1 - window)] if rows else {}
+    base_tick = base_row.get("tick", 0)
+    base_co2_total_in = (
+        _cumulative_at_or_before(module_series.get("filter_compressor"), "co2_comp", base_tick)
+        + base_row.get("co2_vccr", 0.0)
+        + _cumulative_at_or_before(module_series.get("fusarium_fermenter"), "co2_ret", base_tick)
+        + base_row.get("co2_incinerador", 0.0)
+    )
+    base_bioink_produced = _cumulative_at_or_before(module_series.get("bioink_blend"), "bioink", base_tick)
+
+    co2_total_in_window = co2_total_in - base_co2_total_in
+    bioink_produced_window = bioink_produced - base_bioink_produced
+    window_ticks = last_tick - base_tick
+
+    co2_conversion_efficiency = bioink_produced / co2_total_in if co2_total_in else None
+    co2_conversion_efficiency_window = (
+        bioink_produced_window / co2_total_in_window if co2_total_in_window else None
+    )
+    diverging = False
+    if co2_conversion_efficiency is not None and co2_conversion_efficiency_window is not None \
+            and window_ticks > 0 and last_tick > 0:
+        rate_total = bioink_produced / last_tick
+        rate_window = bioink_produced_window / window_ticks
+        diverging = co2_conversion_efficiency_window > co2_conversion_efficiency and rate_window < rate_total
+
     return {
-        "co2_conversion_efficiency": bioink_produced / co2_total_in if co2_total_in else None,
+        "co2_conversion_efficiency": co2_conversion_efficiency,
+        "co2_conversion_efficiency_window": co2_conversion_efficiency_window,
+        "co2_efficiency_diverging": diverging,
         "martian_energy": martian_co2_used / total_fermentation_energy if total_fermentation_energy else None,
         "co2_cycle": co2_f2_returned / martian_co2_used if martian_co2_used else None,
     }

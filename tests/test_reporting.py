@@ -356,13 +356,25 @@ def test_success_metrics_returns_none_on_baseline_zero_denominators():
     # (the VCCR is still native), but this tests the 0/0 edge case.
     series = _module_series()
     metrics = success_metrics(series, _mission_rows())
-    assert metrics == {"co2_conversion_efficiency": None, "martian_energy": None, "co2_cycle": None}
+    assert metrics == {
+        "co2_conversion_efficiency": None,
+        "co2_conversion_efficiency_window": None,
+        "co2_efficiency_diverging": False,
+        "martian_energy": None,
+        "co2_cycle": None,
+    }
 
 
 def test_success_metrics_handles_missing_module_series():
     # e.g. --modules with a subset that doesn't include these modules.
     metrics = success_metrics({}, [])
-    assert metrics == {"co2_conversion_efficiency": None, "martian_energy": None, "co2_cycle": None}
+    assert metrics == {
+        "co2_conversion_efficiency": None,
+        "co2_conversion_efficiency_window": None,
+        "co2_efficiency_diverging": False,
+        "martian_energy": None,
+        "co2_cycle": None,
+    }
 
 
 def test_success_metrics_co2_conversion_efficiency_uses_all_four_co2_sources():
