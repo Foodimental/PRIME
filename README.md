@@ -1,6 +1,6 @@
 # Mars to Table
 
-A Python driver for [BioSim](http://biosim-traclabs.sourceforge.net/) — NASA
+A Python driver for [BioSim](https://github.com/scottbell/biosim/tree/main) — NASA
 Ames' Java life-support simulation engine — that models an **in-situ food
 production chain** for a 15-person Mars habitat: Martian atmosphere → CO2
 capture → two bacterial/fungal fermenters → bioink (bio-ink) processing →
@@ -249,3 +249,7 @@ food (17448 vs 17450) purely from this uncontrolled randomness, before the
 fix. Note this only covers `--dust-storm`/`--random-faults`: the rest of
 `simulation.py`'s own execution (BioSim's physics) isn't seeded, so this
 doesn't give full determinism end-to-end.
+
+## Note on the use of Generative AI
+
+During the development of this project, generative AI tools were used as assistants in programming, debugging, and documentation tasks. Their use was limited to technical implementation support; system design, architectural decisions, and validation of results remained the exclusive responsibility of the team. All AI-assisted code was reviewed, adapted, and experimentally verified before integration into the project.
