@@ -116,8 +116,7 @@ source:
   transferred into `General_Power_Store` by `Power_Backup_Transfer` under
   [`power_backup`](modules/power_backup.md)'s control.
 - **Potable water**: `Backup_Potable_Water_Store` (`PotableWaterStore`,
-  15000), a **pre-loaded reserve with no regeneration source of its own** —
-  water can't be generated from sunlight the way power can — instead slowly
+  15000), a **pre-loaded reserve with no regeneration source of its own**, slowly
   refilled from `Grey_Water_Store` by a dedicated `Water_Backup_Regen`
   Injector (same recycling chemistry as `WaterRS`, just a small dedicated
   line), and transferred into `Potable_Water_Store` by `Water_Backup_Transfer`,
@@ -132,28 +131,7 @@ backup — the `ResourceMover` dummy-consumer requirement mentioned above.
 
 ## Throttled CO2 inflows: making the Martian capture path matter
 
-`CO2_Store` (F1's real CO2 supply) has four independent producers: the
-life-support `VCCR` (cabin recycling), `martian_CO2_capturer` →
-`filter_compressor` (the real ISRU capture path), F2's own respiration, and
-the incinerator. Left at their native/uncapped rates, VCCR and F2 alone
-vastly exceed F1's real biological demand (`co2_target`, ~1.4-2.55 mol/tick
-for typical culture sizes this mission) — either one alone could feed F1
-forever, so a captador-only fault was invisible: F1 never actually depended
-on it.
-
-Fixed by capping VCCR's and F2's own `CO2Producer` connectors into
-`CO2_Store` to **1 mol/tick each** (down from 15000 and 500 respectively).
-This doesn't touch either module's real function — VCCR still fully
-scrubs the cabin (its air-scrubbing and its CO2-forwarding are separate
-steps in BioSim's own Java source, verified before making this change), and
-F2's real respiration rate is unchanged — it only limits how much of that
-CO2 is *routed* into the tank shared with F1. With VCCR+F2 capped below
-F1's real demand, the captador becomes a necessary contributor rather than
-a symbolic one: a sustained SEVERE `--co2-fault` now measurably costs F1
-real biomass and viability (see [`malfunctions.md`](modules/malfunctions.md)
-for the numbers). See also
-[`docs/food_production_characterization.md`](food_production_characterization.md)
-for the full rate inventory this was derived from.
+CO2_Store (F1's real CO2 supply) has four independent producers: the life-support VCCR (cabin recycling), martian_CO2_capturer → filter_compressor (the real ISRU capture path), F2's own respiration, and the incinerator. VCCR and F2 are capped at 1 mol/tick each into CO2_Store — below F1's real biological demand (co2_target, ~1.4-2.55 mol/tick for typical culture sizes this mission) — so that the Martian capture path is a necessary contributor rather than a symbolic one. This doesn't affect either module's real function: VCCR still fully scrubs the cabin (its air-scrubbing and its CO2-forwarding are separate steps in BioSim's own Java source), and F2's real respiration rate is unchanged — only how much of that CO2 is routed into the tank shared with F1 is limited. With VCCR+F2 capped below F1's real demand, a sustained SEVERE --co2-fault measurably costs F1 real biomass and viability (see malfunctions.md for the numbers). See also docs/food_production_characterization.md for the full rate inventory.
 
 ## Stores worth knowing by name
 
@@ -164,13 +142,6 @@ for the full rate inventory this was derived from.
 | `Earth_Bioink_Store` | 20000, starts full | Earth-imported bioink supplement (incl. MINESA), also no resupply |
 | `CO2_Store` | 1000 (deliberately small — see the XML comment at line ~24) | the only store where cutting all 4 CO2 inflows at once is actually observable within a normal mission length |
 | the 9 `REAL_STORES` | varies | see [`malfunctions.md`](modules/malfunctions.md) — the only stores where a fault actually has a measurable effect |
-
-**No cropping system** — `BiomassPS`/`FoodProcessor`/`Biomass_Store` were
-removed from this mission's design entirely. All food comes from exactly
-two sources: the ISRU chain (F1→F2→bioink→printer) and the
-pre-positioned Earth reserve. This is also why `--baseline` mode (disabling
-the ISRU chain) still has *something* to compare against — the Earth
-reserve alone — rather than nothing at all.
 
 ## Crew
 
