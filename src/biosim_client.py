@@ -29,9 +29,9 @@ def _request(method, url, retry=True, **kwargs):
     the server under concurrent load: "Remote end closed connection without
     response"). retry=False for advance_tick ONLY: if the request DID reach
     the server and advance the tick but the response got lost, retrying
-    would duplicate the advance with no visible error, desyncing a Monte
-    Carlo trial's real fault schedule without anyone noticing. Every other
-    call (set_flow, start_simulation, trigger_immediate_malfunction,
+    would duplicate the advance with no visible error, desyncing the
+    mission's tick count from the fault schedule without anyone noticing.
+    Every other call (set_flow, start_simulation, trigger_immediate_malfunction,
     repair_module, GET reads) is effectively idempotent - same desired
     value, same trigger parameters, same read - so retrying them after a
     connection failure is safe."""
