@@ -147,7 +147,7 @@
 		</power>
 		<food>
 			<!-- Crew's real pantry, starts with an emergency food reserve -->
-			<FoodStore capacity="500000" level="8500" moduleName="Food_Store"/>
+			<FoodStore capacity="20000" level="8500" moduleName="Food_Store"/>
 			<!-- Earth-imported freeze-dried food, no periodic resupply -->
 			<FoodStore capacity="5000" level="5000" moduleName="FreezeDried_Food_Store"/>
 			<!-- Dummy biomass store pairing F1's biomass producer -->
